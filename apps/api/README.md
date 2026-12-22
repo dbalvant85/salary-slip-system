@@ -1,0 +1,48 @@
+# Employee Master API – Initial Contract
+
+Base path: `/api`
+
+## Authentication
+All employee endpoints require:
+`Authorization: Bearer <ADMIN_API_TOKEN>`
+
+Set the token as a Cloudflare Worker secret. Never commit it to GitHub. This initial token gate is a deployment bootstrap only; the production Administrator PIN/OTP authentication flow must replace it before real employee data is used.
+
+## Health
+`GET /health` – public liveness check; returns no business data.
+
+## List employees
+`GET /api/employees?department=PRIMARY&status=ACTIVE`
+
+- department: PRIMARY, SECONDARY, or omitted.
+- status: ACTIVE, RETIRED, RELEASED, or ALL.
+- Results are ordered by department and employee_order.
+
+## Create employee
+`POST /api/employees`
+
+Example using synthetic values only:
+```json
+{
+  "id": "test-employee-001",
+  "sevarthId": "SYNTH-0001",
+  "departmentCode": "PRIMARY",
+  "employeeOrder": 1,
+  "fullNameMr": "नमुना कर्मचारी",
+  "designationCode": "TEACHER",
+  "employeeClass": "CLASS_3",
+  "gender": null,
+  "mobile": null,
+  "dateOfBirth": "1980-05-17",
+  "appointmentDate": "2005-06-01",
+  "salaryEffectiveMonth": "2026-07",
+  "status": "ACTIVE"
+}
+```
+
+The endpoint validates required fields, date formats, mobile format, department and employee class. Duplicate Sevarth IDs return HTTP 409. Successful creation writes an audit event.
+
+## Current scope boundary
+This is the first Employee Master API slice, not the complete employee onboarding workflow. Pay, bank and pension history creation, effective-date updates, retirement/release commands, row-version conflict checks, field-level authorization and full PIN/OTP authentication remain to be implemented before production use.
+
+Do not submit real employee or bank data to this initial API.
