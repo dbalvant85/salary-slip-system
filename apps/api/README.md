@@ -12,6 +12,10 @@ Apply migration `0007_administrator_auth.sql` after migrations 0002–0006.
 4. Send that session token as `Authorization: Bearer <session-token>` to protected endpoints.
 5. Call `POST /api/auth/logout` to revoke the current session.
 
+6. Call `POST /api/auth/change-pin` with `{ "currentPin": "...", "newPin": "..." }` to change the PIN. The current PIN is verified, all other active sessions are revoked, and the current session remains active.
+
+PIN recovery by Gmail OTP is not yet available. It requires a configured Gmail API sender identity and OAuth secrets in the Worker; the ChatGPT Gmail connector is not an application-side mail transport and is not used by the deployed Worker.
+
 The PIN is stored as a salted PBKDF2-HMAC-SHA-256 hash (210,000 iterations), never as plaintext. Five consecutive incorrect attempts create a 30-second lockout. Successful login resets the failed-attempt counter. Session tokens are stored only as SHA-256 hashes and are revocable.
 
 `ADMIN_SETUP_TOKEN` is only for first-time initialization. Remove that Worker secret after setup. This is a single-Administrator PIN/session foundation; Gmail OTP recovery, PIN change/recovery, device/session management, and production security review are not yet implemented. Never use real employee data until those controls are complete.
