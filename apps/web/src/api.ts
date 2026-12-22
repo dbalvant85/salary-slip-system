@@ -101,7 +101,7 @@ export const getPayrollRate=(token:string,salaryMonth:string)=>api<{rate:Payroll
 export const savePayrollRate=(token:string,payload:{effectiveFrom:string;daPercentBp:number;hraPercentBp:number;taAmount:number;groupInsuranceAmount:number})=>api<{created:boolean;id:string}>("/api/payroll/rates",token,{method:"POST",body:JSON.stringify(payload)});
 export const previewMonthlySalary=(token:string,departmentCode:Department,salaryMonth:string)=>api<{preview:MonthlySalaryPreview;rateSetId:string;employeeCount:number;missingPayCount:number}>("/api/payroll/preview",token,{method:"POST",body:JSON.stringify({departmentCode,salaryMonth})});
 
-export const createSalaryBillDraft=(token:string,departmentCode:Department,salaryMonth:string)=>api<{created:boolean;billRunId:string;versionNumber:number;status:"DRAFT";employeeCount:number;totals:{gross:number;deductions:number;net:number;rtgs:number;cheque:number}}>("/api/payroll/drafts",token,{method:"POST",body:JSON.stringify({departmentCode,salaryMonth})});
+export const createSalaryBillDraft=(token:string,departmentCode:Department,salaryMonth:string,page2Note="")=>api<{created:boolean;billRunId:string;versionNumber:number;status:"DRAFT";employeeCount:number;totals:{gross:number;deductions:number;net:number;rtgs:number;cheque:number}}>("/api/payroll/drafts",token,{method:"POST",body:JSON.stringify({departmentCode,salaryMonth,page2Note})});
 
 export interface MonthlyInputPayload {employeeId:string;salaryMonth:string;gpfAmount:number;ndstAmount:number;incomeTaxAmount:number;otherDeductionsAmount:number;otherAllowancesAmount:number;approvedDifferenceAmount:number;salaryPayable:boolean;notes?:string}
 export const saveMonthlyEmployeeInput=(token:string,payload:MonthlyInputPayload)=>api<{saved:boolean;id:string;rowVersion:number}>("/api/payroll/inputs",token,{method:"POST",body:JSON.stringify(payload)});
@@ -117,7 +117,7 @@ export const createGroupInsuranceExemption=(token:string,payload:{employeeId:str
  api<{created:boolean;id:string}>("/api/payroll/group-insurance-exemptions",token,{method:"POST",body:JSON.stringify(payload)});
 
 export interface BillReviewData {
- bill:{id:string;salary_month:string;version_number:number;status:string;gross_total:number;deductions_total:number;net_total:number;department_code:Department;department_name:string};
+ bill:{id:string;salary_month:string;version_number:number;status:string;gross_total:number;deductions_total:number;net_total:number;department_code:Department;department_name:string;page2_note_snapshot:string|null};
  lines:Array<Record<string,unknown>>;
  reconciliation:Array<{reconciliation_code:string;expected_amount:number;actual_amount:number;difference_amount:number;passed:number}>;
  checklist:Array<{item_code:string;item_label_mr:string;is_passed:number;checked_at:string|null;details_json:string|null}>;
