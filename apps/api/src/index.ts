@@ -77,7 +77,8 @@ async function sendRecoveryOtp(env: Env, otp: string): Promise<boolean> {
     return false;
   }
 }
-\nexport default {
+
+export default {
  async fetch(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
   if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "salary-slip-api" });
