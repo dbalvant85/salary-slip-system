@@ -26,7 +26,7 @@ export default {
   if (url.pathname === "/api/auth/setup" && request.method === "POST") {
     let body:any; try { body=await request.json(); } catch { return json({error:"Invalid JSON"},400); }
     if (!env.ADMIN_SETUP_TOKEN || body?.setupToken !== env.ADMIN_SETUP_TOKEN) return json({error:"Setup authorization failed."},401);
-    if (typeof body.pin !== "string" || !/^\\d{6,12}$/.test(body.pin)) return json({error:"PIN must contain 6–12 digits."},400);
+    if (typeof body.pin !== "string" || !/^\d{6,12}$/.test(body.pin)) return json({error:"PIN must contain 6–12 digits."},400);
     const existing=await env.DB.prepare("SELECT id FROM administrator_credentials WHERE id='administrator'").first();
     if(existing)return json({error:"Administrator setup has already been completed."},409);
     const hashed=await hashAdministratorPin(body.pin),now=new Date().toISOString();
@@ -41,7 +41,7 @@ export default {
   }
   if (url.pathname === "/api/auth/login" && request.method === "POST") {
     let body:any; try { body=await request.json(); } catch { return json({error:"Invalid JSON"},400); }
-    if(typeof body?.pin!=="string" || !/^\\d{6,12}$/.test(body.pin))return json({error:"Enter a 6–12 digit PIN."},400);
+    if(typeof body?.pin!=="string" || !/^\d{6,12}$/.test(body.pin))return json({error:"Enter a 6–12 digit PIN."},400);
     const now=new Date().toISOString();
     const state=await env.DB.prepare("SELECT failed_attempts,locked_until FROM administrator_auth_state WHERE id='administrator'").first<{failed_attempts:number;locked_until:string|null}>();
     if(state?.locked_until && state.locked_until>now)return json({error:"Too many incorrect attempts. Try again after the 30-second lockout."},423);
@@ -73,7 +73,7 @@ export default {
   await env.DB.prepare("UPDATE administrator_sessions SET last_used_at=?1 WHERE id=?2").bind(now,session.id);
   if(url.pathname==="/api/auth/change-pin" && request.method==="POST"){
     let body:any;try{body=await request.json();}catch{return json({error:"Invalid JSON"},400);}
-    if(typeof body?.currentPin!=="string" || typeof body?.newPin!=="string" || !/^\\d{6,12}$/.test(body.currentPin) || !/^\\d{6,12}$/.test(body.newPin))
+    if(typeof body?.currentPin!=="string" || typeof body?.newPin!=="string" || !/^\d{6,12}$/.test(body.currentPin) || !/^\d{6,12}$/.test(body.newPin))
       return json({error:"Current PIN and new PIN must each contain 6–12 digits."},400);
     if(body.currentPin===body.newPin)return json({error:"New PIN must be different from the current PIN."},400);
     const credential=await env.DB.prepare("SELECT pin_salt,pin_hash,hash_iterations FROM administrator_credentials WHERE id='administrator'").first<{pin_salt:string;pin_hash:string;hash_iterations:number}>();
