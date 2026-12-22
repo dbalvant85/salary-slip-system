@@ -73,3 +73,10 @@ export type HistoryKind="pay"|"bank"|"pension";
 export async function addEmployeeHistory(token:string,id:string,kind:HistoryKind,payload:Record<string,unknown>){
  return api<{created:boolean;historyId:string;rowVersion:number}>(`/api/employees/${encodeURIComponent(id)}/history/${kind}`,token,{method:"POST",body:JSON.stringify(payload)});
 }
+
+export interface DepartmentVersion {code:Department;name_mr:string;row_version:number}
+export const getDepartments=(token:string)=>api<{departments:DepartmentVersion[]}>("/api/departments",token);
+export interface ImportPreviewRow {rowNumber:number;employee:Record<string,unknown>;errors:string[]}
+export interface ImportPreview {valid:boolean;totalRows:number;validRows:number;invalidRows:number;duplicateSevarthIds:string[];rows:ImportPreviewRow[]}
+export const previewEmployeeImport=(token:string,employees:EmployeeDraft[])=>api<{preview:ImportPreview;canCommit:boolean;message:string}>("/api/employees/import/preview",token,{method:"POST",body:JSON.stringify({employees})});
+export const commitEmployeeImport=(token:string,employees:EmployeeDraft[],departmentVersions:Record<string,number>)=>api<{imported:boolean;totalRows:number}>("/api/employees/import/commit",token,{method:"POST",body:JSON.stringify({confirm:true,employees,departmentVersions})});
