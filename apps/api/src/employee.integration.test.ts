@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { Miniflare } from "miniflare";
 import worker from "./index.js";
+import { decryptSensitiveValue } from "./crypto.js";
 
 const setupToken = "synthetic-setup-token";
 const testPin = "246810";
@@ -126,9 +127,11 @@ test("D1 integration: pay, bank and pension history are effective-dated and acco
     const bankRow = await db.prepare("SELECT account_number_encrypted FROM employee_bank_history WHERE employee_id='emp-history'").first<{account_number_encrypted:string}>();
     assert.ok(bankRow?.account_number_encrypted.startsWith("v1:"));
     assert.equal(bankRow?.account_number_encrypted.includes("123456789012"),false);
+    assert.equal(await decryptSensitiveValue(bankRow!.account_number_encrypted, bindings.DATA_ENCRYPTION_KEY), "123456789012");
     const pensionRow = await db.prepare("SELECT pran_encrypted FROM employee_pension_history WHERE employee_id='emp-history'").first<{pran_encrypted:string}>();
     assert.ok(pensionRow?.pran_encrypted?.startsWith("v1:"));
     assert.equal(pensionRow?.pran_encrypted?.includes("123456789012"),false);
+    assert.equal(await decryptSensitiveValue(pensionRow!.pran_encrypted, bindings.DATA_ENCRYPTION_KEY), "123456789012");
 
     const profileResponse = await call(bindings,"/api/employees/emp-history/profile");
     const profile = await profileResponse.json() as any;
