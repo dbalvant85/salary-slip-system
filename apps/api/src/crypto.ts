@@ -25,3 +25,32 @@ export async function encryptSensitiveValue(plaintext: string, encodedKey: strin
   const ciphertext = await crypto.subtle.encrypt({ name: "AES-GCM", iv: nonceBuffer }, key, plaintextBuffer);
   return "v1:" + toBase64Url(nonce) + ":" + toBase64Url(new Uint8Array(ciphertext));
 }
+
+const AUTH_ITERATIONS = 210_000;
+
+export function randomToken(): string {
+  return toBase64Url(crypto.getRandomValues(new Uint8Array(32)));
+}
+
+export async function hashSessionToken(token: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+  return toBase64Url(new Uint8Array(digest));
+}
+
+export async function hashAdministratorPin(pin: string, salt?: Uint8Array): Promise<{salt:string;hash:string;iterations:number}> {
+  if (!/^\\d{6,12}$/.test(pin)) throw new Error("Administrator PIN must contain 6–12 digits.");
+  const saltBytes = salt ?? crypto.getRandomValues(new Uint8Array(16));
+  const key = await crypto.subtle.importKey("raw",new TextEncoder().encode(pin),"PBKDF2",false,["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:saltBytes,iterations:AUTH_ITERATIONS},key,256);
+  return {salt:toBase64Url(saltBytes),hash:toBase64Url(new Uint8Array(bits)),iterations:AUTH_ITERATIONS};
+}
+
+export async function verifyAdministratorPin(pin:string,salt:string,expectedHash:string,iterations:number):Promise<boolean> {
+  if (!/^\\d{6,12}$/.test(pin) || !Number.isSafeInteger(iterations) || iterations<100_000 || iterations>1_000_000) return false;
+  const saltBytes=fromBase64(salt), key=await crypto.subtle.importKey("raw",new TextEncoder().encode(pin),"PBKDF2",false,["deriveBits"]);
+  const bits=await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:saltBytes,iterations},key,256);
+  const actual=new Uint8Array(bits), expected=fromBase64(expectedHash);
+  if(actual.length!==expected.length)return false;
+  let diff=0;for(let i=0;i<actual.length;i++)diff|=actual[i]^expected[i];
+  return diff===0;
+}
