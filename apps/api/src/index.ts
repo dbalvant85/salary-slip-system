@@ -2,6 +2,7 @@ import { validDate, validateEmployee } from "./validation.js";
 import { encryptSensitiveValue, encryptSensitiveValueWithKeyring, hashAdministratorPin, verifyAdministratorPin, randomToken, hashSessionToken, randomOtp, hashRecoveryOtp } from "./crypto.js";
 import { runReEncryptionStep, type ReEncryptionCheckpoint } from "./re-encryption-runner.js";
 import { D1ReEncryptionStore } from "./d1-re-encryption-store.js";
+import { previewEmployeeImport } from "./employee-import.js";
 export interface Env {
   DB: D1Database;
   ADMIN_SETUP_TOKEN: string;
@@ -327,6 +328,38 @@ export default {
     }
   }
 
+  if (url.pathname === "/api/departments" && request.method === "GET") {
+    const result = await env.DB.prepare("SELECT code,name_mr,is_active,row_version FROM departments ORDER BY CASE code WHEN 'PRIMARY' THEN 1 ELSE 2 END").all();
+    return json({ departments: result.results ?? [] });
+  }
+  if (url.pathname === "/api/designations" && request.method === "GET") {
+    return json({ designations: [
+      { code: "HEADMASTER", labelMr: "मुख्याध्यापक", configurable: false },
+      { code: "TEACHER_MALE", labelMr: "उपशिक्षक", configurable: false },
+      { code: "TEACHER_FEMALE", labelMr: "उपशिक्षिका", configurable: false },
+      { code: "CLERK", labelMr: "लिपिक", configurable: false },
+      { code: "LAB_ASSISTANT", labelMr: "प्रयोगशाळा सहाय्यक", configurable: false },
+      { code: "PEON", labelMr: "शिपाई", configurable: false },
+      { code: "COOK", labelMr: "स्वयंपाकी", configurable: false },
+      { code: "KAMATHI", labelMr: "कामाठी", configurable: false },
+      { code: "HELPER", labelMr: "मदतनीस", configurable: false },
+      { code: "OTHER", labelMr: "इतर पदनाम", configurable: true }
+    ] });
+  }
+  if (url.pathname === "/api/employees/import/preview" && request.method === "POST") {
+    let body: any;
+    try { body = await request.json(); } catch { return json({error:"Invalid JSON"},400); }
+    if (!body || !Array.isArray(body.employees)) return json({error:"employees must be an array."},400);
+    let preview;
+    try {
+      const existing = await env.DB.prepare("SELECT sevarth_id FROM employees").all<{sevarth_id:string}>();
+      const ids = new Set((existing.results ?? []).map(row => row.sevarth_id.trim().toUpperCase()));
+      preview = previewEmployeeImport(body.employees, ids);
+    } catch (error) {
+      return json({error: error instanceof Error ? error.message : "Import preview failed."},400);
+    }
+    return json({ preview, canCommit: false, message: "Preview only. No employee records were written." });
+  }
   if (url.pathname === "/api/employees" && request.method === "GET") {
     const department = url.searchParams.get("department");
     const status = url.searchParams.get("status") ?? "ACTIVE";
