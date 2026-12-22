@@ -1,43 +1,147 @@
-import {useEffect,useRef,useState} from "react";
-import {Printer,RefreshCw,AlertTriangle} from "lucide-react";
+import {useCallback,useEffect,useMemo,useRef,useState} from "react";
+import {AlertTriangle,CheckCircle2,FileDown,Printer,RefreshCw,ShieldCheck} from "lucide-react";
 import {getSalaryBillPdfData,type SalaryBillPdfData} from "./api";
 
 type Props={token:string;billRunId:string};
-const money=(v:number)=>new Intl.NumberFormat("en-IN",{maximumFractionDigits:0}).format(v);
-const monthLabel=(v:string)=>{const [y,m]=v.split("-");return new Date(Number(y),Number(m)-1,1).toLocaleDateString("en-IN",{month:"short",year:"2-digit"});};
-const school=(d:string)=>d==="PRIMARY"?"श्रीभीमाशंकर प्राथमिक आश्रमशाळा, श्रीपुरवडे. ता-बागलाण, जि-नाशिक.":"श्रीभीमाशंकर माध्यमिक आश्रमशाळा, श्रीपुरवडे. ता-बागलाण, जि-नाशिक.";
-const roleName=(s:string)=>s;
+type MoneyKey=keyof Pick<SalaryBillPdfData["lines"][number],
+ "basicPay"|"gradePay"|"daAmount"|"hraAmount"|"taAmount"|"approvedDifferenceAmount"|
+ "otherAllowancesAmount"|"grossAmount"|"gpfAmount"|"ndstAmount"|"dcpsNpsAmount"|
+ "ptaxAmount"|"incomeTaxAmount"|"otherDeductionsAmount"|"groupInsuranceAmount"|
+ "totalDeductions"|"netSalary"|"rtgsAmount"|"chequeAmount">;
+
+const money=(value:number)=>new Intl.NumberFormat("en-IN",{maximumFractionDigits:0}).format(value);
+const monthLabel=(value:string)=>{const [year,month]=value.split("-");return new Date(Number(year),Number(month)-1,1).toLocaleDateString("en-IN",{month:"long",year:"numeric"});};
+const school=(department:"PRIMARY"|"SECONDARY")=>department==="PRIMARY"
+ ?"श्रीभीमाशंकर प्राथमिक आश्रमशाळा, श्रीपुरवडे. ता. बागलाण, जि. नाशिक."
+ :"श्रीभीमाशंकर माध्यमिक आश्रमशाळा, श्रीपुरवडे. ता. बागलाण, जि. नाशिक.";
+const roleOrder=["HEADMASTER","TEACHER_MALE","TEACHER_FEMALE","CLERK","LAB_ASSISTANT","PEON","ATTENDANT","COOK","KAMATHI","HELPER","OTHER"];
+const moneyKeys:MoneyKey[]=["basicPay","gradePay","daAmount","hraAmount","taAmount","approvedDifferenceAmount","otherAllowancesAmount","grossAmount","gpfAmount","ndstAmount","dcpsNpsAmount","ptaxAmount","incomeTaxAmount","otherDeductionsAmount","groupInsuranceAmount","totalDeductions","netSalary","rtgsAmount","chequeAmount"];
+
 export default function SalaryBillPdf({token,billRunId}:Props){
- const [data,setData]=useState<SalaryBillPdfData|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState("");
- const [checked,setChecked]=useState(false);
+ const [data,setData]=useState<SalaryBillPdfData|null>(null);
+ const [busy,setBusy]=useState(false);
+ const [error,setError]=useState("");
+ const [capacity,setCapacity]=useState<{ready:boolean;issues:string[]}>({ready:false,issues:[]});
  const pages=useRef<HTMLDivElement>(null);
- async function load(){setBusy(true);setError("");setChecked(false);try{setData(await getSalaryBillPdfData(token,billRunId));}catch(e){setError(e instanceof Error?e.message:"PDF माहिती मिळाली नाही.");}finally{setBusy(false);}}
- useEffect(()=>{void load();},[token,billRunId]);
- useEffect(()=>{if(!data)return;let id=0;let cancelled=false;void document.fonts.ready.then(()=>{if(cancelled)return;id=window.setTimeout(()=>{const nodes=pages.current?.querySelectorAll<HTMLElement>(".salary-print-page")??[];setChecked(nodes.length===2&&Array.from(nodes).every(n=>n.scrollHeight<=n.clientHeight+2&&n.scrollWidth<=n.clientWidth+2));},100);});return()=>{cancelled=true;if(id)window.clearTimeout(id);};},[data]);
- function print(){if(!checked||!data)return;window.print();}
- if(!data)return <section className="panel salary-pdf-panel"><div className="panel-head"><div><h3>Salary Bill PDF</h3><p>Draft मधील सुरक्षित snapshot वरून PDF preview तयार होत आहे.</p></div><button className="icon-button" disabled={busy} onClick={()=>void load()}><RefreshCw size={15}/></button></div>{error&&<p className="error">{error}</p>}{busy&&<p className="monthly-info">PDF माहिती लोड होत आहे…</p>}</section>;
- const month=monthLabel(data.bill.salary_month),total=(key:"basicPay"|"gradePay"|"daAmount"|"hraAmount"|"taAmount"|"approvedDifferenceAmount"|"otherAllowancesAmount"|"grossAmount"|"gpfAmount"|"ndstAmount"|"dcpsNpsAmount"|"ptaxAmount"|"incomeTaxAmount"|"otherDeductionsAmount"|"groupInsuranceAmount"|"totalDeductions"|"netSalary"|"rtgsAmount"|"chequeAmount")=>data.lines.reduce((s,l)=>s+(l[key]||0),0);
- const gross=total("grossAmount"),deductions=total("totalDeductions"),net=total("netSalary");
- const summary=data.roleSummaries;
- return <section className="panel salary-pdf-panel">
-  <div className="panel-head"><div><h3>Salary Bill PDF – {data.bill.department_name}</h3><p>{month} · Draft V{data.bill.version_number} · {data.lines.length} कर्मचारी</p></div><button className="icon-button" disabled={busy} onClick={()=>void load()}><RefreshCw size={15}/></button></div>
-  <div className="salary-pdf-toolbar"><span className={checked?"status":"import-error"}>{checked?"२ पानांचा Preview तपासला":"मांडणी / क्षमता तपासत आहे"}</span><button className="primary" disabled={!checked||busy} onClick={print}><Printer size={15}/> Print / Save as PDF</button></div>
-  {!checked&&<p className="error"><AlertTriangle size={15}/> दोन पानांमध्ये सर्व माहिती वाचण्याजोगी बसत नसेल तर Print बंद राहील. Browser print preview मध्ये A4 Landscape आणि 100% scale ठेवा.</p>}
+
+ const load=useCallback(async()=>{
+  setBusy(true);setError("");setCapacity({ready:false,issues:[]});
+  try{setData(await getSalaryBillPdfData(token,billRunId));}
+  catch(e){setData(null);setError(e instanceof Error?e.message:"PDF माहिती मिळवता आली नाही.");}
+  finally{setBusy(false);}
+ },[token,billRunId]);
+ useEffect(()=>{void load();},[load]);
+
+ const totals=useMemo(()=>{
+  const result={} as Record<MoneyKey,number>;
+  for(const key of moneyKeys) result[key]=data?.lines.reduce((sum,line)=>sum+(Number(line[key])||0),0)??0;
+  return result;
+ },[data]);
+ const orderedRoles=useMemo(()=>[...(data?.roleSummaries??[])].sort((a,b)=>{
+  const ai=roleOrder.indexOf(a.role_group_code),bi=roleOrder.indexOf(b.role_group_code);
+  return (ai<0?99:ai)-(bi<0?99:bi);
+ }),[data]);
+
+ useEffect(()=>{
+  if(!data)return;
+  let timer=0;let cancelled=false;
+  void document.fonts.ready.then(()=>{
+   if(cancelled)return;
+   timer=window.setTimeout(()=>{
+    const nodes=Array.from(pages.current?.querySelectorAll<HTMLElement>(".salary-print-page")??[]);
+    const issues:string[]=[];
+    if(nodes.length!==2)issues.push("अचूक दोन पानांची रचना उपलब्ध नाही.");
+    nodes.forEach((node,index)=>{
+     if(node.scrollHeight>node.clientHeight+2||node.scrollWidth>node.clientWidth+2)
+      issues.push("पान "+(index+1)+" मध्ये काही माहिती निर्धारित जागेबाहेर जात आहे.");
+    });
+    if(data.lines.some(line=>!line.employeeNameMr?.trim()||!line.designation?.trim()))issues.push("कर्मचारी नाव किंवा पदनाम अपूर्ण आहे.");
+    if(totals.grossAmount!==data.bill.gross_total)issues.push("Gross Salary एकूण जुळत नाही.");
+    if(totals.totalDeductions!==data.bill.deductions_total)issues.push("एकूण कपात जुळत नाही.");
+    if(totals.netSalary!==data.bill.net_total)issues.push("Net Salary एकूण जुळत नाही.");
+    if(totals.rtgsAmount!==totals.netSalary)issues.push("RTGS आणि Net Salary जुळत नाही.");
+    if(orderedRoles.reduce((sum,row)=>sum+row.gross_total,0)!==totals.grossAmount)issues.push("किर्द खतावणी आणि Gross Salary जुळत नाही.");
+    if(!data.rateSnapshot)issues.push("महिन्याचा DA/HRA दर Snapshot उपलब्ध नाही.");
+    setCapacity({ready:issues.length===0,issues});
+   },180);
+  });
+  return()=>{cancelled=true;if(timer)window.clearTimeout(timer);};
+ },[data,totals,orderedRoles]);
+
+ const print=()=>{if(capacity.ready&&!busy)window.print();};
+ if(!data)return <section className="panel salary-pdf-panel">
+  <div className="salary-pdf-toolbar-head"><div><span className="salary-pdf-eyebrow">DOCUMENT STUDIO · PAYROLL</span><h3>Salary Bill PDF</h3><p>अधिकृत वेतन बिलाची सुरक्षित Snapshot माहिती</p></div><button className="icon-button" disabled={busy} onClick={()=>void load()} aria-label="Refresh"><RefreshCw size={16}/></button></div>
+  {error&&<div className="salary-pdf-alert"><AlertTriangle size={17}/>{error}</div>}
+  {busy&&<p className="monthly-info">वेतन बिलाची माहिती लोड होत आहे…</p>}
+ </section>;
+
+ const month=monthLabel(data.bill.salary_month);
+ const daRate=(data.rateSnapshot?.da_percent_bp??0)/100;
+ const hraRate=(data.rateSnapshot?.hra_percent_bp??0)/100;
+ const rowCount=data.lines.length;
+ const page1Columns=["महिना","अ.क्र.","कर्मचाऱ्याचे नाव","बँक खाते क्र.","हुद्दा","मूळपगार","ग्रेड पे","म.भत्ता","घरभाडे","वा.भत्ता","फरक","इतर भत्ते","एकूण"];
+ const deductionsColumns=["अ.क्र.","कर्मचाऱ्याचे नाव","GPF Ac.No.","GPF Amount","NDST","DCPS","P.Tax","Inc.Tax","इतर","एकूण Deduction","Net Salary","RTGS","CHEQUE"];
+
+ return <section className="panel salary-pdf-panel salary-document-studio">
+  <div className="salary-pdf-toolbar-head">
+   <div><span className="salary-pdf-eyebrow">DOCUMENT STUDIO · VERIFIED SNAPSHOT</span><h3>{data.bill.department_name} — वेतन बिल</h3><p>{month} <i/> आवृत्ती V{data.bill.version_number} <i/> {rowCount} कर्मचारी <i/> {data.bill.status}</p></div>
+   <button className="icon-button" disabled={busy} onClick={()=>void load()} aria-label="Reload bill"><RefreshCw size={16}/></button>
+  </div>
+  <div className="salary-pdf-summary-strip">
+   <div><span>एकूण कर्मचारी</span><b>{rowCount}</b></div>
+   <div><span>Gross Salary</span><b>₹{money(totals.grossAmount)}</b></div>
+   <div><span>एकूण कपात</span><b>₹{money(totals.totalDeductions)}</b></div>
+   <div><span>Net Salary</span><b>₹{money(totals.netSalary)}</b></div>
+  </div>
+  <div className="salary-pdf-actionbar">
+   <div className={capacity.ready?"salary-pdf-valid":"salary-pdf-pending"}>{capacity.ready?<><CheckCircle2 size={16}/> दोन पानांची आणि आर्थिक पडताळणी पूर्ण</>:<><ShieldCheck size={16}/> PDF गुणवत्ता तपासणी सुरू / अपूर्ण</>}</div>
+   <button className="primary" disabled={!capacity.ready||busy} onClick={print}><Printer size={16}/> Print / Save as PDF</button>
+  </div>
+  {capacity.issues.length>0&&<div className="salary-pdf-alert"><AlertTriangle size={17}/><div><b>PDF तयार करणे सध्या रोखले आहे.</b>{capacity.issues.map((issue,index)=><p key={index}>• {issue}</p>)}</div></div>}
+  <div className="salary-pdf-preview-label"><span>PRINT PREVIEW</span><small>A4 LANDSCAPE · 2 PAGES · 100% SCALE</small></div>
   <div className="salary-print-preview" ref={pages}>
-   <article className="salary-print-page">
-    <header className="salary-pdf-head"><div className="salary-pdf-title">पगार पत्रक माहे - {month}<span>Page No 1</span></div><div className="salary-pdf-school">शाळेचे नाव: {school(data.bill.department_code)} <span>माहे : {month}</span></div></header>
-    <table className="salary-pdf-table"><thead><tr>{["महिना","अ.क्र.","कर्मचाऱ्याचे नाव","बँक खाते क्र.","हुद्दा","मूळपगार","ग्रेड पे",`म.भत्ता ${(data.rateSnapshot?.da_percent_bp??0)/100}%`,"घरभाडे","वा.भत्ता","फरक","एकूण"].map(x=><th key={x}>{x}</th>)}</tr></thead><tbody>
-     {data.lines.map(l=><tr key={l.employeeOrder}><td>{month}</td><td>{l.employeeOrder}</td><td className="salary-person">{l.employeeNameMr}</td><td>{l.bankAccountNumber??"—"}</td><td>{l.designation}</td><td>{money(l.basicPay)}</td><td>{money(l.gradePay)}</td><td>{money(l.daAmount)}</td><td>{money(l.hraAmount)}</td><td>{money(l.taAmount)}</td><td>{money(l.approvedDifferenceAmount)}</td><td>{money(l.grossAmount)}</td></tr>)}
-    </tbody><tfoot><tr><th colSpan={5}>एकूण →</th>{(["basicPay","gradePay","daAmount","hraAmount","taAmount","approvedDifferenceAmount","grossAmount"] as const).map(k=><th key={k}>{money(total(k))}</th>)}</tr></tfoot></table>
-    <div className="salary-kirda"><h4>किर्द खतावणी</h4><table><tbody>{summary.map(r=><tr key={r.role_group_code}><th>{roleName(r.role_group_label_mr)} वेतन</th><td>{money(r.gross_total)}</td></tr>)}</tbody><tfoot><tr><th>एकूण Gross</th><td>{money(gross)}</td></tr></tfoot></table><table><tbody><tr><th>GPF कपात</th><td>{money(total("gpfAmount"))}</td><th>DCPS/NPS कपात</th><td>{money(total("dcpsNpsAmount"))}</td><th>एकूण कपात</th><td>{money(deductions)}</td></tr><tr><th>NDST कपात</th><td>{money(total("ndstAmount"))}</td><th>व्यवसाय कर</th><td>{money(total("ptaxAmount"))}</td><th>खात्यात जमा</th><td>{money(net)}</td></tr></tbody></table></div>
-    <footer className="salary-pdf-footer">©Balvant Dabhade™</footer>
+   <article className="salary-print-page salary-page-one">
+    <header className="salary-page-header">
+     <div className="salary-page-brand"><span className="salary-brand-seal">श्री</span><div><b>{school(data.bill.department_code)}</b><small>मासिक वेतन देयक · {data.bill.department_code==="PRIMARY"?"प्राथमिक विभाग":"माध्यमिक विभाग"}</small></div><span className="salary-page-number">पृष्ठ १ / २</span></div>
+     <div className="salary-page-title"><h2>मासिक वेतन बिल</h2><p>वेतन महिना : {month}</p></div>
+     <div className="salary-page-meta"><span>बिल आवृत्ती : V{data.bill.version_number}</span><span>कर्मचारी संख्या : {rowCount}</span><span>DA : {daRate}%</span><span>HRA : {hraRate}%</span></div>
+    </header>
+    <table className="salary-pdf-table salary-main-table"><thead><tr>{page1Columns.map((label,index)=><th key={label} className={"salary-col-"+index}>{label}{index===7&&<small>{daRate}%</small>}{index===8&&<small>{hraRate}%</small>}</th>)}</tr></thead>
+     <tbody>{data.lines.map(line=><tr key={line.employeeOrder}>
+      <td>{month}</td><td>{line.employeeOrder}</td><td className="salary-person">{line.employeeNameMr}</td><td className="salary-account">{line.bankAccountNumber??"—"}</td><td>{line.designation}</td>
+      <td>{money(line.basicPay)}</td><td>{money(line.gradePay)}</td><td>{money(line.daAmount)}</td><td>{money(line.hraAmount)}</td><td>{money(line.taAmount)}</td><td>{money(line.approvedDifferenceAmount)}</td><td>{money(line.otherAllowancesAmount)}</td><td className="salary-strong">{money(line.grossAmount)}</td>
+     </tr>)}</tbody>
+     <tfoot><tr><th colSpan={5}>एकूण वेतन (₹)</th>{(["basicPay","gradePay","daAmount","hraAmount","taAmount","approvedDifferenceAmount","otherAllowancesAmount","grossAmount"] as MoneyKey[]).map(key=><th key={key}>{money(totals[key])}</th>)}</tr></tfoot>
+    </table>
+    <section className="salary-ledger">
+     <div className="salary-ledger-heading"><h3>किर्द खतावणी</h3><span>पदनिहाय वेतन व कपात सारांश</span></div>
+     <div className="salary-ledger-grid">
+      <table className="salary-ledger-table"><thead><tr><th>अ.क्र.</th><th>पद / संवर्ग</th><th>कर्मचारी</th><th>एकूण वेतन (₹)</th></tr></thead><tbody>
+       {orderedRoles.map((role,index)=><tr key={role.role_group_code}><td>{index+1}</td><td>{role.role_group_label_mr}</td><td>{role.employee_count}</td><td>{money(role.gross_total)}</td></tr>)}
+      </tbody><tfoot><tr><th colSpan={2}>एकूण Gross Salary</th><th>{rowCount}</th><th>{money(totals.grossAmount)}</th></tr></tfoot></table>
+      <table className="salary-ledger-table salary-deduction-summary"><thead><tr><th>कपातीचा तपशील</th><th>रक्कम (₹)</th></tr></thead><tbody>
+       <tr><td>GPF</td><td>{money(totals.gpfAmount)}</td></tr><tr><td>NDST</td><td>{money(totals.ndstAmount)}</td></tr>
+       <tr><td>DCPS / NPS</td><td>{money(totals.dcpsNpsAmount)}</td></tr><tr><td>व्यवसाय कर</td><td>{money(totals.ptaxAmount)}</td></tr>
+       <tr><td>आयकर</td><td>{money(totals.incomeTaxAmount)}</td></tr><tr><td>इतर व विमा</td><td>{money(totals.otherDeductionsAmount+totals.groupInsuranceAmount)}</td></tr>
+      </tbody><tfoot><tr><th>एकूण कपात</th><th>{money(totals.totalDeductions)}</th></tr><tr><th>खात्यात जमा</th><th>{money(totals.netSalary)}</th></tr></tfoot></table>
+     </div>
+    </section>
+    <footer className="salary-page-footer"><span>वेतन नोंद व आर्थिक ताळमेळ · {month}</span><b>©Balvant Dabhade™</b></footer>
    </article>
-   <article className="salary-print-page">
-    <header className="salary-pdf-head"><div className="salary-pdf-title">पगार पत्रक माहे - {month}<span>Page No 2</span></div><div className="salary-pdf-school">शाळेचे नाव: {school(data.bill.department_code)} <span>माहे : {month}</span></div></header>
-    <table className="salary-pdf-table salary-deduction-table"><thead><tr>{["GPF Ac.No.","GPF Amount","NDST","DCPS","P.Tax","Inc.Tax","इतर","एकूण Deduction","Net Salary","RTGS","CHEQUE"].map(x=><th key={x}>{x}</th>)}</tr></thead><tbody>{data.lines.map(l=><tr key={l.employeeOrder}><td>{l.gpfAccountNumber??"—"}</td><td>{money(l.gpfAmount)}</td><td>{money(l.ndstAmount)}</td><td>{money(l.dcpsNpsAmount)}</td><td>{money(l.ptaxAmount)}</td><td>{money(l.incomeTaxAmount)}</td><td>{money(l.otherDeductionsAmount+l.groupInsuranceAmount)}</td><td>{money(l.totalDeductions)}</td><td>{money(l.netSalary)}</td><td>{money(l.rtgsAmount)}</td><td>{money(l.chequeAmount)}</td></tr>)}</tbody><tfoot><tr><th>एकूण</th>{(["gpfAmount","ndstAmount","dcpsNpsAmount","ptaxAmount","incomeTaxAmount"] as const).map(k=><th key={k}>{money(total(k))}</th>)}<th>{money(total("otherDeductionsAmount")+total("groupInsuranceAmount"))}</th><th>{money(deductions)}</th><th>{money(net)}</th><th>{money(total("rtgsAmount"))}</th><th>{money(total("chequeAmount"))}</th></tr></tfoot></table>
-    <section className="salary-note"><b>टीप:-</b><p>{data.bill.page2_note_snapshot||""}</p></section><footer className="salary-pdf-footer">©Balvant Dabhade™</footer>
+   <article className="salary-print-page salary-page-two">
+    <header className="salary-page-header">
+     <div className="salary-page-brand"><span className="salary-brand-seal">श्री</span><div><b>{school(data.bill.department_code)}</b><small>वेतन कपात व रक्कम वितरण विवरण</small></div><span className="salary-page-number">पृष्ठ २ / २</span></div>
+     <div className="salary-page-title"><h2>कपात व वेतन वितरण पत्रक</h2><p>वेतन महिना : {month}</p></div>
+     <div className="salary-page-meta"><span>बिल आवृत्ती : V{data.bill.version_number}</span><span>कर्मचारी संख्या : {rowCount}</span><span>सर्व रक्कम रुपये मध्ये</span></div>
+    </header>
+    <table className="salary-pdf-table salary-deduction-table"><thead><tr>{deductionsColumns.map((label,index)=><th key={label} className={"salary-dcol-"+index}>{label}</th>)}</tr></thead><tbody>
+     {data.lines.map(line=><tr key={line.employeeOrder}><td>{line.employeeOrder}</td><td className="salary-person">{line.employeeNameMr}</td><td className="salary-account">{line.gpfAccountNumber??"—"}</td><td>{money(line.gpfAmount)}</td><td>{money(line.ndstAmount)}</td><td>{money(line.dcpsNpsAmount)}</td><td>{money(line.ptaxAmount)}</td><td>{money(line.incomeTaxAmount)}</td><td>{money(line.otherDeductionsAmount+line.groupInsuranceAmount)}</td><td className="salary-strong">{money(line.totalDeductions)}</td><td className="salary-strong">{money(line.netSalary)}</td><td>{money(line.rtgsAmount)}</td><td>{money(line.chequeAmount)}</td></tr>)}
+    </tbody><tfoot><tr><th colSpan={3}>एकूण (₹)</th>{(["gpfAmount","ndstAmount","dcpsNpsAmount","ptaxAmount","incomeTaxAmount"] as MoneyKey[]).map(key=><th key={key}>{money(totals[key])}</th>)}<th>{money(totals.otherDeductionsAmount+totals.groupInsuranceAmount)}</th><th>{money(totals.totalDeductions)}</th><th>{money(totals.netSalary)}</th><th>{money(totals.rtgsAmount)}</th><th>{money(totals.chequeAmount)}</th></tr></tfoot></table>
+    <section className="salary-remittance-strip"><div><span>एकूण कपात</span><b>₹{money(totals.totalDeductions)}</b></div><div><span>निव्वळ वेतन</span><b>₹{money(totals.netSalary)}</b></div><div><span>RTGS</span><b>₹{money(totals.rtgsAmount)}</b></div><div><span>CHEQUE</span><b>₹{money(totals.chequeAmount)}</b></div></section>
+    <section className="salary-note"><div className="salary-note-title"><b>टीप / विशेष नोंद</b><small>बिलासोबत जतन केलेली नोंद</small></div><p>{data.bill.page2_note_snapshot?.trim()||"—"}</p></section>
+    <footer className="salary-page-footer"><span>अधिकृत वेतन बिल · {month}</span><b>©Balvant Dabhade™</b></footer>
    </article>
   </div>
-  <p className="form-hint">हा Print-ready HTML preview आहे. Browser च्या Print संवादात Save as PDF निवडा. PDF hash verification आणि Final Lock अजून स्वतंत्रपणे जोडलेले नाहीत.</p>
+  <p className="salary-pdf-disclaimer"><FileDown size={14}/> सध्या हा पडताळलेला Browser Print Preview आहे. प्रत्यक्ष PDF file hash आणि Final Lock verification स्वतंत्रपणे जोडल्याशिवाय बिल Final Lock होऊ शकत नाही.</p>
  </section>;
 }
