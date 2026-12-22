@@ -23,5 +23,5 @@ export async function encryptSensitiveValue(plaintext: string, encodedKey: strin
   const nonceBuffer = new Uint8Array(nonce).buffer as ArrayBuffer;
   const plaintextBuffer = new Uint8Array(encoder.encode(value)).buffer as ArrayBuffer;
   const ciphertext = await crypto.subtle.encrypt({ name: "AES-GCM", iv: nonceBuffer }, key, plaintextBuffer);
-  return \`v1:\${toBase64Url(nonce)}:\${toBase64Url(new Uint8Array(ciphertext))}\`;
+  return "v1:" + toBase64Url(nonce) + ":" + toBase64Url(new Uint8Array(ciphertext));
 }
