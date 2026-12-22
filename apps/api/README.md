@@ -19,6 +19,32 @@ Set the token as a Cloudflare Worker secret. Never commit it to GitHub. This ini
 - Results are ordered by department and employee_order. The department roster has a version counter used to prevent stale reorder submissions.
 
 
+## Department transfer
+
+`POST /api/employees/{id}/department-transfer`
+
+Example (synthetic IDs and version values):
+```json
+{
+  "baseVersion": 3,
+  "sourceDepartmentCode": "PRIMARY",
+  "targetDepartmentCode": "SECONDARY",
+  "sourceDepartmentVersion": 4,
+  "targetDepartmentVersion": 2,
+  "targetEmployeeOrder": 5,
+  "effectiveDate": "2026-12-01",
+  "reason": "Approved department transfer"
+}
+```
+
+- Only active employees can be transferred. The source must match the employee's current department; source and target must differ.
+- Both department roster versions and the employee row version are checked. Both roster versions advance atomically to reject stale submissions.
+- Target order is inserted at the requested position; remaining employees in both departments are compacted without violating the unique order index.
+- Transfer date and reason are retained in `employee_department_history`; the employee profile returns `departmentHistory`.
+- The API records an audit event. Historical salary bill snapshots are not rewritten.
+- This is a recorded effective date, not a retroactive rewrite of previously locked salary bills. Payroll month eligibility and salary proration are not yet implemented by this endpoint.
+- The initial department assignment at employee creation is not yet automatically seeded into the transfer-history table.
+
 ## Reorder employees within a department
 
 `POST /api/departments/PRIMARY/employees/reorder` or `SECONDARY`.
