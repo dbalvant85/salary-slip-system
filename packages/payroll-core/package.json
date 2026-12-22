@@ -1,0 +1,13 @@
+{
+  "name": "@salary-slip/payroll-core",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Shared salary calculation rules for Web, Android integration and Excel parity.",
+  "scripts": {
+    "test": "node --experimental-strip-types --test src/*.test.ts"
+  },
+  "engines": {
+    "node": ">=22.6"
+  }
+}
