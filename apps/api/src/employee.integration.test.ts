@@ -401,3 +401,64 @@ test("Administrator OTP: a new challenge invalidates the previous active challen
     await mf.dispose();
   }
 });
+
+
+test("Employee roster reorder: stale department version is rejected without changing order", async () => {
+  const {mf,db,bindings}=await setup();
+  try {
+    await call(bindings,"/api/employees","POST",employee("order-a",1,"PRIMARY"));
+    await call(bindings,"/api/employees","POST",employee("order-b",2,"PRIMARY"));
+    const before=await db.prepare("SELECT id,employee_order FROM employees WHERE department_id='dept-primary' ORDER BY employee_order").all<{id:string;employee_order:number}>();
+    const stale=await call(bindings,"/api/departments/PRIMARY/employees/reorder","POST",{
+      baseVersion:1,employeeIds:["order-b","order-a"]
+    });
+    assert.equal(stale.status,409);
+    const after=await db.prepare("SELECT id,employee_order FROM employees WHERE department_id='dept-primary' ORDER BY employee_order").all<{id:string;employee_order:number}>();
+    assert.deepEqual(after.results,before.results);
+    const audit=await db.prepare("SELECT COUNT(*) AS n FROM audit_events WHERE entity_type='DEPARTMENT' AND action='EMPLOYEE_REORDER'").first<{n:number}>();
+    assert.equal(audit?.n,0);
+  } finally { await mf.dispose(); }
+});
+
+test("Employee roster reorder: exact roster is required and successful reorder is audited once", async () => {
+  const {mf,db,bindings}=await setup();
+  try {
+    await call(bindings,"/api/employees","POST",employee("order-a",1,"PRIMARY"));
+    await call(bindings,"/api/employees","POST",employee("order-b",2,"PRIMARY"));
+    const department=await db.prepare("SELECT row_version FROM departments WHERE code='PRIMARY'").first<{row_version:number}>();
+    assert.ok(department);
+    const incomplete=await call(bindings,"/api/departments/PRIMARY/employees/reorder","POST",{
+      baseVersion:department!.row_version,employeeIds:["order-b"]
+    });
+    assert.equal(incomplete.status,409);
+    const reordered=await call(bindings,"/api/departments/PRIMARY/employees/reorder","POST",{
+      baseVersion:department!.row_version,employeeIds:["order-b","order-a"]
+    });
+    assert.equal(reordered.status,200,await reordered.clone().text());
+    const roster=await db.prepare("SELECT id,employee_order FROM employees WHERE department_id='dept-primary' ORDER BY employee_order").all<{id:string;employee_order:number}>();
+    assert.deepEqual(roster.results?.map(x=>[x.id,x.employee_order]),[["order-b",1],["order-a",2]]);
+    const audit=await db.prepare("SELECT COUNT(*) AS n FROM audit_events WHERE entity_type='DEPARTMENT' AND action='EMPLOYEE_REORDER'").first<{n:number}>();
+    assert.equal(audit?.n,1);
+  } finally { await mf.dispose(); }
+});
+
+test("Department transfer: stale employee version rejects transfer without changing either roster", async () => {
+  const {mf,db,bindings}=await setup();
+  try {
+    await call(bindings,"/api/employees","POST",employee("transfer-a",1,"PRIMARY"));
+    await call(bindings,"/api/employees","POST",employee("transfer-b",2,"PRIMARY"));
+    await call(bindings,"/api/employees","POST",employee("transfer-c",1,"SECONDARY"));
+    const source=await db.prepare("SELECT row_version FROM departments WHERE code='PRIMARY'").first<{row_version:number}>();
+    const target=await db.prepare("SELECT row_version FROM departments WHERE code='SECONDARY'").first<{row_version:number}>();
+    const response=await call(bindings,"/api/employees/transfer-a/department-transfer","POST",{
+      baseVersion:99,sourceDepartmentCode:"PRIMARY",targetDepartmentCode:"SECONDARY",
+      sourceDepartmentVersion:source!.row_version,targetDepartmentVersion:target!.row_version,
+      targetEmployeeOrder:1,effectiveDate:"2026-12-01",reason:"Approved transfer"
+    });
+    assert.equal(response.status,409);
+    const employeeRow=await db.prepare("SELECT department_id,employee_order,row_version FROM employees WHERE id='transfer-a'").first<{department_id:string;employee_order:number;row_version:number}>();
+    assert.deepEqual(employeeRow,{department_id:"dept-primary",employee_order:1,row_version:1});
+    const history=await db.prepare("SELECT COUNT(*) AS n FROM employee_department_history WHERE employee_id='transfer-a'").first<{n:number}>();
+    assert.equal(history?.n,1);
+  } finally { await mf.dispose(); }
+});
