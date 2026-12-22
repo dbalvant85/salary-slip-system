@@ -117,6 +117,6 @@ The generated value is entered interactively into Wrangler. Also configure `ADMI
 - Pension history accepts `gpfAccount`, `dcpsAccount`, or `pran` according to `pensionType`; the Worker encrypts the selected value.
 
 ## Current scope boundary
-This is the first Employee Master API slice, not the complete employee onboarding workflow. Pay, bank and pension history creation, effective-date updates, retirement/release commands, row-version conflict checks, field-level authorization and full PIN/OTP authentication remain to be implemented before production use. AES-GCM encryption is now present for bank and pension account values; D1 integration tests, key rotation and authenticated Administrator identity remain outstanding.
+This is the first Employee Master API slice, not the complete employee onboarding workflow. Pay, bank and pension history creation with forward-only effective dates, row-version conflict checks, account encryption, retirement/release commands, and employee department history are implemented in the current API slice. Production use still requires real Administrator PIN/OTP authentication, verified actor identity and approval authorization, field-level authorization, key rotation, and tests against a deployed D1 database. The bearer token is only a bootstrap gate; it is not the final Administrator security model.
 
 Do not submit real employee or bank data to this initial API.
