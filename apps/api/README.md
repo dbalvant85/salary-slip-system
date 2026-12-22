@@ -195,3 +195,14 @@ Apply migration `0015_group_insurance_bill_snapshot.sql` after migrations `0002`
 - `POST /api/payroll/drafts` recalculates on the server, checks role-wise Gross and department totals, then saves an independent DRAFT version with employee line snapshots, rate snapshot, Kirda role summaries and reconciliation records.
 
 A DRAFT is not a Monthly Review approval, Approval Checklist completion, Final Lock, PDF generation or Google Drive archive. These remain separate pending workflows. Do not apply migration 0015 to production until a verified pre-migration backup exists.
+ 
+## Group Insurance exemptions and Approval Checklist
+
+- `GET /api/payroll/group-insurance-exemptions?departmentCode=PRIMARY&salaryMonth=YYYY-MM` lists active employees and any effective Group Insurance exemption for the selected month.
+- `POST /api/payroll/group-insurance-exemptions` records an employee exemption with effective dates and a mandatory reason. Overlapping exemption periods are rejected. The write and audit event are stored together.
+- `GET /api/payroll/bills/{billRunId}/review` returns the immutable DRAFT snapshot lines, reconciliation records and checklist state.
+- `POST /api/payroll/bills/{billRunId}/checklist` records an Administrator confirmation only after the API rechecks the corresponding financial condition. The six financial checklist items are server-validated.
+- PDF page review items remain unavailable until exact-template PDF output and integrity hashes exist.
+- `POST /api/payroll/bills/{billRunId}/final-lock` requires explicit confirmation and Administrator PIN, all eight checklist items, and verified hashes for both PDF pages. It currently fails closed while PDF generation/hash verification is not available. No bill can be locked prematurely.
+
+The Final Lock endpoint is a guarded backend contract, not evidence that final bill PDF generation or permanent Google Drive archiving is complete. Do not use production payroll until exact-template PDF output, archival, backup and end-to-end verification are complete.
