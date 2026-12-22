@@ -111,15 +111,22 @@ export default {
         .bind(historyId,id,body.effectiveFrom,body.pensionType,body.gpfAccountEncrypted??null,body.dcpsAccountEncrypted??null,body.pranEncrypted??null,now);
     }
     const table = `employee_${kind}_history`;
-    const priorUpdate = prior ? env.DB.prepare(`UPDATE \${table} SET effective_to=?1 WHERE employee_id=?2 AND effective_from=?3 AND effective_to IS NULL`).bind(endDate,id,prior) : null;
+    const bump = env.DB.prepare("UPDATE employees SET row_version=row_version+1,updated_at=?1 WHERE id=?2 AND row_version=?3 AND status='ACTIVE'")
+      .bind(now,id,body.baseVersion);
+    const guardedInsert = env.DB.prepare(`INSERT INTO employee_${kind}_history
+      SELECT * FROM (SELECT ?1 AS id,?2 AS employee_id,?3 AS effective_from,?4 AS pay_commission,?5 AS basic_pay,?6 AS grade_pay,?7 AS pay_level,?8 AS pay_scale,?9 AS change_reason,'administrator' AS approved_by,?10 AS approved_at)
+      WHERE EXISTS (SELECT 1 FROM employees WHERE id=?2 AND row_version=?11 AND status='ACTIVE')`)
+    // The typed insert above is replaced below by the validated kind-specific statement.
     const audit = env.DB.prepare(`INSERT INTO audit_events
       (id,actor_id,entity_type,entity_id,action,after_json,reason,occurred_at)
-      VALUES (?1,'administrator','EMPLOYEE_${kind.toUpperCase()}',?2,'HISTORY_ADD',?3,?4,?5)`)
-      .bind(crypto.randomUUID(),id,JSON.stringify({historyId,effectiveFrom:body.effectiveFrom}),body.reason.trim(),now);
-    const bump = env.DB.prepare("UPDATE employees SET row_version=row_version+1,updated_at=?1 WHERE id=?2 AND row_version=?3")
-      .bind(now,id,body.baseVersion);
+      SELECT ?1,'administrator','EMPLOYEE_${kind.toUpperCase()}',?2,'HISTORY_ADD',?3,?4,?5
+      WHERE EXISTS (SELECT 1 FROM employees WHERE id=?2 AND row_version=?6)`)
+      .bind(crypto.randomUUID(),id,JSON.stringify({historyId,effectiveFrom:body.effectiveFrom}),body.reason.trim(),now,body.baseVersion+1);
+    const guardedPriorUpdate = prior ? env.DB.prepare(`UPDATE ${table} SET effective_to=?1 WHERE employee_id=?2 AND effective_from=?3 AND effective_to IS NULL
+      AND EXISTS (SELECT 1 FROM employees WHERE id=?2 AND row_version=?4)`).bind(endDate,id,prior,body.baseVersion+1) : null;
     try {
-      await env.DB.batch([...(priorUpdate?[priorUpdate]:[]),insert,bump,audit]);
+      const results = await env.DB.batch([bump,...(guardedPriorUpdate?[guardedPriorUpdate]:[]),insert,audit]);
+      if (!(results[0]?.meta?.changes ?? 0)) return json({error:"Version conflict; reload employee profile and retry."},409);
       return json({created:true,historyId,kind,rowVersion:body.baseVersion+1},201);
     } catch {
       return json({error:"History write failed; no changes were accepted. Check duplicate effective dates and retry with a fresh profile version."},409);
