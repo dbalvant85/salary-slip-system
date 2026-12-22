@@ -367,6 +367,8 @@ export default {
     if(!["PRIMARY","SECONDARY"].includes(body?.departmentCode)||!/^\\d{4}-(0[1-9]|1[0-2])$/.test(body?.salaryMonth??""))
       return json({error:"Valid departmentCode and salaryMonth are required."},400);
     const monthStart=body.salaryMonth+"-01";
+    const monthNumber=Number(body.salaryMonth.slice(5,7));
+    const fiscalStart=(monthNumber>=4?body.salaryMonth.slice(0,4):String(Number(body.salaryMonth.slice(0,4))-1))+"-04";
     const rate=await env.DB.prepare(`SELECT id,da_percent_bp,hra_percent_bp,ta_amount,group_insurance_amount
       FROM rate_sets WHERE effective_from<=?1 AND (effective_to IS NULL OR effective_to>=?1)
       ORDER BY effective_from DESC LIMIT 1`).bind(monthStart).first<{id:string;da_percent_bp:number;hra_percent_bp:number;ta_amount:number;group_insurance_amount:number}>();
@@ -374,14 +376,17 @@ export default {
     const dept=await env.DB.prepare("SELECT id FROM departments WHERE code=?1 AND is_active=1").bind(body.departmentCode).first<{id:string}>();
     if(!dept)return json({error:"Department not found."},404);
     const roster=await env.DB.prepare(`SELECT e.id,e.employee_order,e.full_name_mr,e.designation_code,e.status,
-      p.pay_commission,p.basic_pay,p.grade_pay,ph.pension_type,mi.gpf_amount,mi.ndst_amount,mi.income_tax_amount,
+      p.pay_commission,p.basic_pay,p.grade_pay,ph.pension_type,
+      COALESCE(mi.gpf_amount,(SELECT m2.gpf_amount FROM monthly_employee_inputs m2 WHERE m2.employee_id=e.id AND m2.salary_month>=?4 AND m2.salary_month<=?2 ORDER BY m2.salary_month DESC LIMIT 1),0) AS gpf_amount,
+      COALESCE(mi.ndst_amount,(SELECT m2.ndst_amount FROM monthly_employee_inputs m2 WHERE m2.employee_id=e.id AND m2.salary_month<?2 ORDER BY m2.salary_month DESC LIMIT 1),0) AS ndst_amount,
+      mi.income_tax_amount,
       mi.other_deductions_amount,mi.other_allowances_amount,mi.approved_difference_amount,mi.salary_payable
       FROM employees e
       LEFT JOIN employee_pay_history p ON p.employee_id=e.id AND p.effective_from<=?1 AND (p.effective_to IS NULL OR p.effective_to>=?1)
       LEFT JOIN employee_pension_history ph ON ph.employee_id=e.id AND ph.effective_from<=?1 AND (ph.effective_to IS NULL OR ph.effective_to>=?1)
       LEFT JOIN monthly_employee_inputs mi ON mi.employee_id=e.id AND mi.salary_month=?2
       WHERE e.department_id=?3 AND e.status='ACTIVE'
-      ORDER BY e.employee_order,e.id`).bind(monthStart,body.salaryMonth,dept.id).all<any>();
+      ORDER BY e.employee_order,e.id`).bind(monthStart,body.salaryMonth,dept.id,fiscalStart).all<any>();
     const employees=roster.results??[];
     const missingPay=employees.filter(e=>!e.pay_commission||e.basic_pay===null||!e.pension_type);
     if(missingPay.length)return json({error:"काही सक्रिय कर्मचाऱ्यांचा लागू Pay/Pension History उपलब्ध नाही.",missingEmployees:missingPay.map(e=>({id:e.id,name:e.full_name_mr,employeeOrder:e.employee_order,missingPay:!e.pay_commission||e.basic_pay===null,missingPension:!e.pension_type}))},409);
@@ -436,6 +441,8 @@ export default {
     if(!["PRIMARY","SECONDARY"].includes(body?.departmentCode)||!/^\\d{4}-(0[1-9]|1[0-2])$/.test(body?.salaryMonth??""))
       return json({error:"Valid departmentCode and salaryMonth are required."},400);
     const monthStart=body.salaryMonth+"-01";
+    const monthNumber=Number(body.salaryMonth.slice(5,7));
+    const fiscalStart=(monthNumber>=4?body.salaryMonth.slice(0,4):String(Number(body.salaryMonth.slice(0,4))-1))+"-04";
     const rate=await env.DB.prepare(`SELECT id,da_percent_bp,hra_percent_bp,ta_amount,group_insurance_amount
       FROM rate_sets WHERE effective_from<=?1 AND (effective_to IS NULL OR effective_to>=?1)
       ORDER BY effective_from DESC LIMIT 1`).bind(monthStart).first<{id:string;da_percent_bp:number;hra_percent_bp:number;ta_amount:number;group_insurance_amount:number}>();
@@ -443,13 +450,16 @@ export default {
     const dept=await env.DB.prepare("SELECT id FROM departments WHERE code=?1 AND is_active=1").bind(body.departmentCode).first<{id:string}>();
     if(!dept)return json({error:"Department not found."},404);
     const roster=await env.DB.prepare(`SELECT e.id,e.employee_order,e.full_name_mr,e.designation_code,
-      p.pay_commission,p.basic_pay,p.grade_pay,ph.pension_type,mi.gpf_amount,mi.ndst_amount,mi.income_tax_amount,
+      p.pay_commission,p.basic_pay,p.grade_pay,ph.pension_type,
+      COALESCE(mi.gpf_amount,(SELECT m2.gpf_amount FROM monthly_employee_inputs m2 WHERE m2.employee_id=e.id AND m2.salary_month>=?4 AND m2.salary_month<=?2 ORDER BY m2.salary_month DESC LIMIT 1),0) AS gpf_amount,
+      COALESCE(mi.ndst_amount,(SELECT m2.ndst_amount FROM monthly_employee_inputs m2 WHERE m2.employee_id=e.id AND m2.salary_month<?2 ORDER BY m2.salary_month DESC LIMIT 1),0) AS ndst_amount,
+      mi.income_tax_amount,
       mi.other_deductions_amount,mi.other_allowances_amount,mi.approved_difference_amount,mi.salary_payable
       FROM employees e
       LEFT JOIN employee_pay_history p ON p.employee_id=e.id AND p.effective_from<=?1 AND (p.effective_to IS NULL OR p.effective_to>=?1)
       LEFT JOIN employee_pension_history ph ON ph.employee_id=e.id AND ph.effective_from<=?1 AND (ph.effective_to IS NULL OR ph.effective_to>=?1)
       LEFT JOIN monthly_employee_inputs mi ON mi.employee_id=e.id AND mi.salary_month=?2
-      WHERE e.department_id=?3 AND e.status='ACTIVE' ORDER BY e.employee_order,e.id`).bind(monthStart,body.salaryMonth,dept.id).all<any>();
+      WHERE e.department_id=?3 AND e.status='ACTIVE' ORDER BY e.employee_order,e.id`).bind(monthStart,body.salaryMonth,dept.id,fiscalStart).all<any>();
     const employees=roster.results??[];
     const missing=employees.filter(e=>!e.pay_commission||e.basic_pay===null||!e.pension_type);
     if(missing.length)return json({error:"Pay/Pension history missing for one or more active employees.",missingEmployees:missing.map(e=>({id:e.id,name:e.full_name_mr,employeeOrder:e.employee_order}))},409);
