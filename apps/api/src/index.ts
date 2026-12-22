@@ -563,6 +563,80 @@ export default {
     try{await env.DB.batch(statements);return json({created:true,billRunId:billId,versionNumber:v,status:"DRAFT",employeeCount:preview.lines.length,totals:preview.totals},201);}
     catch{return json({error:"Draft bill could not be saved. No partial draft was accepted."},409);}
   }
+  if(url.pathname.startsWith("/api/payroll/bills/") && url.pathname.endsWith("/review") && request.method==="GET"){
+    const billId=decodeURIComponent(url.pathname.slice("/api/payroll/bills/".length,-"/review".length));
+    if(!billId)return json({error:"Bill ID is required."},400);
+    const bill=await env.DB.prepare(`SELECT r.id,r.salary_month,r.version_number,r.status,r.gross_total,r.deductions_total,r.net_total,
+      d.code AS department_code,d.name_mr AS department_name
+      FROM salary_bill_runs r JOIN departments d ON d.id=r.department_id WHERE r.id=?1`).bind(billId).first<any>();
+    if(!bill)return json({error:"Salary bill not found."},404);
+    const lines=await env.DB.prepare(`SELECT employee_order_snapshot AS employee_order,employee_name_mr_snapshot AS employee_name_mr,
+      designation_snapshot AS designation,basic_pay,grade_pay,da_amount,hra_amount,ta_amount,gross_amount,gpf_amount,ndst_amount,
+      dcps_nps_amount,ptax_amount,income_tax_amount,other_deductions_amount,group_insurance_amount,total_deductions,net_salary,
+      salary_payable FROM salary_bill_lines WHERE bill_run_id=?1 ORDER BY employee_order_snapshot`).bind(billId).all<any>();
+    const recon=await env.DB.prepare("SELECT reconciliation_code,expected_amount,actual_amount,difference_amount,passed FROM salary_bill_reconciliation WHERE bill_run_id=?1 ORDER BY reconciliation_code").bind(billId).all<any>();
+    const checklist=await env.DB.prepare("SELECT item_code,item_label_mr,is_passed,checked_at,details_json FROM bill_approval_checklist WHERE bill_run_id=?1 ORDER BY item_code").bind(billId).all<any>();
+    return json({bill,lines:lines.results??[],reconciliation:recon.results??[],checklist:checklist.results??[]});
+  }
+  if(url.pathname.startsWith("/api/payroll/bills/") && url.pathname.endsWith("/checklist") && request.method==="POST"){
+    const billId=decodeURIComponent(url.pathname.slice("/api/payroll/bills/".length,-"/checklist".length));
+    let body:any;try{body=await request.json();}catch{return json({error:"Invalid JSON"},400);}
+    const allowed=["EMPLOYEE_COUNT_AND_ORDER","ROLE_GROSS_RECONCILIATION","DEDUCTIONS_AND_NET","RTGS_AND_CHEQUE","NO_PAY_EMPLOYEES","AMOUNTS_VALID","PDF_PAGE_1_REVIEWED","PDF_PAGE_2_REVIEWED"];
+    if(!billId||typeof body?.itemCode!=="string"||!allowed.includes(body.itemCode)||body.confirmed!==true)
+      return json({error:"A valid checklist item and explicit confirmation are required."},400);
+    const bill=await env.DB.prepare("SELECT id,status FROM salary_bill_runs WHERE id=?1").bind(billId).first<{id:string;status:string}>();
+    if(!bill)return json({error:"Salary bill not found."},404);
+    if(bill.status!=="DRAFT"&&bill.status!=="IN_REVIEW")return json({error:"Only a draft or in-review bill can be checked."},409);
+    const lines=await env.DB.prepare("SELECT employee_order_snapshot,employee_name_mr_snapshot,gross_amount,total_deductions,net_salary,rtgs_amount,cheque_amount,ndst_amount,salary_payable FROM salary_bill_lines WHERE bill_run_id=?1 ORDER BY employee_order_snapshot").bind(billId).all<any>();
+    const rows=lines.results??[];
+    const recon=await env.DB.prepare("SELECT reconciliation_code,passed FROM salary_bill_reconciliation WHERE bill_run_id=?1").bind(billId).all<any>();
+    const passedCodes=new Set((recon.results??[]).filter(x=>x.passed===1).map(x=>x.reconciliation_code));
+    const checks:Record<string,boolean>={
+      EMPLOYEE_COUNT_AND_ORDER:rows.length>0&&rows.every((x,i)=>i===0||rows[i-1].employee_order_snapshot<=x.employee_order_snapshot),
+      ROLE_GROSS_RECONCILIATION:passedCodes.has("ROLE_GROSS_TO_EMPLOYEE_GROSS")&&passedCodes.has("DEPARTMENT_TOTALS"),
+      DEDUCTIONS_AND_NET:passedCodes.has("GROSS_MINUS_DEDUCTIONS_EQUALS_NET"),
+      RTGS_AND_CHEQUE:passedCodes.has("NET_EQUALS_RTGS")&&passedCodes.has("CHEQUE_EQUALS_NDST")&&rows.every(x=>x.rtgs_amount===x.net_salary&&x.cheque_amount===x.ndst_amount),
+      NO_PAY_EMPLOYEES:rows.every(x=>x.salary_payable!==0||(x.gross_amount===0&&x.total_deductions===0&&x.net_salary===0)),
+      AMOUNTS_VALID:rows.every(x=>[x.gross_amount,x.total_deductions,x.net_salary].every(Number.isSafeInteger)&&x.gross_amount>=0&&x.total_deductions>=0&&x.net_salary>=0),
+      PDF_PAGE_1_REVIEWED:false,PDF_PAGE_2_REVIEWED:false
+    };
+    if(!checks[body.itemCode])return json({error:"ही तपासणी server-side validation मध्ये पास झालेली नाही. संबंधित गणना किंवा PDF आधी दुरुस्त करा."},409);
+    const labels:Record<string,string>={EMPLOYEE_COUNT_AND_ORDER:"कर्मचारी संख्या आणि क्रम",ROLE_GROSS_RECONCILIATION:"पदनिहाय Gross ताळमेळ",DEDUCTIONS_AND_NET:"कपात आणि Net Salary",RTGS_AND_CHEQUE:"RTGS आणि CHEQUE",NO_PAY_EMPLOYEES:"वेतन देय नसलेले कर्मचारी",AMOUNTS_VALID:"रक्कम व गणना वैधता",PDF_PAGE_1_REVIEWED:"PDF पान १ तपासले",PDF_PAGE_2_REVIEWED:"PDF पान २ तपासले"};
+    const now=new Date().toISOString();
+    await env.DB.prepare(`INSERT INTO bill_approval_checklist(id,bill_run_id,item_code,item_label_mr,is_passed,checked_by,checked_at,details_json)
+      VALUES(?1,?2,?3,?4,1,'administrator',?5,?6)
+      ON CONFLICT(bill_run_id,item_code) DO UPDATE SET is_passed=1,checked_by='administrator',checked_at=excluded.checked_at,details_json=excluded.details_json`)
+      .bind(crypto.randomUUID(),billId,body.itemCode,labels[body.itemCode],now,JSON.stringify({serverValidated:true})).run();
+    await env.DB.prepare("UPDATE salary_bill_runs SET status='IN_REVIEW' WHERE id=?1 AND status='DRAFT'").bind(billId).run();
+    return json({checked:true,itemCode:body.itemCode,serverValidated:true});
+  }
+  if(url.pathname.startsWith("/api/payroll/bills/") && url.pathname.endsWith("/final-lock") && request.method==="POST"){
+    const billId=decodeURIComponent(url.pathname.slice("/api/payroll/bills/".length,-"/final-lock".length));
+    let body:any;try{body=await request.json();}catch{return json({error:"Invalid JSON"},400);}
+    if(body?.confirm!==true||typeof body?.authorizationPin!=="string"||!/^\\d{6,12}$/.test(body.authorizationPin))
+      return json({error:"Explicit confirmation and Administrator PIN are required."},400);
+    const bill=await env.DB.prepare("SELECT id,status,pdf_page1_hash,pdf_page2_hash FROM salary_bill_runs WHERE id=?1").bind(billId).first<any>();
+    if(!bill)return json({error:"Salary bill not found."},404);
+    if(bill.status!=="IN_REVIEW")return json({error:"Bill must be in review before Final Lock."},409);
+    if(!bill.pdf_page1_hash||!bill.pdf_page2_hash)return json({error:"Final Lock blocked: exact-template PDF pages 1 and 2 have not yet been generated and integrity-verified. No lock was applied."},409);
+    const items=await env.DB.prepare("SELECT item_code,is_passed FROM bill_approval_checklist WHERE bill_run_id=?1").bind(billId).all<any>();
+    const required=["EMPLOYEE_COUNT_AND_ORDER","ROLE_GROSS_RECONCILIATION","DEDUCTIONS_AND_NET","RTGS_AND_CHEQUE","NO_PAY_EMPLOYEES","AMOUNTS_VALID","PDF_PAGE_1_REVIEWED","PDF_PAGE_2_REVIEWED"];
+    const completed=new Set((items.results??[]).filter(x=>x.is_passed===1).map(x=>x.item_code));
+    const missing=required.filter(x=>!completed.has(x));
+    if(missing.length)return json({error:"Approval Checklist अपूर्ण आहे. Final Lock रोखले.",missingItems:missing},409);
+    const credential=await env.DB.prepare("SELECT pin_salt,pin_hash,hash_iterations FROM administrator_credentials WHERE id='administrator'").first<{pin_salt:string;pin_hash:string;hash_iterations:number}>();
+    if(!credential||!await verifyAdministratorPin(body.authorizationPin,credential.pin_salt,credential.pin_hash,credential.hash_iterations))
+      return json({error:"Administrator authorization failed."},401);
+    const now=new Date().toISOString();
+    const result=await env.DB.prepare("UPDATE salary_bill_runs SET status='FINAL_LOCKED',locked_by='administrator',locked_at=?1 WHERE id=?2 AND status='IN_REVIEW'").bind(now,billId).run();
+    if(!result.meta.changes)return json({error:"Bill status changed concurrently. Refresh and review again."},409);
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO bill_lock_events(id,bill_run_id,event_type,reason,actor_id,occurred_at) VALUES(?1,?2,'LOCK','Administrator Final Lock','administrator',?3)").bind(crypto.randomUUID(),billId,now),
+      env.DB.prepare("INSERT INTO audit_events(id,actor_id,entity_type,entity_id,action,after_json,occurred_at) VALUES(?1,'administrator','SALARY_BILL',?2,'FINAL_LOCK',?3,?4)").bind(crypto.randomUUID(),billId,JSON.stringify({lockedAt:now}),now)
+    ]);
+    return json({locked:true,billRunId:billId,status:"FINAL_LOCKED",lockedAt:now});
+  }
+
   if (url.pathname === "/api/departments" && request.method === "GET") {
     const result = await env.DB.prepare("SELECT code,name_mr,is_active,row_version FROM departments ORDER BY CASE code WHEN 'PRIMARY' THEN 1 ELSE 2 END").all();
     return json({ departments: result.results ?? [] });
