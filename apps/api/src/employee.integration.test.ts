@@ -4,8 +4,9 @@ import { readFile } from "node:fs/promises";
 import { Miniflare } from "miniflare";
 import worker from "./index.js";
 
-const token = "synthetic-test-token";
-const env = (DB: D1Database) => ({ DB, ADMIN_API_TOKEN: token, DATA_ENCRYPTION_KEY: btoa(String.fromCharCode(...new Uint8Array(32).fill(9))) });
+const setupToken = "synthetic-setup-token";
+const testPin = "246810";
+const env = (DB: D1Database) => ({ DB, ADMIN_SETUP_TOKEN: setupToken, DATA_ENCRYPTION_KEY: btoa(String.fromCharCode(...new Uint8Array(32).fill(9))), sessionToken: "" });
 
 async function setup() {
   const mf = new Miniflare({
@@ -19,13 +20,21 @@ async function setup() {
     "../../../database/migrations/0003_department_seed_and_order.sql",
     "../../../database/migrations/0004_effective_history_integrity.sql",
     "../../../database/migrations/0005_department_roster_version.sql",
-    "../../../database/migrations/0006_employee_department_history.sql"
+    "../../../database/migrations/0006_employee_department_history.sql",
+    "../../../database/migrations/0007_administrator_auth.sql"
   ];
   for (const file of files) {
     const sql = await readFile(new URL(file, import.meta.url), "utf8");
     await db.exec(sql);
   }
-  return { mf, db, bindings: env(db) };
+  const bindings=env(db);
+  const setupResponse=await worker.fetch(new Request("https://salary-slip.test/api/auth/setup",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({setupToken,pin:testPin})}),bindings);
+  assert.equal(setupResponse.status,201);
+  const loginResponse=await worker.fetch(new Request("https://salary-slip.test/api/auth/login",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({pin:testPin})}),bindings);
+  assert.equal(loginResponse.status,200);
+  const login=await loginResponse.json() as {token:string};
+  bindings.sessionToken=login.token;
+  return { mf, db, bindings };
 }
 
 function employee(id: string, order: number, departmentCode = "PRIMARY") {
@@ -40,7 +49,7 @@ function employee(id: string, order: number, departmentCode = "PRIMARY") {
 async function call(bindings: ReturnType<typeof env>, path: string, method = "GET", body?: unknown) {
   return worker.fetch(new Request("https://salary-slip.test" + path, {
     method,
-    headers: { authorization: "Bearer " + token, ...(body ? { "content-type": "application/json" } : {}) },
+    headers: { authorization: "Bearer " + bindings.sessionToken, ...(body ? { "content-type": "application/json" } : {}) },
     ...(body ? { body: JSON.stringify(body) } : {})
   }), bindings);
 }
@@ -177,5 +186,30 @@ test("D1 integration: department transfer inserts at requested order without uni
     assert.equal(history?.n,2);
     const audit = await db.prepare("SELECT COUNT(*) AS n FROM audit_events WHERE entity_id='move-a' AND action='DEPARTMENT_TRANSFER'").first<{n:number}>();
     assert.equal(audit?.n,1);
+  } finally { await mf.dispose(); }
+});
+
+
+test("Administrator auth: setup is one-time and five bad PINs lock login", async () => {
+  const {mf,bindings}=await setup();
+  try {
+    const setupAgain=await worker.fetch(new Request("https://salary-slip.test/api/auth/setup",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({setupToken,pin:"135790"})}),bindings);
+    assert.equal(setupAgain.status,409);
+    const login=async(pin:string)=>worker.fetch(new Request("https://salary-slip.test/api/auth/login",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({pin})}),bindings);
+    for(let i=0;i<5;i++)assert.equal((await login("000000")).status,401);
+    assert.equal((await login(testPin)).status,423);
+    const state=await bindings.DB.prepare("SELECT failed_attempts,locked_until FROM administrator_auth_state WHERE id='administrator'").first<{failed_attempts:number;locked_until:string|null}>();
+    assert.equal(state?.failed_attempts,5);
+    assert.ok(state?.locked_until);
+  } finally { await mf.dispose(); }
+});
+
+test("Administrator auth: logout revokes the issued session", async () => {
+  const {mf,bindings}=await setup();
+  try {
+    const logout=await call(bindings,"/api/auth/logout","POST",{});
+    assert.equal(logout.status,200);
+    const protectedRequest=await call(bindings,"/api/employees");
+    assert.equal(protectedRequest.status,401);
   } finally { await mf.dispose(); }
 });
