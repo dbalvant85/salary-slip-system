@@ -388,6 +388,7 @@ export default {
       WHERE e.department_id=?3 AND e.status='ACTIVE'
       ORDER BY e.employee_order,e.id`).bind(monthStart,body.salaryMonth,dept.id,fiscalStart).all<any>();
     const employees=roster.results??[];
+    if(!employees.length)return json({error:"या विभागात निवडलेल्या महिन्यासाठी सक्रिय कर्मचारी उपलब्ध नाहीत."},409);
     const missingPay=employees.filter(e=>!e.pay_commission||e.basic_pay===null||!e.pension_type);
     if(missingPay.length)return json({error:"काही सक्रिय कर्मचाऱ्यांचा लागू Pay/Pension History उपलब्ध नाही.",missingEmployees:missingPay.map(e=>({id:e.id,name:e.full_name_mr,employeeOrder:e.employee_order,missingPay:!e.pay_commission||e.basic_pay===null,missingPension:!e.pension_type}))},409);
     const exemptionRows=await env.DB.prepare(`SELECT employee_id FROM employee_exemptions WHERE exemption_code='GROUP_INSURANCE'
@@ -461,6 +462,7 @@ export default {
       LEFT JOIN monthly_employee_inputs mi ON mi.employee_id=e.id AND mi.salary_month=?2
       WHERE e.department_id=?3 AND e.status='ACTIVE' ORDER BY e.employee_order,e.id`).bind(monthStart,body.salaryMonth,dept.id,fiscalStart).all<any>();
     const employees=roster.results??[];
+    if(!employees.length)return json({error:"No active employees found for this department and month."},409);
     const missing=employees.filter(e=>!e.pay_commission||e.basic_pay===null||!e.pension_type);
     if(missing.length)return json({error:"Pay/Pension history missing for one or more active employees.",missingEmployees:missing.map(e=>({id:e.id,name:e.full_name_mr,employeeOrder:e.employee_order}))},409);
     const ex=await env.DB.prepare(`SELECT employee_id FROM employee_exemptions WHERE exemption_code='GROUP_INSURANCE'
