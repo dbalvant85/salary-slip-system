@@ -442,6 +442,13 @@ export default {
     const version=await env.DB.prepare("SELECT COALESCE(MAX(version_number),0)+1 AS next_version FROM salary_bill_runs WHERE department_id=?1 AND salary_month=?2")
       .bind(dept.id,body.salaryMonth).first<{next_version:number}>();
     const billId=crypto.randomUUID(),now=new Date().toISOString(),v=version?.next_version??1;
+    const reconciliationChecks:Array<[string,number,number]>=[
+      ["ROLE_GROSS_TO_EMPLOYEE_GROSS",preview.totals.gross,roleGross],
+      ["GROSS_MINUS_DEDUCTIONS_EQUALS_NET",preview.totals.net,preview.totals.gross-preview.totals.deductions],
+      ["NET_EQUALS_RTGS",preview.totals.net,preview.totals.rtgs],
+      ["CHEQUE_EQUALS_NDST",preview.totals.cheque,preview.lines.reduce((sum,line)=>sum+line.ndstAmount,0)],
+      ["DEPARTMENT_TOTALS",preview.totals.gross,preview.lines.reduce((sum,line)=>sum+line.grossAmount,0)]
+    ];
     const statements:D1PreparedStatement[]=[
       env.DB.prepare(`INSERT INTO salary_bill_runs(id,department_id,salary_month,version_number,status,gross_total,deductions_total,net_total,created_at)
         VALUES(?1,?2,?3,?4,'DRAFT',?5,?6,?7,?8)`).bind(billId,dept.id,body.salaryMonth,v,preview.totals.gross,preview.totals.deductions,preview.totals.net,now),
@@ -459,13 +466,7 @@ export default {
           line.groupInsuranceAmount,line.totalDeductions,line.netSalary,line.salaryPayable?1:0)),
       ...preview.roleSummaries.map(row=>env.DB.prepare(`INSERT INTO kirda_role_summary(id,bill_run_id,role_group_code,role_group_label_mr,gross_total,employee_count)
         VALUES(?1,?2,?3,?4,?5,?6)`).bind(crypto.randomUUID(),billId,row.roleGroupCode,row.roleGroupLabelMr,row.grossAmount,row.employeeCount)),
-      ...[
-        ["ROLE_GROSS_TO_EMPLOYEE_GROSS",preview.totals.gross,roleGross],
-        ["GROSS_MINUS_DEDUCTIONS_EQUALS_NET",preview.totals.net,preview.totals.gross-preview.totals.deductions],
-        ["NET_EQUALS_RTGS",preview.totals.net,preview.totals.rtgs],
-        ["CHEQUE_EQUALS_NDST",preview.totals.cheque,preview.lines.reduce((sum,line)=>sum+line.ndstAmount,0)],
-        ["DEPARTMENT_TOTALS",preview.totals.gross,preview.lines.reduce((sum,line)=>sum+line.grossAmount,0)]
-      ].map(([code,expected,actual])=>env.DB.prepare(`INSERT INTO salary_bill_reconciliation
+      ...reconciliationChecks.map(([code,expected,actual])=>env.DB.prepare(`INSERT INTO salary_bill_reconciliation
         (id,bill_run_id,reconciliation_code,expected_amount,actual_amount,difference_amount,passed,checked_at)
         VALUES(?1,?2,?3,?4,?5,?6,1,?7)`).bind(crypto.randomUUID(),billId,code,expected,actual,actual-expected,now)),
       env.DB.prepare("INSERT INTO audit_events(id,actor_id,entity_type,entity_id,action,after_json,occurred_at) VALUES(?1,'administrator','SALARY_BILL',?2,'DRAFT_CREATED',?3,?4)")
