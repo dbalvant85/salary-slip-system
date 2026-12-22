@@ -1,7 +1,9 @@
 import { validDate, validateEmployee } from "./validation.js";
+import { encryptSensitiveValue } from "./crypto.js";
 export interface Env {
   DB: D1Database;
   ADMIN_API_TOKEN: string;
+  DATA_ENCRYPTION_KEY: string;
 }
 type EmployeeStatus = "ACTIVE" | "RETIRED" | "RELEASED";
 type EmployeeClass = "CLASS_3" | "CLASS_4";
@@ -95,26 +97,34 @@ export default {
           body.payLevel ?? null,body.payScale,body.reason.trim(),now,body.baseVersion+1);
     } else if (kind === "bank") {
       if (typeof body.bankName !== "string" || !body.bankName.trim() || typeof body.branchName !== "string" ||
-          typeof body.ifsc !== "string" || !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(body.ifsc) ||
-          typeof body.accountNumberEncrypted !== "string" || !/^v1:[A-Za-z0-9_-]{16,}:[A-Za-z0-9_-]{16,}$/.test(body.accountNumberEncrypted))
-        return json({error:"Bank name, branch, valid IFSC and a v1 encrypted account envelope are required."},400);
+          typeof body.accountNumber !== "string" || !/^[0-9]{6,24}$/.test(body.accountNumber.trim()) ||
+          typeof body.ifsc !== "string" || !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(body.ifsc))
+        return json({error:"Bank name, branch, 6–24 digit account number and valid IFSC are required."},400);
+      if (!env.DATA_ENCRYPTION_KEY) return json({error:"Sensitive-data encryption is not configured."},503);
+      let encryptedAccount: string;
+      try { encryptedAccount = await encryptSensitiveValue(body.accountNumber,env.DATA_ENCRYPTION_KEY); }
+      catch { return json({error:"Sensitive-data encryption failed; no data was saved."},503); }
       insert = env.DB.prepare(`INSERT INTO employee_bank_history
         (id,employee_id,effective_from,bank_name,branch_name,account_number_encrypted,ifsc,approved_by,approved_at)
         SELECT ?1,?2,?3,?4,?5,?6,?7,'administrator',?8 WHERE EXISTS (SELECT 1 FROM employees WHERE id=?2 AND row_version=?9 AND status='ACTIVE')`)
-        .bind(historyId,id,body.effectiveFrom,body.bankName.trim(),body.branchName.trim(),body.accountNumberEncrypted,body.ifsc,now,body.baseVersion+1);
+        .bind(historyId,id,body.effectiveFrom,body.bankName.trim(),body.branchName.trim(),encryptedAccount,body.ifsc,now,body.baseVersion+1);
     } else {
       if (!["GPF","DCPS","NPS","NOT_APPLICABLE"].includes(body.pensionType) ||
-          (body.pensionType==="GPF" && typeof body.gpfAccountEncrypted!=="string") ||
-          (body.pensionType==="DCPS" && typeof body.dcpsAccountEncrypted!=="string") ||
-          (body.pensionType==="NPS" && typeof body.pranEncrypted!=="string"))
-        return json({error:"Pension type and its corresponding encrypted account field are required."},400);
-      const encrypted = [body.gpfAccountEncrypted,body.dcpsAccountEncrypted,body.pranEncrypted].filter((v:unknown)=>v!=null);
-      if (encrypted.some((v:unknown)=>typeof v!=="string" || !/^v1:[A-Za-z0-9_-]{16,}:[A-Za-z0-9_-]{16,}$/.test(v as string)))
-        return json({error:"Pension account values must use a v1 encrypted envelope."},400);
+          (body.pensionType==="GPF" && (typeof body.gpfAccount!=="string" || !body.gpfAccount.trim())) ||
+          (body.pensionType==="DCPS" && (typeof body.dcpsAccount!=="string" || !body.dcpsAccount.trim())) ||
+          (body.pensionType==="NPS" && (typeof body.pran!=="string" || !body.pran.trim())))
+        return json({error:"Pension type and its corresponding account value are required."},400);
+      if (!env.DATA_ENCRYPTION_KEY) return json({error:"Sensitive-data encryption is not configured."},503);
+      let gpfEncrypted:string|null=null,dcpsEncrypted:string|null=null,pranEncrypted:string|null=null;
+      try {
+        if(body.gpfAccount) gpfEncrypted=await encryptSensitiveValue(body.gpfAccount,env.DATA_ENCRYPTION_KEY);
+        if(body.dcpsAccount) dcpsEncrypted=await encryptSensitiveValue(body.dcpsAccount,env.DATA_ENCRYPTION_KEY);
+        if(body.pran) pranEncrypted=await encryptSensitiveValue(body.pran,env.DATA_ENCRYPTION_KEY);
+      } catch { return json({error:"Sensitive-data encryption failed; no data was saved."},503); }
       insert = env.DB.prepare(`INSERT INTO employee_pension_history
         (id,employee_id,effective_from,pension_type,gpf_account_encrypted,dcps_account_encrypted,pran_encrypted,approved_by,approved_at)
         SELECT ?1,?2,?3,?4,?5,?6,?7,'administrator',?8 WHERE EXISTS (SELECT 1 FROM employees WHERE id=?2 AND row_version=?9 AND status='ACTIVE')`)
-        .bind(historyId,id,body.effectiveFrom,body.pensionType,body.gpfAccountEncrypted??null,body.dcpsAccountEncrypted??null,body.pranEncrypted??null,now,body.baseVersion+1);
+        .bind(historyId,id,body.effectiveFrom,body.pensionType,gpfEncrypted,dcpsEncrypted,pranEncrypted,now,body.baseVersion+1);
     }
     const table = `employee_${kind}_history`;
     const bump = env.DB.prepare("UPDATE employees SET row_version=row_version+1,updated_at=?1 WHERE id=?2 AND row_version=?3 AND status='ACTIVE'")
