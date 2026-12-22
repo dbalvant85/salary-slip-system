@@ -409,6 +409,51 @@ export default {
   }
 
 
+  if(url.pathname==="/api/payroll/group-insurance-exemptions" && request.method==="GET"){
+    const departmentCode=url.searchParams.get("departmentCode")??"";
+    const salaryMonth=url.searchParams.get("salaryMonth")??"";
+    if(!["PRIMARY","SECONDARY"].includes(departmentCode)||!/^\\d{4}-(0[1-9]|1[0-2])$/.test(salaryMonth))
+      return json({error:"Valid departmentCode and salaryMonth are required."},400);
+    const monthStart=salaryMonth+"-01";
+    const result=await env.DB.prepare(`SELECT e.id AS employee_id,e.employee_order,e.full_name_mr,e.designation_code,
+      x.id AS exemption_id,x.effective_from,x.effective_to,x.reason
+      FROM employees e JOIN departments d ON d.id=e.department_id
+      LEFT JOIN employee_exemptions x ON x.employee_id=e.id AND x.exemption_code='GROUP_INSURANCE'
+        AND x.effective_from<=?1 AND (x.effective_to IS NULL OR x.effective_to>=?1)
+      WHERE d.code=?2 AND e.status='ACTIVE'
+      ORDER BY e.employee_order,e.id`).bind(monthStart,departmentCode).all<any>();
+    return json({salaryMonth,departmentCode,employees:(result.results??[]).map(e=>({
+      employeeId:e.employee_id,employeeOrder:e.employee_order,employeeNameMr:e.full_name_mr,
+      designationCode:e.designation_code,exempt:!!e.exemption_id,
+      exemption:e.exemption_id?{id:e.exemption_id,effectiveFrom:e.effective_from,effectiveTo:e.effective_to,reason:e.reason}:null
+    }))});
+  }
+  if(url.pathname==="/api/payroll/group-insurance-exemptions" && request.method==="POST"){
+    let body:any;try{body=await request.json();}catch{return json({error:"Invalid JSON"},400);}
+    if(typeof body?.employeeId!=="string"||!body.employeeId||!validDate(body.effectiveFrom)||
+       (body.effectiveTo!==undefined&&body.effectiveTo!==null&&(!validDate(body.effectiveTo)||body.effectiveTo<body.effectiveFrom))||
+       typeof body.reason!=="string"||body.reason.trim().length<3||body.reason.trim().length>500)
+      return json({error:"Employee, valid effective dates and a 3–500 character reason are required."},400);
+    const employee=await env.DB.prepare("SELECT id FROM employees WHERE id=?1 AND status='ACTIVE'").bind(body.employeeId).first<{id:string}>();
+    if(!employee)return json({error:"Active employee not found."},404);
+    const effectiveTo=body.effectiveTo||null;
+    const overlap=await env.DB.prepare(`SELECT id FROM employee_exemptions WHERE employee_id=?1 AND exemption_code='GROUP_INSURANCE'
+      AND effective_from<=COALESCE(?2,'9999-12-31') AND COALESCE(effective_to,'9999-12-31')>=?3 LIMIT 1`)
+      .bind(body.employeeId,effectiveTo,body.effectiveFrom).first();
+    if(overlap)return json({error:"या कालावधीत Group Insurance सूट आधीपासून नोंदलेली आहे. विद्यमान नोंद तपासा."},409);
+    const now=new Date().toISOString(),id=crypto.randomUUID();
+    try{
+      await env.DB.batch([
+        env.DB.prepare(`INSERT INTO employee_exemptions(id,employee_id,exemption_code,effective_from,effective_to,reason,approved_by,approved_at)
+          VALUES(?1,?2,'GROUP_INSURANCE',?3,?4,?5,'administrator',?6)`).bind(id,body.employeeId,body.effectiveFrom,effectiveTo,body.reason.trim(),now),
+        env.DB.prepare(`INSERT INTO audit_events(id,actor_id,entity_type,entity_id,action,after_json,reason,occurred_at)
+          VALUES(?1,'administrator','EMPLOYEE_EXEMPTION',?2,'GROUP_INSURANCE_EXEMPTION_CREATED',?3,?4,?5)`)
+          .bind(crypto.randomUUID(),id,JSON.stringify({employeeId:body.employeeId,exemptionCode:"GROUP_INSURANCE",effectiveFrom:body.effectiveFrom,effectiveTo}),body.reason.trim(),now)
+      ]);
+      return json({created:true,id},201);
+    }catch{return json({error:"Group Insurance exemption could not be saved."},409);}
+  }
+
   if(url.pathname==="/api/payroll/inputs" && request.method==="POST"){
     let body:any;try{body=await request.json();}catch{return json({error:"Invalid JSON"},400);}
     const amountKeys=["gpfAmount","ndstAmount","incomeTaxAmount","otherDeductionsAmount","otherAllowancesAmount","approvedDifferenceAmount"];
