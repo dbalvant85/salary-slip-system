@@ -90,7 +90,7 @@ export default {
     if (!employee) return json({error:"Employee not found."},404);
     if (employee.status !== "ACTIVE") return json({error:"History cannot be changed for an inactive employee."},409);
     if (employee.row_version !== body.baseVersion) return json({error:"Version conflict.",currentVersion:employee.row_version},409);
-    const latest = await env.DB.prepare(`SELECT effective_from FROM employee_\${kind}_history WHERE employee_id=?1 ORDER BY effective_from DESC LIMIT 1`).bind(id).first<{effective_from:string}>();
+    const latest = await env.DB.prepare(`SELECT effective_from FROM employee_${kind}_history WHERE employee_id=?1 ORDER BY effective_from DESC LIMIT 1`).bind(id).first<{effective_from:string}>();
     if (latest && body.effectiveFrom <= latest.effective_from) return json({error:"New history must start after the latest effective date. Past history is immutable."},409);
     const prior = latest?.effective_from ?? null;
     const endDate = prior ? new Date(Date.parse(body.effectiveFrom + "T00:00:00Z") - 86400000).toISOString().slice(0,10) : null;
@@ -130,11 +130,11 @@ export default {
         VALUES (?1,?2,?3,?4,?5,?6,?7,'administrator',?8)`)
         .bind(historyId,id,body.effectiveFrom,body.pensionType,body.gpfAccountEncrypted??null,body.dcpsAccountEncrypted??null,body.pranEncrypted??null,now);
     }
-    const table = `employee_\${kind}_history`;
+    const table = `employee_${kind}_history`;
     const priorUpdate = prior ? env.DB.prepare(`UPDATE \${table} SET effective_to=?1 WHERE employee_id=?2 AND effective_from=?3 AND effective_to IS NULL`).bind(endDate,id,prior) : null;
     const audit = env.DB.prepare(`INSERT INTO audit_events
       (id,actor_id,entity_type,entity_id,action,after_json,reason,occurred_at)
-      VALUES (?1,'administrator','EMPLOYEE_\${kind.toUpperCase()}',?2,'HISTORY_ADD',?3,?4,?5)`)
+      VALUES (?1,'administrator','EMPLOYEE_${kind.toUpperCase()}',?2,'HISTORY_ADD',?3,?4,?5)`)
       .bind(crypto.randomUUID(),id,JSON.stringify({historyId,effectiveFrom:body.effectiveFrom}),body.reason.trim(),now);
     const bump = env.DB.prepare("UPDATE employees SET row_version=row_version+1,updated_at=?1 WHERE id=?2 AND row_version=?3")
       .bind(now,id,body.baseVersion);
