@@ -24,3 +24,7 @@ This repository is public during initial development and contains source code an
 - database/schema.sql — initial relational schema.
 - database/migrations/ — incremental schema changes.
 - packages/payroll-core/ — shared salary calculation core and tests.
+
+## Security migration runner
+- `apps/api/RE_ENCRYPTION_RUNNER.md` documents the bounded, resumable encryption key-rotation runner and its current integration boundary.
+- Migration `0011_security_migration_jobs.sql` adds durable checkpoint/job metadata; no production key rotation is run automatically.
