@@ -84,9 +84,9 @@ export default {
           typeof body.payScale !== "string") return json({error:"Invalid pay history fields for selected pay commission."},400);
       insert = env.DB.prepare(`INSERT INTO employee_pay_history
         (id,employee_id,effective_from,pay_commission,basic_pay,grade_pay,pay_level,pay_scale,change_reason,approved_by,approved_at)
-        VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,'administrator',?10)`)
+        SELECT ?1,?2,?3,?4,?5,?6,?7,?8,?9,'administrator',?10 WHERE EXISTS (SELECT 1 FROM employees WHERE id=?2 AND row_version=?11 AND status='ACTIVE')`)
         .bind(historyId,id,body.effectiveFrom,body.payCommission,body.basicPay,body.payCommission==="6TH_CPC"?body.gradePay:null,
-          body.payLevel ?? null,body.payScale,body.reason.trim(),now);
+          body.payLevel ?? null,body.payScale,body.reason.trim(),now,body.baseVersion+1);
     } else if (kind === "bank") {
       if (typeof body.bankName !== "string" || !body.bankName.trim() || typeof body.branchName !== "string" ||
           typeof body.ifsc !== "string" || !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(body.ifsc) ||
@@ -94,8 +94,8 @@ export default {
         return json({error:"Bank name, branch, valid IFSC and a v1 encrypted account envelope are required."},400);
       insert = env.DB.prepare(`INSERT INTO employee_bank_history
         (id,employee_id,effective_from,bank_name,branch_name,account_number_encrypted,ifsc,approved_by,approved_at)
-        VALUES (?1,?2,?3,?4,?5,?6,?7,'administrator',?8)`)
-        .bind(historyId,id,body.effectiveFrom,body.bankName.trim(),body.branchName.trim(),body.accountNumberEncrypted,body.ifsc,now);
+        SELECT ?1,?2,?3,?4,?5,?6,?7,'administrator',?8 WHERE EXISTS (SELECT 1 FROM employees WHERE id=?2 AND row_version=?9 AND status='ACTIVE')`)
+        .bind(historyId,id,body.effectiveFrom,body.bankName.trim(),body.branchName.trim(),body.accountNumberEncrypted,body.ifsc,now,body.baseVersion+1);
     } else {
       if (!["GPF","DCPS","NPS","NOT_APPLICABLE"].includes(body.pensionType) ||
           (body.pensionType==="GPF" && typeof body.gpfAccountEncrypted!=="string") ||
@@ -107,16 +107,12 @@ export default {
         return json({error:"Pension account values must use a v1 encrypted envelope."},400);
       insert = env.DB.prepare(`INSERT INTO employee_pension_history
         (id,employee_id,effective_from,pension_type,gpf_account_encrypted,dcps_account_encrypted,pran_encrypted,approved_by,approved_at)
-        VALUES (?1,?2,?3,?4,?5,?6,?7,'administrator',?8)`)
-        .bind(historyId,id,body.effectiveFrom,body.pensionType,body.gpfAccountEncrypted??null,body.dcpsAccountEncrypted??null,body.pranEncrypted??null,now);
+        SELECT ?1,?2,?3,?4,?5,?6,?7,'administrator',?8 WHERE EXISTS (SELECT 1 FROM employees WHERE id=?2 AND row_version=?9 AND status='ACTIVE')`)
+        .bind(historyId,id,body.effectiveFrom,body.pensionType,body.gpfAccountEncrypted??null,body.dcpsAccountEncrypted??null,body.pranEncrypted??null,now,body.baseVersion+1);
     }
     const table = `employee_${kind}_history`;
     const bump = env.DB.prepare("UPDATE employees SET row_version=row_version+1,updated_at=?1 WHERE id=?2 AND row_version=?3 AND status='ACTIVE'")
       .bind(now,id,body.baseVersion);
-    const guardedInsert = env.DB.prepare(`INSERT INTO employee_${kind}_history
-      SELECT * FROM (SELECT ?1 AS id,?2 AS employee_id,?3 AS effective_from,?4 AS pay_commission,?5 AS basic_pay,?6 AS grade_pay,?7 AS pay_level,?8 AS pay_scale,?9 AS change_reason,'administrator' AS approved_by,?10 AS approved_at)
-      WHERE EXISTS (SELECT 1 FROM employees WHERE id=?2 AND row_version=?11 AND status='ACTIVE')`)
-    // The typed insert above is replaced below by the validated kind-specific statement.
     const audit = env.DB.prepare(`INSERT INTO audit_events
       (id,actor_id,entity_type,entity_id,action,after_json,reason,occurred_at)
       SELECT ?1,'administrator','EMPLOYEE_${kind.toUpperCase()}',?2,'HISTORY_ADD',?3,?4,?5
