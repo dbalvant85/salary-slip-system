@@ -1,9 +1,10 @@
 import { validDate, validateEmployee } from "./validation.js";
-import { encryptSensitiveValue, hashAdministratorPin, verifyAdministratorPin, randomToken, hashSessionToken, randomOtp, hashRecoveryOtp } from "./crypto.js";
+import { encryptSensitiveValue, encryptSensitiveValueWithKeyring, hashAdministratorPin, verifyAdministratorPin, randomToken, hashSessionToken, randomOtp, hashRecoveryOtp } from "./crypto.js";
 export interface Env {
   DB: D1Database;
   ADMIN_SETUP_TOKEN: string;
-  DATA_ENCRYPTION_KEY: string;
+  DATA_ENCRYPTION_KEY?: string;
+  DATA_ENCRYPTION_KEYS?: string;
   GMAIL_OAUTH_CLIENT_ID?: string;
   GMAIL_OAUTH_CLIENT_SECRET?: string;
   GMAIL_OAUTH_REFRESH_TOKEN?: string;
@@ -299,9 +300,9 @@ export default {
           typeof body.accountNumber !== "string" || !/^[0-9]{6,24}$/.test(body.accountNumber.trim()) ||
           typeof body.ifsc !== "string" || !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(body.ifsc))
         return json({error:"Bank name, branch, 6–24 digit account number and valid IFSC are required."},400);
-      if (!env.DATA_ENCRYPTION_KEY) return json({error:"Sensitive-data encryption is not configured."},503);
+      if (!env.DATA_ENCRYPTION_KEYS && !env.DATA_ENCRYPTION_KEY) return json({error:"Sensitive-data encryption is not configured."},503);
       let encryptedAccount: string;
-      try { encryptedAccount = await encryptSensitiveValue(body.accountNumber,env.DATA_ENCRYPTION_KEY); }
+      try { encryptedAccount = env.DATA_ENCRYPTION_KEYS ? await encryptSensitiveValueWithKeyring(body.accountNumber,env.DATA_ENCRYPTION_KEYS) : await encryptSensitiveValue(body.accountNumber,env.DATA_ENCRYPTION_KEY!); }
       catch { return json({error:"Sensitive-data encryption failed; no data was saved."},503); }
       insert = env.DB.prepare(`INSERT INTO employee_bank_history
         (id,employee_id,effective_from,bank_name,branch_name,account_number_encrypted,ifsc,approved_by,approved_at)
@@ -313,12 +314,12 @@ export default {
           (body.pensionType==="DCPS" && (typeof body.dcpsAccount!=="string" || !body.dcpsAccount.trim())) ||
           (body.pensionType==="NPS" && (typeof body.pran!=="string" || !body.pran.trim())))
         return json({error:"Pension type and its corresponding account value are required."},400);
-      if (!env.DATA_ENCRYPTION_KEY) return json({error:"Sensitive-data encryption is not configured."},503);
+      if (!env.DATA_ENCRYPTION_KEYS && !env.DATA_ENCRYPTION_KEY) return json({error:"Sensitive-data encryption is not configured."},503);
       let gpfEncrypted:string|null=null,dcpsEncrypted:string|null=null,pranEncrypted:string|null=null;
       try {
-        if(body.gpfAccount) gpfEncrypted=await encryptSensitiveValue(body.gpfAccount,env.DATA_ENCRYPTION_KEY);
-        if(body.dcpsAccount) dcpsEncrypted=await encryptSensitiveValue(body.dcpsAccount,env.DATA_ENCRYPTION_KEY);
-        if(body.pran) pranEncrypted=await encryptSensitiveValue(body.pran,env.DATA_ENCRYPTION_KEY);
+        if(body.gpfAccount) gpfEncrypted=env.DATA_ENCRYPTION_KEYS ? await encryptSensitiveValueWithKeyring(body.gpfAccount,env.DATA_ENCRYPTION_KEYS) : await encryptSensitiveValue(body.gpfAccount,env.DATA_ENCRYPTION_KEY!);
+        if(body.dcpsAccount) dcpsEncrypted=env.DATA_ENCRYPTION_KEYS ? await encryptSensitiveValueWithKeyring(body.dcpsAccount,env.DATA_ENCRYPTION_KEYS) : await encryptSensitiveValue(body.dcpsAccount,env.DATA_ENCRYPTION_KEY!);
+        if(body.pran) pranEncrypted=env.DATA_ENCRYPTION_KEYS ? await encryptSensitiveValueWithKeyring(body.pran,env.DATA_ENCRYPTION_KEYS) : await encryptSensitiveValue(body.pran,env.DATA_ENCRYPTION_KEY!);
       } catch { return json({error:"Sensitive-data encryption failed; no data was saved."},503); }
       insert = env.DB.prepare(`INSERT INTO employee_pension_history
         (id,employee_id,effective_from,pension_type,gpf_account_encrypted,dcps_account_encrypted,pran_encrypted,approved_by,approved_at)
