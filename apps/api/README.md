@@ -147,3 +147,14 @@ The generated value is entered interactively into Wrangler. The old `ADMIN_API_T
 This is the first Employee Master API slice, not the complete employee onboarding workflow. Pay, bank and pension history creation with forward-only effective dates, row-version conflict checks, account encryption, retirement/release commands, and employee department history are implemented in the current API slice. Production use still requires real Administrator PIN/OTP authentication, verified actor identity and approval authorization, field-level authorization, key rotation, and tests against a deployed D1 database. Administrator PIN sessions and Gmail OTP recovery are implemented, but deployment, verified recovery-email ownership, device/session management, and production security review are still required.
 
 Do not submit real employee or bank data to this initial API.
+
+
+## Backup integrity and restore safety boundary
+
+The API package includes a SHA-256 backup manifest helper. A manifest records a backup id, timestamp, database name, byte length and SHA-256 digest. Verification rejects truncated, modified, empty, malformed or unsupported backup artifacts. Store the manifest beside the backup and preserve both together in the Drive archive.
+
+A matching checksum proves that the bytes have not changed since the manifest was created; it does not prove that a SQLite/D1 export is logically consistent or that it can be restored. Before production restore, make a separate current backup, verify the checksum, restore into an isolated test database, apply/verify schema and migration versions, run integrity checks and representative row-count/relation checks, then approve promotion. Never overwrite the only existing backup or a locked salary bill archive.
+
+## Bulk account-data re-encryption safety boundary
+
+The prepareReEncryptionBatch helper prepares at most 100 proposed row updates at a time. It decrypts each source record, encrypts it with the active key, and verifies the new ciphertext before returning updates. A corrupt source record, duplicate id, or invalid batch causes the entire preparation call to fail closed. Already-current records are skipped. This helper does not itself write to D1; a production migration runner must apply each prepared update with compare-and-swap conditions, audit the operator and before/after key ids, checkpoint progress, and verify all rows before any retired key is removed.
