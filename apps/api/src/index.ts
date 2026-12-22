@@ -587,7 +587,7 @@ export default {
     const bill=await env.DB.prepare("SELECT id,status FROM salary_bill_runs WHERE id=?1").bind(billId).first<{id:string;status:string}>();
     if(!bill)return json({error:"Salary bill not found."},404);
     if(bill.status!=="DRAFT"&&bill.status!=="IN_REVIEW")return json({error:"Only a draft or in-review bill can be checked."},409);
-    const lines=await env.DB.prepare("SELECT employee_order_snapshot,employee_name_mr_snapshot,gross_amount,total_deductions,net_salary,rtgs_amount,cheque_amount,ndst_amount,salary_payable FROM salary_bill_lines WHERE bill_run_id=?1 ORDER BY employee_order_snapshot").bind(billId).all<any>();
+    const lines=await env.DB.prepare("SELECT employee_order_snapshot,employee_name_mr_snapshot,gross_amount,total_deductions,net_salary,net_salary AS rtgs_amount,ndst_amount AS cheque_amount,ndst_amount,salary_payable FROM salary_bill_lines WHERE bill_run_id=?1 ORDER BY employee_order_snapshot").bind(billId).all<any>();
     const rows=lines.results??[];
     const recon=await env.DB.prepare("SELECT reconciliation_code,passed FROM salary_bill_reconciliation WHERE bill_run_id=?1").bind(billId).all<any>();
     const passedCodes=new Set((recon.results??[]).filter(x=>x.passed===1).map(x=>x.reconciliation_code));
