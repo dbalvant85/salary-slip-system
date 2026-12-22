@@ -49,3 +49,24 @@ test("AES-GCM decryption rejects malformed envelopes and invalid keys", async ()
   await assert.rejects(() => decryptSensitiveValue("v1:abc:def", key), /malformed/);
   await assert.rejects(() => decryptSensitiveValue("v1:AAAAAAAAAAAAAAAA:AAAAAAAAAAAAAAAAAAAAAA", btoa("short")), /32-byte key/);
 });
+
+
+test("AES-GCM keyring encrypts with active key and decrypts retained older keys", async () => {
+  const oldKey=btoa(String.fromCharCode(...new Uint8Array(32).fill(21)));
+  const newKey=btoa(String.fromCharCode(...new Uint8Array(32).fill(22)));
+  const oldEnvelope=await encryptSensitiveValue("OLD-ACCOUNT",oldKey);
+  const ring=JSON.stringify({activeKeyId:"2026-12",keys:{"2026-11":oldKey,"2026-12":newKey}});
+  const {encryptSensitiveValueWithKeyring,decryptSensitiveValueWithKeyring}=await import("./crypto.js");
+  const newEnvelope=await encryptSensitiveValueWithKeyring("NEW-ACCOUNT",ring);
+  assert.match(newEnvelope,/^v2:2026-12:/);
+  assert.equal(await decryptSensitiveValueWithKeyring(newEnvelope,ring), "NEW-ACCOUNT");
+  assert.equal(await decryptSensitiveValueWithKeyring(oldEnvelope,ring,oldKey), "OLD-ACCOUNT");
+});
+
+test("AES-GCM keyring rejects missing active key, malformed keys and unknown key ids", async () => {
+  const key=btoa(String.fromCharCode(...new Uint8Array(32).fill(23)));
+  const {encryptSensitiveValueWithKeyring,decryptSensitiveValueWithKeyring}=await import("./crypto.js");
+  await assert.rejects(()=>encryptSensitiveValueWithKeyring("ACCOUNT",JSON.stringify({activeKeyId:"missing",keys:{old:key}})),/Active encryption key/);
+  await assert.rejects(()=>encryptSensitiveValueWithKeyring("ACCOUNT",JSON.stringify({activeKeyId:"new",keys:{new:"bad"}})));
+  await assert.rejects(()=>decryptSensitiveValueWithKeyring("v2:retired:AAAAAAAAAAAAAAAA:AAAAAAAAAAAAAAAAAAAAAA",JSON.stringify({activeKeyId:"new",keys:{new:key}})),/not present/);
+});
