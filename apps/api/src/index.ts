@@ -128,6 +128,50 @@ export default {
       return json({error:"History write failed; no changes were accepted. Check duplicate effective dates and retry with a fresh profile version."},409);
     }
   }
+  const reorderMatch = url.pathname.match(/^\/api\/departments\/(PRIMARY|SECONDARY)\/employees\/reorder$/);
+  if (reorderMatch && request.method === "POST") {
+    let body: {baseVersion:number; employeeIds:string[]};
+    try { body = await request.json() as typeof body; } catch { return json({error:"Invalid JSON"},400); }
+    if (!body || !Number.isSafeInteger(body.baseVersion) || body.baseVersion < 1 ||
+        !Array.isArray(body.employeeIds) || body.employeeIds.some((id) => typeof id !== "string" || !id.trim()) ||
+        new Set(body.employeeIds).size !== body.employeeIds.length) {
+      return json({error:"baseVersion and a unique ordered employeeIds array are required."},400);
+    }
+    const departmentCode = reorderMatch[1];
+    const department = await env.DB.prepare("SELECT id,row_version FROM departments WHERE code=?1 AND is_active=1")
+      .bind(departmentCode).first<{id:string;row_version:number}>();
+    if (!department) return json({error:"Department not found."},404);
+    if (department.row_version !== body.baseVersion) return json({error:"Department roster version conflict.",currentVersion:department.row_version},409);
+    const roster = await env.DB.prepare("SELECT id FROM employees WHERE department_id=?1 ORDER BY employee_order").bind(department.id).all<{id:string}>();
+    const currentIds = (roster.results ?? []).map((row) => row.id);
+    if (currentIds.length !== body.employeeIds.length || currentIds.some((id) => !body.employeeIds.includes(id))) {
+      return json({error:"The submitted order must contain every employee in this department exactly once. Reload the roster."},409);
+    }
+    const nextVersion = body.baseVersion + 1;
+    const statements: D1PreparedStatement[] = [
+      env.DB.prepare("UPDATE departments SET row_version=row_version+1 WHERE id=?1 AND row_version=?2 AND is_active=1")
+        .bind(department.id,body.baseVersion),
+      env.DB.prepare("UPDATE employees SET employee_order=-employee_order WHERE department_id=?1 AND EXISTS (SELECT 1 FROM departments WHERE id=?1 AND row_version=?2)")
+        .bind(department.id,nextVersion)
+    ];
+    body.employeeIds.forEach((employeeId,index) => {
+      statements.push(env.DB.prepare("UPDATE employees SET employee_order=?1 WHERE id=?2 AND department_id=?3 AND EXISTS (SELECT 1 FROM departments WHERE id=?3 AND row_version=?4)")
+        .bind(index+1,employeeId,department.id,nextVersion));
+    });
+    const now = new Date().toISOString();
+    statements.push(env.DB.prepare(`INSERT INTO audit_events
+      (id,actor_id,entity_type,entity_id,action,after_json,reason,occurred_at)
+      SELECT ?1,'administrator','DEPARTMENT',?2,'EMPLOYEE_REORDER',?3,'Administrator-approved roster reorder',?4
+      WHERE EXISTS (SELECT 1 FROM departments WHERE id=?2 AND row_version=?5)`)
+      .bind(crypto.randomUUID(),department.id,JSON.stringify({employeeIds:body.employeeIds}),now,nextVersion));
+    try {
+      const results = await env.DB.batch(statements);
+      if (!(results[0]?.meta?.changes ?? 0)) return json({error:"Department roster version conflict; reload and retry."},409);
+      return json({updated:true,department:departmentCode,rowVersion:nextVersion,count:body.employeeIds.length});
+    } catch {
+      return json({error:"Roster reorder failed; no changes were accepted. Reload the department roster and retry."},409);
+    }
+  }
   const employeeMatch = url.pathname.match(/^\/api\/employees\/([A-Za-z0-9-]+)$/);
   const lifecycleMatch = url.pathname.match(/^\/api\/employees\/([A-Za-z0-9-]+)\/lifecycle$/);
   if (employeeMatch && request.method === "PUT") {
