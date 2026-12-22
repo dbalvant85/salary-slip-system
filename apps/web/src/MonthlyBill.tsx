@@ -10,7 +10,8 @@ export default function MonthlyBill({token}:Props){
  const [rate,setRate]=useState<PayrollRate|null>(null),[preview,setPreview]=useState<MonthlySalaryPreview|null>(null);
  const [da,setDa]=useState(""),[hra,setHra]=useState("10"),[ta,setTa]=useState("1350"),[gis,setGis]=useState("0");
  const [busy,setBusy]=useState(false),[error,setError]=useState(""),[info,setInfo]=useState(""),[draft,setDraft]=useState<{billRunId:string;versionNumber:number}|null>(null);
- const [editingLine,setEditingLine]=useState<MonthlySalaryPreview["lines"][number]|null>(null);\n const [exemptions,setExemptions]=useState<GroupInsuranceExemption[]>([]),[exemptEmployee,setExemptEmployee]=useState(""),[exemptFrom,setExemptFrom]=useState(month+"-01"),[exemptTo,setExemptTo]=useState(""),[exemptReason,setExemptReason]=useState("");
+ const [editingLine,setEditingLine]=useState<MonthlySalaryPreview["lines"][number]|null>(null);
+ const [exemptions,setExemptions]=useState<GroupInsuranceExemption[]>([]),[exemptEmployee,setExemptEmployee]=useState(""),[exemptFrom,setExemptFrom]=useState(month+"-01"),[exemptTo,setExemptTo]=useState(""),[exemptReason,setExemptReason]=useState("");
  const [inputData,setInputData]=useState({gpfAmount:"0",ndstAmount:"0",incomeTaxAmount:"0",otherDeductionsAmount:"0",otherAllowancesAmount:"0",approvedDifferenceAmount:"0",salaryPayable:true,notes:""});
  async function loadRate(){try{const r=await getPayrollRate(token,month);setRate(r.rate);if(r.rate){setDa(String(r.rate.da_percent_bp/100));setHra(String(r.rate.hra_percent_bp/100));setTa(String(r.rate.ta_amount));setGis(String(r.rate.group_insurance_amount));}else{setDa("");setHra("10");setTa("1350");setGis("0");}}catch(e){setError(e instanceof Error?e.message:"दर माहिती लोड झाली नाही.");}}
  useEffect(()=>{setPreview(null);setError("");setInfo("");void loadRate();},[token,month]);
