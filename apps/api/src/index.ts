@@ -140,23 +140,25 @@ export default {
       .bind(body.departmentCode).first<{id:string}>();
     if (!department) return json({error:"Department is not configured"},409);
     const now = new Date().toISOString();
-    const updated = await env.DB.prepare(`UPDATE employees SET
+    const updated = env.DB.prepare(`UPDATE employees SET
       sevarth_id=?1,department_id=?2,employee_order=?3,full_name_mr=?4,designation_code=?5,
       employee_class=?6,gender=?7,mobile=?8,date_of_birth=?9,appointment_date=?10,
       salary_effective_month=?11,row_version=row_version+1,updated_at=?12
       WHERE id=?13 AND row_version=?14 AND status='ACTIVE'`)
       .bind(body.sevarthId.trim(),department.id,body.employeeOrder,body.fullNameMr.trim(),
         body.designationCode,body.employeeClass,body.gender ?? null,body.mobile ?? null,
-        body.dateOfBirth,body.appointmentDate,body.salaryEffectiveMonth,now,id,body.baseVersion).run();
-    if (!(updated.meta?.changes ?? 0)) {
+        body.dateOfBirth,body.appointmentDate,body.salaryEffectiveMonth,now,id,body.baseVersion);
+    const audit = env.DB.prepare(`INSERT INTO audit_events
+      (id,actor_id,entity_type,entity_id,action,after_json,reason,occurred_at)
+      SELECT ?1,'administrator','EMPLOYEE',?2,'UPDATE',?3,'Administrator-approved master update',?4
+      WHERE EXISTS (SELECT 1 FROM employees WHERE id=?2 AND row_version=?5)`)
+      .bind(crypto.randomUUID(),id,JSON.stringify(body),now,body.baseVersion+1);
+    const results = await env.DB.batch([updated,audit]);
+    if (!(results[0]?.meta?.changes ?? 0)) {
       const current = await env.DB.prepare("SELECT row_version,status FROM employees WHERE id=?1").bind(id).first<{row_version:number,status:string}>();
       return current ? json({error:"Version conflict or employee is not active.",currentVersion:current.row_version,status:current.status},409)
         : json({error:"Employee not found."},404);
     }
-    await env.DB.prepare(`INSERT INTO audit_events
-      (id,actor_id,entity_type,entity_id,action,after_json,reason,occurred_at)
-      VALUES (?1,'administrator','EMPLOYEE',?2,'UPDATE',?3,'Administrator-approved master update',?4)`)
-      .bind(crypto.randomUUID(),id,JSON.stringify(body),now).run();
     return json({updated:true,id,rowVersion:body.baseVersion+1});
   }
   if (lifecycleMatch && request.method === "POST") {
@@ -169,19 +171,21 @@ export default {
       return json({error:"Valid baseVersion, status, effectiveDate and reason are required."},400);
     }
     const now = new Date().toISOString();
-    const result = await env.DB.prepare(`UPDATE employees SET status=?1,retirement_date=?2,
+    const result = env.DB.prepare(`UPDATE employees SET status=?1,retirement_date=?2,
       retirement_reason=?3,row_version=row_version+1,updated_at=?4
       WHERE id=?5 AND row_version=?6 AND status='ACTIVE'`)
-      .bind(body.status,body.effectiveDate,body.reason.trim(),now,id,body.baseVersion).run();
-    if (!(result.meta?.changes ?? 0)) {
+      .bind(body.status,body.effectiveDate,body.reason.trim(),now,id,body.baseVersion);
+    const audit = env.DB.prepare(`INSERT INTO audit_events
+      (id,actor_id,entity_type,entity_id,action,after_json,reason,occurred_at)
+      SELECT ?1,'administrator','EMPLOYEE',?2,?3,?4,?5,?6
+      WHERE EXISTS (SELECT 1 FROM employees WHERE id=?2 AND row_version=?7)`)
+      .bind(crypto.randomUUID(),id,body.status,JSON.stringify(body),body.reason.trim(),now,body.baseVersion+1);
+    const results = await env.DB.batch([result,audit]);
+    if (!(results[0]?.meta?.changes ?? 0)) {
       const current = await env.DB.prepare("SELECT row_version,status FROM employees WHERE id=?1").bind(id).first<{row_version:number,status:string}>();
       return current ? json({error:"Version conflict or employee is not active.",currentVersion:current.row_version,status:current.status},409)
         : json({error:"Employee not found."},404);
     }
-    await env.DB.prepare(`INSERT INTO audit_events
-      (id,actor_id,entity_type,entity_id,action,after_json,reason,occurred_at)
-      VALUES (?1,'administrator','EMPLOYEE',?2,?3,?4,?5,?6)`)
-      .bind(crypto.randomUUID(),id,body.status,JSON.stringify(body),body.reason.trim(),now).run();
     return json({updated:true,id,status:body.status,rowVersion:body.baseVersion+1});
   }
   if (url.pathname === "/api/employees" && request.method === "POST") {
