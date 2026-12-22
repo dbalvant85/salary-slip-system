@@ -14,11 +14,26 @@ Apply migration `0007_administrator_auth.sql` after migrations 0002–0006.
 
 6. Call `POST /api/auth/change-pin` with `{ "currentPin": "...", "newPin": "..." }` to change the PIN. The current PIN is verified, all other active sessions are revoked, and the current session remains active.
 
-PIN recovery by Gmail OTP is not yet available. It requires a configured Gmail API sender identity and OAuth secrets in the Worker; the ChatGPT Gmail connector is not an application-side mail transport and is not used by the deployed Worker.
+## Gmail OTP recovery
+
+Apply migration `0008_administrator_otp_recovery.sql` after migration 0007.
+
+Configure these Cloudflare Worker secrets (never commit them or paste them into chat):
+- `GMAIL_OAUTH_CLIENT_ID`
+- `GMAIL_OAUTH_CLIENT_SECRET`
+- `GMAIL_OAUTH_REFRESH_TOKEN` (OAuth authorization must include Gmail API `gmail.send` scope)
+- `ADMIN_RECOVERY_EMAIL` (the registered Gmail sender/recipient address)
+- `OTP_HMAC_KEY` (at least 32 random characters; used to HMAC OTPs before storage)
+
+Endpoints:
+- `POST /api/auth/recovery/request` – sends a six-digit OTP to the configured recovery email. Returns a random `challengeId`, never the OTP. Requests are rate-limited to one per 60 seconds.
+- `POST /api/auth/recovery/complete` – accepts `challengeId`, `otp`, and `newPin`. OTP expires in 10 minutes, permits at most five incorrect attempts, and is one-time use. Successful reset revokes every active session and writes an audit event.
+
+OTP values are never stored in plaintext or returned by the API. Only an HMAC-SHA-256 value is stored, keyed by `OTP_HMAC_KEY`. If Gmail OAuth or HMAC configuration is missing, recovery fails closed with HTTP 503. Gmail delivery is performed by the deployed Worker using Gmail API OAuth; the ChatGPT Gmail connector is not an application-side mail transport. OAuth setup and Cloudflare secret configuration remain deployment prerequisites.
 
 The PIN is stored as a salted PBKDF2-HMAC-SHA-256 hash (210,000 iterations), never as plaintext. Five consecutive incorrect attempts create a 30-second lockout. Successful login resets the failed-attempt counter. Session tokens are stored only as SHA-256 hashes and are revocable.
 
-`ADMIN_SETUP_TOKEN` is only for first-time initialization. Remove that Worker secret after setup. This is a single-Administrator PIN/session foundation; Gmail OTP recovery, PIN change/recovery, device/session management, and production security review are not yet implemented. Never use real employee data until those controls are complete.
+`ADMIN_SETUP_TOKEN` is only for first-time initialization. Remove that Worker secret after setup. This is a single-Administrator PIN/session foundation. Gmail OTP recovery and PIN change are implemented in the API; device/session management, key rotation, and production security review remain outstanding. Never use real employee data until those controls are complete.
 
 ## Health
 `GET /health` – public liveness check; returns no business data.
@@ -115,7 +130,7 @@ openssl rand -base64 32
 npx wrangler secret put DATA_ENCRYPTION_KEY
 ```
 
-The generated value is entered interactively into Wrangler. Also configure `ADMIN_API_TOKEN` separately. Do not send either secret in chat or commit it to GitHub.
+The generated value is entered interactively into Wrangler. The old `ADMIN_API_TOKEN` setting is not used. Configure `ADMIN_SETUP_TOKEN` only for one-time setup, then remove it. Do not send either secret in chat or commit it to GitHub.
 
 - Each value uses a fresh 96-bit nonce and is stored as a versioned `v1:nonce:ciphertext` envelope.
 - The key must decode from Base64 to exactly 32 bytes. If it is missing or invalid, account-history writes fail closed with no database write.
@@ -129,6 +144,6 @@ The generated value is entered interactively into Wrangler. Also configure `ADMI
 - Pension history accepts `gpfAccount`, `dcpsAccount`, or `pran` according to `pensionType`; the Worker encrypts the selected value.
 
 ## Current scope boundary
-This is the first Employee Master API slice, not the complete employee onboarding workflow. Pay, bank and pension history creation with forward-only effective dates, row-version conflict checks, account encryption, retirement/release commands, and employee department history are implemented in the current API slice. Production use still requires real Administrator PIN/OTP authentication, verified actor identity and approval authorization, field-level authorization, key rotation, and tests against a deployed D1 database. The bearer token is only a bootstrap gate; it is not the final Administrator security model.
+This is the first Employee Master API slice, not the complete employee onboarding workflow. Pay, bank and pension history creation with forward-only effective dates, row-version conflict checks, account encryption, retirement/release commands, and employee department history are implemented in the current API slice. Production use still requires real Administrator PIN/OTP authentication, verified actor identity and approval authorization, field-level authorization, key rotation, and tests against a deployed D1 database. Administrator PIN sessions and Gmail OTP recovery are implemented, but deployment, verified recovery-email ownership, device/session management, and production security review are still required.
 
 Do not submit real employee or bank data to this initial API.
