@@ -33,3 +33,19 @@ test("rejects duplicate employee IDs and invalid month",()=>{
  assert.throws(()=>buildMonthlySalaryPreview("2026-13","PRIMARY",employees,{daPercentBp:0,hraPercentBp:0,taAmount:0}),/YYYY-MM/);
  assert.throws(()=>buildMonthlySalaryPreview("2026-02","PRIMARY",[employees[0],employees[0]],{daPercentBp:0,hraPercentBp:0,taAmount:0}),/unique/);
 });
+
+test("keeps परिचर and शिपाई in separate Kirda Khatawani categories",()=>{
+ const staff=[
+  {employeeId:"peon",employeeOrder:1,employeeNameMr:"शिपाई",designationCode:"PEON",payCommission:"7TH_CPC" as const,basicPay:18000,pensionType:"NOT_APPLICABLE" as const},
+  {employeeId:"attendant",employeeOrder:2,employeeNameMr:"परिचर",designationCode:"ATTENDANT",payCommission:"7TH_CPC" as const,basicPay:18000,pensionType:"NOT_APPLICABLE" as const},
+ ];
+ const preview=buildMonthlySalaryPreview("2026-10","SECONDARY",staff,{daPercentBp:0,hraPercentBp:0,taAmount:0});
+ const peon=preview.roleSummaries.find(x=>x.roleGroupCode==="PEON");
+ const attendant=preview.roleSummaries.find(x=>x.roleGroupCode==="ATTENDANT");
+ assert.equal(peon?.roleGroupLabelMr,"शिपाई");
+ assert.equal(attendant?.roleGroupLabelMr,"परिचर");
+ assert.equal(peon?.employeeCount,1);
+ assert.equal(attendant?.employeeCount,1);
+ assert.equal(peon?.grossAmount,preview.lines[0].grossAmount);
+ assert.equal(attendant?.grossAmount,preview.lines[1].grossAmount);
+});
