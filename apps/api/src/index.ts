@@ -399,6 +399,81 @@ export default {
       return json({preview,rateSetId:rate.id,employeeCount:employees.length,missingPayCount:0});
     }catch(error){return json({error:error instanceof Error?error.message:"Payroll preview calculation failed."},400);}
   }
+
+  if(url.pathname==="/api/payroll/drafts" && request.method==="POST"){
+    let body:any;try{body=await request.json();}catch{return json({error:"Invalid JSON"},400);}
+    if(!["PRIMARY","SECONDARY"].includes(body?.departmentCode)||!/^\\d{4}-(0[1-9]|1[0-2])$/.test(body?.salaryMonth??""))
+      return json({error:"Valid departmentCode and salaryMonth are required."},400);
+    const monthStart=body.salaryMonth+"-01";
+    const rate=await env.DB.prepare(`SELECT id,da_percent_bp,hra_percent_bp,ta_amount,group_insurance_amount
+      FROM rate_sets WHERE effective_from<=?1 AND (effective_to IS NULL OR effective_to>=?1)
+      ORDER BY effective_from DESC LIMIT 1`).bind(monthStart).first<{id:string;da_percent_bp:number;hra_percent_bp:number;ta_amount:number;group_insurance_amount:number}>();
+    if(!rate)return json({error:"Payroll rates are not configured for this month."},409);
+    const dept=await env.DB.prepare("SELECT id FROM departments WHERE code=?1 AND is_active=1").bind(body.departmentCode).first<{id:string}>();
+    if(!dept)return json({error:"Department not found."},404);
+    const roster=await env.DB.prepare(`SELECT e.id,e.employee_order,e.full_name_mr,e.designation_code,
+      p.pay_commission,p.basic_pay,p.grade_pay,ph.pension_type,mi.gpf_amount,mi.ndst_amount,mi.income_tax_amount,
+      mi.other_deductions_amount,mi.other_allowances_amount,mi.approved_difference_amount,mi.salary_payable
+      FROM employees e
+      LEFT JOIN employee_pay_history p ON p.employee_id=e.id AND p.effective_from<=?1 AND (p.effective_to IS NULL OR p.effective_to>=?1)
+      LEFT JOIN employee_pension_history ph ON ph.employee_id=e.id AND ph.effective_from<=?1 AND (ph.effective_to IS NULL OR ph.effective_to>=?1)
+      LEFT JOIN monthly_employee_inputs mi ON mi.employee_id=e.id AND mi.salary_month=?2
+      WHERE e.department_id=?3 AND e.status='ACTIVE' ORDER BY e.employee_order,e.id`).bind(monthStart,body.salaryMonth,dept.id).all<any>();
+    const employees=roster.results??[];
+    const missing=employees.filter(e=>!e.pay_commission||e.basic_pay===null||!e.pension_type);
+    if(missing.length)return json({error:"Pay/Pension history missing for one or more active employees.",missingEmployees:missing.map(e=>({id:e.id,name:e.full_name_mr,employeeOrder:e.employee_order}))},409);
+    const ex=await env.DB.prepare(`SELECT employee_id FROM employee_exemptions WHERE exemption_code='GROUP_INSURANCE'
+      AND effective_from<=?1 AND (effective_to IS NULL OR effective_to>=?1)`).bind(monthStart).all<{employee_id:string}>();
+    const exempt=new Set((ex.results??[]).map(x=>x.employee_id));
+    let preview;
+    try{preview=buildMonthlySalaryPreview(body.salaryMonth,body.departmentCode,employees.map(e=>({
+      employeeId:e.id,employeeOrder:e.employee_order,employeeNameMr:e.full_name_mr,designationCode:e.designation_code,
+      payCommission:e.pay_commission,basicPay:e.basic_pay,gradePay:e.grade_pay,pensionType:e.pension_type,
+      gpfAmount:e.gpf_amount??0,ndstAmount:e.ndst_amount??0,incomeTaxAmount:e.income_tax_amount??0,
+      otherDeductionsAmount:e.other_deductions_amount??0,groupInsuranceAmount:exempt.has(e.id)?0:rate.group_insurance_amount,
+      otherAllowancesAmount:e.other_allowances_amount??0,approvedDifferenceAmount:e.approved_difference_amount??0,
+      salaryPayable:e.salary_payable!==0
+    })),{daPercentBp:rate.da_percent_bp,hraPercentBp:rate.hra_percent_bp,taAmount:rate.ta_amount});}
+    catch(error){return json({error:error instanceof Error?error.message:"Payroll calculation failed."},400);}
+    const roleGross=preview.roleSummaries.reduce((sum,row)=>sum+row.grossAmount,0);
+    if(roleGross!==preview.totals.gross||preview.totals.gross-preview.totals.deductions!==preview.totals.net||
+       preview.totals.rtgs!==preview.totals.net||preview.totals.cheque!==preview.lines.reduce((sum,line)=>sum+line.ndstAmount,0))
+      return json({error:"Payroll reconciliation failed. Draft was not created."},409);
+    const version=await env.DB.prepare("SELECT COALESCE(MAX(version_number),0)+1 AS next_version FROM salary_bill_runs WHERE department_id=?1 AND salary_month=?2")
+      .bind(dept.id,body.salaryMonth).first<{next_version:number}>();
+    const billId=crypto.randomUUID(),now=new Date().toISOString(),v=version?.next_version??1;
+    const statements:D1PreparedStatement[]=[
+      env.DB.prepare(`INSERT INTO salary_bill_runs(id,department_id,salary_month,version_number,status,gross_total,deductions_total,net_total,created_at)
+        VALUES(?1,?2,?3,?4,'DRAFT',?5,?6,?7,?8)`).bind(billId,dept.id,body.salaryMonth,v,preview.totals.gross,preview.totals.deductions,preview.totals.net,now),
+      env.DB.prepare(`INSERT INTO monthly_rate_snapshots(id,bill_run_id,da_percent_bp,hra_percent_bp,ta_amount,group_insurance_amount,source_rate_set_id)
+        VALUES(?1,?2,?3,?4,?5,?6,?7)`).bind(crypto.randomUUID(),billId,rate.da_percent_bp,rate.hra_percent_bp,rate.ta_amount,rate.group_insurance_amount,rate.id),
+      ...preview.lines.map(line=>env.DB.prepare(`INSERT INTO salary_bill_lines
+        (id,bill_run_id,employee_id,employee_order_snapshot,employee_name_mr_snapshot,designation_snapshot,
+         basic_pay,grade_pay,da_amount,hra_amount,ta_amount,approved_difference_amount,other_allowances_amount,gross_amount,
+         gpf_amount,ndst_amount,dcps_nps_amount,ptax_amount,income_tax_amount,other_deductions_amount,group_insurance_amount,
+         total_deductions,net_salary,salary_payable)
+        VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24)`)
+        .bind(crypto.randomUUID(),billId,line.employeeId,line.employeeOrder,line.employeeNameMr,line.designationCode,
+          line.basicPay,line.gradePay,line.daAmount,line.hraAmount,line.taAmount,line.approvedDifferenceAmount,line.otherAllowancesAmount,
+          line.grossAmount,line.gpfAmount,line.ndstAmount,line.dcpsNpsAmount,line.ptaxAmount,line.incomeTaxAmount,line.otherDeductionsAmount,
+          line.groupInsuranceAmount,line.totalDeductions,line.netSalary,line.salaryPayable?1:0)),
+      ...preview.roleSummaries.map(row=>env.DB.prepare(`INSERT INTO kirda_role_summary(id,bill_run_id,role_group_code,role_group_label_mr,gross_total,employee_count)
+        VALUES(?1,?2,?3,?4,?5,?6)`).bind(crypto.randomUUID(),billId,row.roleGroupCode,row.roleGroupLabelMr,row.grossAmount,row.employeeCount)),
+      ...[
+        ["ROLE_GROSS_TO_EMPLOYEE_GROSS",preview.totals.gross,roleGross],
+        ["GROSS_MINUS_DEDUCTIONS_EQUALS_NET",preview.totals.net,preview.totals.gross-preview.totals.deductions],
+        ["NET_EQUALS_RTGS",preview.totals.net,preview.totals.rtgs],
+        ["CHEQUE_EQUALS_NDST",preview.totals.cheque,preview.lines.reduce((sum,line)=>sum+line.ndstAmount,0)],
+        ["DEPARTMENT_TOTALS",preview.totals.gross,preview.lines.reduce((sum,line)=>sum+line.grossAmount,0)]
+      ].map(([code,expected,actual])=>env.DB.prepare(`INSERT INTO salary_bill_reconciliation
+        (id,bill_run_id,reconciliation_code,expected_amount,actual_amount,difference_amount,passed,checked_at)
+        VALUES(?1,?2,?3,?4,?5,?6,1,?7)`).bind(crypto.randomUUID(),billId,code,expected,actual,actual-expected,now)),
+      env.DB.prepare("INSERT INTO audit_events(id,actor_id,entity_type,entity_id,action,after_json,occurred_at) VALUES(?1,'administrator','SALARY_BILL',?2,'DRAFT_CREATED',?3,?4)")
+        .bind(crypto.randomUUID(),billId,JSON.stringify({departmentCode:body.departmentCode,salaryMonth:body.salaryMonth,version:v,employeeCount:preview.lines.length}),now)
+    ];
+    try{await env.DB.batch(statements);return json({created:true,billRunId:billId,versionNumber:v,status:"DRAFT",employeeCount:preview.lines.length,totals:preview.totals},201);}
+    catch{return json({error:"Draft bill could not be saved. No partial draft was accepted."},409);}
+  }
   if (url.pathname === "/api/departments" && request.method === "GET") {
     const result = await env.DB.prepare("SELECT code,name_mr,is_active,row_version FROM departments ORDER BY CASE code WHEN 'PRIMARY' THEN 1 ELSE 2 END").all();
     return json({ departments: result.results ?? [] });
