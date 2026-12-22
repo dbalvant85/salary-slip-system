@@ -3,6 +3,7 @@ import { encryptSensitiveValue, encryptSensitiveValueWithKeyring, hashAdministra
 import { runReEncryptionStep, type ReEncryptionCheckpoint } from "./re-encryption-runner.js";
 import { D1ReEncryptionStore } from "./d1-re-encryption-store.js";
 import { previewEmployeeImport } from "./employee-import.js";
+import { buildMonthlySalaryPreview } from "../../../packages/payroll-core/src/monthly-preview.ts";
 export interface Env {
   DB: D1Database;
   ADMIN_SETUP_TOKEN: string;
@@ -328,6 +329,76 @@ export default {
     }
   }
 
+
+  if(url.pathname==="/api/payroll/rates" && request.method==="GET"){
+    const salaryMonth=url.searchParams.get("salaryMonth")??"";
+    if(!/^\\d{4}-(0[1-9]|1[0-2])$/.test(salaryMonth))return json({error:"salaryMonth must use YYYY-MM."},400);
+    const effectiveDate=salaryMonth+"-01";
+    const rate=await env.DB.prepare(`SELECT id,effective_from,effective_to,da_percent_bp,hra_percent_bp,ta_amount,group_insurance_amount
+      FROM rate_sets WHERE effective_from<=?1 AND (effective_to IS NULL OR effective_to>=?1)
+      ORDER BY effective_from DESC LIMIT 1`).bind(effectiveDate).first();
+    return json({rate:rate??null});
+  }
+  if(url.pathname==="/api/payroll/rates" && request.method==="POST"){
+    let body:any;try{body=await request.json();}catch{return json({error:"Invalid JSON"},400);}
+    if(!validDate(body?.effectiveFrom)||!Number.isSafeInteger(body?.daPercentBp)||body.daPercentBp<0||
+       !Number.isSafeInteger(body?.hraPercentBp)||body.hraPercentBp<0||
+       !Number.isSafeInteger(body?.taAmount)||body.taAmount<0||
+       !Number.isSafeInteger(body?.groupInsuranceAmount)||body.groupInsuranceAmount<0)
+      return json({error:"Valid effectiveFrom, DA/HRA basis points, TA and Group Insurance amounts are required."},400);
+    const existing=await env.DB.prepare("SELECT id FROM rate_sets WHERE effective_from=?1").bind(body.effectiveFrom).first();
+    if(existing)return json({error:"A rate set already exists for this effective date. Use a later date; historical rates are immutable."},409);
+    const prior=await env.DB.prepare("SELECT id,effective_from FROM rate_sets WHERE effective_from<?1 AND effective_to IS NULL ORDER BY effective_from DESC LIMIT 1").bind(body.effectiveFrom).first<{id:string;effective_from:string}>();
+    const now=new Date().toISOString(),id=crypto.randomUUID();
+    try{
+      const statements:D1PreparedStatement[]=[];
+      if(prior)statements.push(env.DB.prepare("UPDATE rate_sets SET effective_to=?1 WHERE id=?2 AND effective_to IS NULL").bind(new Date(new Date(body.effectiveFrom+"T00:00:00Z").getTime()-86400000).toISOString().slice(0,10),prior.id));
+      statements.push(env.DB.prepare(`INSERT INTO rate_sets(id,effective_from,effective_to,da_percent_bp,hra_percent_bp,ta_amount,group_insurance_amount,approved_by,approved_at)
+        VALUES(?1,?2,NULL,?3,?4,?5,?6,'administrator',?7)`).bind(id,body.effectiveFrom,body.daPercentBp,body.hraPercentBp,body.taAmount,body.groupInsuranceAmount,now));
+      statements.push(env.DB.prepare("INSERT INTO audit_events(id,actor_id,entity_type,entity_id,action,after_json,occurred_at) VALUES(?1,'administrator','PAYROLL_RATES',?2,'RATE_SET_CREATED',?3,?4)")
+        .bind(crypto.randomUUID(),id,JSON.stringify({effectiveFrom:body.effectiveFrom,daPercentBp:body.daPercentBp,hraPercentBp:body.hraPercentBp,taAmount:body.taAmount,groupInsuranceAmount:body.groupInsuranceAmount}),now));
+      await env.DB.batch(statements);return json({created:true,id},201);
+    }catch{return json({error:"Rate set could not be saved. No rate changes were accepted."},409);}
+  }
+  if(url.pathname==="/api/payroll/preview" && request.method==="POST"){
+    let body:any;try{body=await request.json();}catch{return json({error:"Invalid JSON"},400);}
+    if(!["PRIMARY","SECONDARY"].includes(body?.departmentCode)||!/^\\d{4}-(0[1-9]|1[0-2])$/.test(body?.salaryMonth??""))
+      return json({error:"Valid departmentCode and salaryMonth are required."},400);
+    const monthStart=body.salaryMonth+"-01";
+    const rate=await env.DB.prepare(`SELECT id,da_percent_bp,hra_percent_bp,ta_amount,group_insurance_amount
+      FROM rate_sets WHERE effective_from<=?1 AND (effective_to IS NULL OR effective_to>=?1)
+      ORDER BY effective_from DESC LIMIT 1`).bind(monthStart).first<{id:string;da_percent_bp:number;hra_percent_bp:number;ta_amount:number;group_insurance_amount:number}>();
+    if(!rate)return json({error:"या महिन्यासाठी लागू DA/HRA/TA दर उपलब्ध नाहीत. प्रथम Payroll Rates सेट करा."},409);
+    const dept=await env.DB.prepare("SELECT id FROM departments WHERE code=?1 AND is_active=1").bind(body.departmentCode).first<{id:string}>();
+    if(!dept)return json({error:"Department not found."},404);
+    const roster=await env.DB.prepare(`SELECT e.id,e.employee_order,e.full_name_mr,e.designation_code,e.status,
+      p.pay_commission,p.basic_pay,p.grade_pay,ph.pension_type,mi.gpf_amount,mi.ndst_amount,mi.income_tax_amount,
+      mi.other_deductions_amount,mi.other_allowances_amount,mi.approved_difference_amount,mi.salary_payable
+      FROM employees e
+      LEFT JOIN employee_pay_history p ON p.employee_id=e.id AND p.effective_from<=?1 AND (p.effective_to IS NULL OR p.effective_to>=?1)
+      LEFT JOIN employee_pension_history ph ON ph.employee_id=e.id AND ph.effective_from<=?1 AND (ph.effective_to IS NULL OR ph.effective_to>=?1)
+      LEFT JOIN monthly_employee_inputs mi ON mi.employee_id=e.id AND mi.salary_month=?2
+      WHERE e.department_id=?3 AND e.status='ACTIVE'
+      ORDER BY e.employee_order,e.id`).bind(monthStart,body.salaryMonth,dept.id).all<any>();
+    const employees=roster.results??[];
+    const missingPay=employees.filter(e=>!e.pay_commission||e.basic_pay===null||!e.pension_type);
+    if(missingPay.length)return json({error:"काही सक्रिय कर्मचाऱ्यांचा लागू Pay/Pension History उपलब्ध नाही.",missingEmployees:missingPay.map(e=>({id:e.id,name:e.full_name_mr,employeeOrder:e.employee_order,missingPay:!e.pay_commission||e.basic_pay===null,missingPension:!e.pension_type}))},409);
+    const exemptionRows=await env.DB.prepare(`SELECT employee_id FROM employee_exemptions WHERE exemption_code='GROUP_INSURANCE'
+      AND effective_from<=?1 AND (effective_to IS NULL OR effective_to>=?1)`).bind(monthStart).all<{employee_id:string}>();
+    const exempt=new Set((exemptionRows.results??[]).map(x=>x.employee_id));
+    try{
+      const preview=buildMonthlySalaryPreview(body.salaryMonth,body.departmentCode,employees.map(e=>({
+        employeeId:e.id,employeeOrder:e.employee_order,employeeNameMr:e.full_name_mr,designationCode:e.designation_code,
+        payCommission:e.pay_commission,basicPay:e.basic_pay,gradePay:e.grade_pay,pensionType:e.pension_type,
+        gpfAmount:e.gpf_amount??0,ndstAmount:e.ndst_amount??0,incomeTaxAmount:e.income_tax_amount??0,
+        otherDeductionsAmount:e.other_deductions_amount??0,
+        groupInsuranceAmount:exempt.has(e.id)?0:rate.group_insurance_amount,
+        otherAllowancesAmount:e.other_allowances_amount??0,approvedDifferenceAmount:e.approved_difference_amount??0,
+        salaryPayable:e.salary_payable!==0
+      })),{daPercentBp:rate.da_percent_bp,hraPercentBp:rate.hra_percent_bp,taAmount:rate.ta_amount});
+      return json({preview,rateSetId:rate.id,employeeCount:employees.length,missingPayCount:0});
+    }catch(error){return json({error:error instanceof Error?error.message:"Payroll preview calculation failed."},400);}
+  }
   if (url.pathname === "/api/departments" && request.method === "GET") {
     const result = await env.DB.prepare("SELECT code,name_mr,is_active,row_version FROM departments ORDER BY CASE code WHEN 'PRIMARY' THEN 1 ELSE 2 END").all();
     return json({ departments: result.results ?? [] });
