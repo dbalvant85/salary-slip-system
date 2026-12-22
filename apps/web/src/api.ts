@@ -105,3 +105,13 @@ export const createSalaryBillDraft=(token:string,departmentCode:Department,salar
 
 export interface MonthlyInputPayload {employeeId:string;salaryMonth:string;gpfAmount:number;ndstAmount:number;incomeTaxAmount:number;otherDeductionsAmount:number;otherAllowancesAmount:number;approvedDifferenceAmount:number;salaryPayable:boolean;notes?:string}
 export const saveMonthlyEmployeeInput=(token:string,payload:MonthlyInputPayload)=>api<{saved:boolean;id:string;rowVersion:number}>("/api/payroll/inputs",token,{method:"POST",body:JSON.stringify(payload)});
+
+export interface GroupInsuranceExemption {
+ employeeId:string;employeeOrder:number;employeeNameMr:string;designationCode:string;
+ exempt:boolean;exemption:{id:string;effectiveFrom:string;effectiveTo:string|null;reason:string}|null;
+}
+export const getGroupInsuranceExemptions=(token:string,departmentCode:Department,salaryMonth:string)=>
+ api<{salaryMonth:string;departmentCode:Department;employees:GroupInsuranceExemption[]}>(
+  `/api/payroll/group-insurance-exemptions?departmentCode=${departmentCode}&salaryMonth=${salaryMonth}`,token);
+export const createGroupInsuranceExemption=(token:string,payload:{employeeId:string;effectiveFrom:string;effectiveTo?:string|null;reason:string})=>
+ api<{created:boolean;id:string}>("/api/payroll/group-insurance-exemptions",token,{method:"POST",body:JSON.stringify(payload)});
