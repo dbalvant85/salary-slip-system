@@ -60,6 +60,91 @@ export default {
     `).bind(department,status).all();
     return json({ employees: result.results ?? [] });
   }
+  const profileMatch = url.pathname.match(/^\/api\/employees\/([A-Za-z0-9-]+)\/profile$/);
+  const historyMatch = url.pathname.match(/^\/api\/employees\/([A-Za-z0-9-]+)\/history\/(pay|bank|pension)$/);
+  if (profileMatch && request.method === "GET") {
+    const id = profileMatch[1];
+    const employee = await env.DB.prepare(\`SELECT e.id,e.sevarth_id,e.employee_order,e.full_name_mr,
+      e.designation_code,e.employee_class,e.gender,e.mobile,e.date_of_birth,e.appointment_date,
+      e.salary_effective_month,e.status,e.retirement_date,e.retirement_reason,e.row_version,
+      d.code AS department_code FROM employees e JOIN departments d ON d.id=e.department_id WHERE e.id=?1\`)
+      .bind(id).first();
+    if (!employee) return json({error:"Employee not found."},404);
+    const [pay,bank,pension] = await Promise.all([
+      env.DB.prepare("SELECT id,effective_from,effective_to,pay_commission,basic_pay,grade_pay,pay_level,pay_scale,change_reason,approved_by,approved_at FROM employee_pay_history WHERE employee_id=?1 ORDER BY effective_from DESC").bind(id).all(),
+      env.DB.prepare("SELECT id,effective_from,effective_to,bank_name,branch_name,ifsc,approved_by,approved_at,1 AS account_on_file FROM employee_bank_history WHERE employee_id=?1 ORDER BY effective_from DESC").bind(id).all(),
+      env.DB.prepare("SELECT id,effective_from,effective_to,pension_type,CASE WHEN gpf_account_encrypted IS NULL THEN 0 ELSE 1 END AS has_gpf_account,CASE WHEN dcps_account_encrypted IS NULL THEN 0 ELSE 1 END AS has_dcps_account,CASE WHEN pran_encrypted IS NULL THEN 0 ELSE 1 END AS has_pran,approved_by,approved_at FROM employee_pension_history WHERE employee_id=?1 ORDER BY effective_from DESC").bind(id).all()
+    ]);
+    return json({employee,payHistory:pay.results ?? [],bankHistory:bank.results ?? [],pensionHistory:pension.results ?? []});
+  }
+  if (historyMatch && request.method === "POST") {
+    const id = historyMatch[1], kind = historyMatch[2];
+    let body: any;
+    try { body = await request.json(); } catch { return json({error:"Invalid JSON"},400); }
+    if (!body || typeof body !== "object" || Array.isArray(body) ||
+        !Number.isSafeInteger(body.baseVersion) || body.baseVersion < 1 ||
+        !validDate(body.effectiveFrom) || typeof body.reason !== "string" || body.reason.trim().length < 3) {
+      return json({error:"baseVersion, effectiveFrom and a reason are required."},400);
+    }
+    const employee = await env.DB.prepare("SELECT row_version,status FROM employees WHERE id=?1").bind(id).first<{row_version:number,status:string}>();
+    if (!employee) return json({error:"Employee not found."},404);
+    if (employee.status !== "ACTIVE") return json({error:"History cannot be changed for an inactive employee."},409);
+    if (employee.row_version !== body.baseVersion) return json({error:"Version conflict.",currentVersion:employee.row_version},409);
+    const latest = await env.DB.prepare(\`SELECT effective_from FROM employee_\${kind}_history WHERE employee_id=?1 ORDER BY effective_from DESC LIMIT 1\`).bind(id).first<{effective_from:string}>();
+    if (latest && body.effectiveFrom <= latest.effective_from) return json({error:"New history must start after the latest effective date. Past history is immutable."},409);
+    const prior = latest?.effective_from ?? null;
+    const endDate = prior ? new Date(Date.parse(body.effectiveFrom + "T00:00:00Z") - 86400000).toISOString().slice(0,10) : null;
+    const now = new Date().toISOString(), historyId = crypto.randomUUID();
+    let insert: D1PreparedStatement;
+    if (kind === "pay") {
+      if (!["6TH_CPC","7TH_CPC"].includes(body.payCommission) || !Number.isSafeInteger(body.basicPay) || body.basicPay < 0 ||
+          (body.payCommission === "6TH_CPC" && (!Number.isSafeInteger(body.gradePay) || body.gradePay < 0)) ||
+          (body.payCommission === "7TH_CPC" && body.gradePay != null && body.gradePay !== 0) ||
+          (body.payCommission === "7TH_CPC" && (typeof body.payLevel !== "string" || !body.payLevel.trim())) ||
+          typeof body.payScale !== "string") return json({error:"Invalid pay history fields for selected pay commission."},400);
+      insert = env.DB.prepare(\`INSERT INTO employee_pay_history
+        (id,employee_id,effective_from,pay_commission,basic_pay,grade_pay,pay_level,pay_scale,change_reason,approved_by,approved_at)
+        VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,'administrator',?10)\`)
+        .bind(historyId,id,body.effectiveFrom,body.payCommission,body.basicPay,body.payCommission==="6TH_CPC"?body.gradePay:null,
+          body.payLevel ?? null,body.payScale,body.reason.trim(),now);
+    } else if (kind === "bank") {
+      if (typeof body.bankName !== "string" || !body.bankName.trim() || typeof body.branchName !== "string" ||
+          typeof body.ifsc !== "string" || !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(body.ifsc) ||
+          typeof body.accountNumberEncrypted !== "string" || !/^v1:[A-Za-z0-9_-]{16,}:[A-Za-z0-9_-]{16,}$/.test(body.accountNumberEncrypted))
+        return json({error:"Bank name, branch, valid IFSC and a v1 encrypted account envelope are required."},400);
+      insert = env.DB.prepare(\`INSERT INTO employee_bank_history
+        (id,employee_id,effective_from,bank_name,branch_name,account_number_encrypted,ifsc,approved_by,approved_at)
+        VALUES (?1,?2,?3,?4,?5,?6,?7,'administrator',?8)\`)
+        .bind(historyId,id,body.effectiveFrom,body.bankName.trim(),body.branchName.trim(),body.accountNumberEncrypted,body.ifsc,now);
+    } else {
+      if (!["GPF","DCPS","NPS","NOT_APPLICABLE"].includes(body.pensionType) ||
+          (body.pensionType==="GPF" && typeof body.gpfAccountEncrypted!=="string") ||
+          (body.pensionType==="DCPS" && typeof body.dcpsAccountEncrypted!=="string") ||
+          (body.pensionType==="NPS" && typeof body.pranEncrypted!=="string"))
+        return json({error:"Pension type and its corresponding encrypted account field are required."},400);
+      const encrypted = [body.gpfAccountEncrypted,body.dcpsAccountEncrypted,body.pranEncrypted].filter((v:unknown)=>v!=null);
+      if (encrypted.some((v:unknown)=>typeof v!=="string" || !/^v1:[A-Za-z0-9_-]{16,}:[A-Za-z0-9_-]{16,}$/.test(v as string)))
+        return json({error:"Pension account values must use a v1 encrypted envelope."},400);
+      insert = env.DB.prepare(\`INSERT INTO employee_pension_history
+        (id,employee_id,effective_from,pension_type,gpf_account_encrypted,dcps_account_encrypted,pran_encrypted,approved_by,approved_at)
+        VALUES (?1,?2,?3,?4,?5,?6,?7,'administrator',?8)\`)
+        .bind(historyId,id,body.effectiveFrom,body.pensionType,body.gpfAccountEncrypted??null,body.dcpsAccountEncrypted??null,body.pranEncrypted??null,now);
+    }
+    const table = \`employee_\${kind}_history\`;
+    const priorUpdate = prior ? env.DB.prepare(\`UPDATE \${table} SET effective_to=?1 WHERE employee_id=?2 AND effective_from=?3 AND effective_to IS NULL\`).bind(endDate,id,prior) : null;
+    const audit = env.DB.prepare(\`INSERT INTO audit_events
+      (id,actor_id,entity_type,entity_id,action,after_json,reason,occurred_at)
+      VALUES (?1,'administrator','EMPLOYEE_\${kind.toUpperCase()}',?2,'HISTORY_ADD',?3,?4,?5)\`)
+      .bind(crypto.randomUUID(),id,JSON.stringify({historyId,effectiveFrom:body.effectiveFrom}),body.reason.trim(),now);
+    const bump = env.DB.prepare("UPDATE employees SET row_version=row_version+1,updated_at=?1 WHERE id=?2 AND row_version=?3")
+      .bind(now,id,body.baseVersion);
+    try {
+      await env.DB.batch([...(priorUpdate?[priorUpdate]:[]),insert,bump,audit]);
+      return json({created:true,historyId,kind,rowVersion:body.baseVersion+1},201);
+    } catch {
+      return json({error:"History write failed; no changes were accepted. Check duplicate effective dates and retry with a fresh profile version."},409);
+    }
+  }
   const employeeMatch = url.pathname.match(/^\/api\/employees\/([A-Za-z0-9-]+)$/);
   const lifecycleMatch = url.pathname.match(/^\/api\/employees\/([A-Za-z0-9-]+)\/lifecycle$/);
   if (employeeMatch && request.method === "PUT") {
