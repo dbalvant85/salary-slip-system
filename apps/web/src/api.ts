@@ -51,3 +51,19 @@ export async function listEmployees(token:string, department:Department, status:
     salaryEffectiveMonth:e.salary_effective_month,status:e.status,rowVersion:e.row_version
   }))};
 }
+
+export interface EmployeeDraft {
+  id:string; sevarthId:string; departmentCode:Department; employeeOrder:number; fullNameMr:string;
+  designationCode:string; employeeClass:"CLASS_3"|"CLASS_4"; gender:string; mobile:string;
+  dateOfBirth:string; appointmentDate:string; salaryEffectiveMonth:string;
+}
+export interface EmployeeProfile {
+  employee: Record<string,unknown>;
+  payHistory: Array<Record<string,unknown>>;
+  bankHistory: Array<Record<string,unknown>>;
+  pensionHistory: Array<Record<string,unknown>>;
+  departmentHistory: Array<Record<string,unknown>>;
+}
+export const getEmployeeProfile=(token:string,id:string)=>api<EmployeeProfile>(`/api/employees/${encodeURIComponent(id)}/profile`,token);
+export const createEmployee=(token:string,draft:EmployeeDraft)=>api<{created:boolean;id:string}>("/api/employees",token,{method:"POST",body:JSON.stringify({...draft,gender:draft.gender||null,mobile:draft.mobile||null})});
+export const updateEmployee=(token:string,id:string,draft:EmployeeDraft,baseVersion:number)=>api<{updated:boolean;rowVersion:number}>(`/api/employees/${encodeURIComponent(id)}`,token,{method:"PUT",body:JSON.stringify({...draft,baseVersion,gender:draft.gender||null,mobile:draft.mobile||null})});
