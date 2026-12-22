@@ -72,3 +72,33 @@ export async function hashRecoveryOtp(otp: string, secret: string, challengeId: 
   const signature = await crypto.subtle.sign("HMAC", key, encoder.encode(challengeId + ":" + otp));
   return toBase64Url(new Uint8Array(signature));
 }
+
+
+export async function decryptSensitiveValue(envelope: string, encodedKey: string): Promise<string> {
+  if (typeof envelope !== "string" || envelope.length > 2048) {
+    throw new Error("Sensitive value envelope is invalid.");
+  }
+  const parts = envelope.split(":");
+  if (parts.length !== 3 || parts[0] !== "v1" || !parts[1] || !parts[2]) {
+    throw new Error("Unsupported sensitive value envelope.");
+  }
+  const keyBytes = fromBase64(encodedKey);
+  if (keyBytes.length !== 32) {
+    throw new Error("DATA_ENCRYPTION_KEY must be a base64-encoded 32-byte key.");
+  }
+  const nonce = fromBase64(parts[1]);
+  const ciphertext = fromBase64(parts[2]);
+  if (nonce.length !== 12 || ciphertext.length < 17) {
+    throw new Error("Sensitive value envelope is malformed.");
+  }
+  const keyBuffer = new Uint8Array(keyBytes).buffer as ArrayBuffer;
+  const nonceBuffer = new Uint8Array(nonce).buffer as ArrayBuffer;
+  const ciphertextBuffer = new Uint8Array(ciphertext).buffer as ArrayBuffer;
+  const key = await crypto.subtle.importKey("raw", keyBuffer, { name: "AES-GCM" }, false, ["decrypt"]);
+  try {
+    const plaintext = await crypto.subtle.decrypt({ name: "AES-GCM", iv: nonceBuffer }, key, ciphertextBuffer);
+    return new TextDecoder("utf-8", { fatal: true }).decode(plaintext);
+  } catch {
+    throw new Error("Sensitive value authentication failed; key or ciphertext is invalid.");
+  }
+}
