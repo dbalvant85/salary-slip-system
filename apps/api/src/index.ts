@@ -2,7 +2,7 @@ import { validDate, validateEmployee } from "./validation.js";
 import { encryptSensitiveValue, hashAdministratorPin, verifyAdministratorPin, randomToken, hashSessionToken } from "./crypto.js";
 export interface Env {
   DB: D1Database;
-  ADMIN_API_TOKEN: string;
+  ADMIN_SETUP_TOKEN: string;
   DATA_ENCRYPTION_KEY: string;
 }
 type EmployeeStatus = "ACTIVE" | "RETIRED" | "RELEASED";
