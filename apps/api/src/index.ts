@@ -1,5 +1,5 @@
 import { validDate, validateEmployee } from "./validation.js";
-import { encryptSensitiveValue, encryptSensitiveValueWithKeyring, hashAdministratorPin, verifyAdministratorPin, randomToken, hashSessionToken, randomOtp, hashRecoveryOtp } from "./crypto.js";
+import { encryptSensitiveValue, encryptSensitiveValueWithKeyring, decryptSensitiveValueWithKeyring, hashAdministratorPin, verifyAdministratorPin, randomToken, hashSessionToken, randomOtp, hashRecoveryOtp } from "./crypto.js";
 import { runReEncryptionStep, type ReEncryptionCheckpoint } from "./re-encryption-runner.js";
 import { D1ReEncryptionStore } from "./d1-re-encryption-store.js";
 import { previewEmployeeImport } from "./employee-import.js";
@@ -589,6 +589,40 @@ export default {
     const roles=await env.DB.prepare("SELECT role_group_code,role_group_label_mr,gross_total,employee_count FROM kirda_role_summary WHERE bill_run_id=?1 ORDER BY role_group_code").bind(billId).all<any>();
     const rateSnapshot=await env.DB.prepare("SELECT da_percent_bp,hra_percent_bp,ta_amount,group_insurance_amount FROM monthly_rate_snapshots WHERE bill_run_id=?1").bind(billId).first<any>();
     return json({bill,lines:lines.results??[],roleSummaries:roles.results??[],rateSnapshot:rateSnapshot??null,reconciliation:recon.results??[],checklist:checklist.results??[]});
+  }
+  if(url.pathname.startsWith("/api/payroll/bills/") && url.pathname.endsWith("/pdf-data") && request.method==="GET"){
+    const billId=decodeURIComponent(url.pathname.slice("/api/payroll/bills/".length,-"/pdf-data".length));
+    if(!billId)return json({error:"Bill ID is required."},400);
+    const bill=await env.DB.prepare(`SELECT r.id,r.salary_month,r.version_number,r.status,r.gross_total,r.deductions_total,r.net_total,
+      r.page2_note_snapshot,d.code AS department_code,d.name_mr AS department_name
+      FROM salary_bill_runs r JOIN departments d ON d.id=r.department_id WHERE r.id=?1`).bind(billId).first<any>();
+    if(!bill)return json({error:"Salary bill not found."},404);
+    const lines=await env.DB.prepare(`SELECT employee_order_snapshot AS employee_order,employee_name_mr_snapshot AS employee_name_mr,
+      designation_snapshot AS designation,basic_pay,grade_pay,da_amount,hra_amount,ta_amount,approved_difference_amount,
+      other_allowances_amount,gross_amount,gpf_amount,ndst_amount,dcps_nps_amount,ptax_amount,income_tax_amount,
+      other_deductions_amount,group_insurance_amount,total_deductions,net_salary,salary_payable,
+      bank_account_encrypted_snapshot,gpf_account_encrypted_snapshot
+      FROM salary_bill_lines WHERE bill_run_id=?1 ORDER BY employee_order_snapshot`).bind(billId).all<any>();
+    const rows=lines.results??[];
+    if(rows.some(x=>x.bank_account_encrypted_snapshot||x.gpf_account_encrypted_snapshot) &&
+      !env.DATA_ENCRYPTION_KEYS && !env.DATA_ENCRYPTION_KEY)
+      return json({error:"PDF account-number decryption is not configured. No sensitive values were returned."},503);
+    try{
+      const decode=async(value:string|null)=>value?await decryptSensitiveValueWithKeyring(value,env.DATA_ENCRYPTION_KEYS??"",env.DATA_ENCRYPTION_KEY):null;
+      const safeLines=await Promise.all(rows.map(async x=>({
+        employeeOrder:x.employee_order,employeeNameMr:x.employee_name_mr,designation:x.designation,
+        basicPay:x.basic_pay,gradePay:x.grade_pay,daAmount:x.da_amount,hraAmount:x.hra_amount,taAmount:x.ta_amount,
+        approvedDifferenceAmount:x.approved_difference_amount,otherAllowancesAmount:x.other_allowances_amount,
+        grossAmount:x.gross_amount,gpfAmount:x.gpf_amount,ndstAmount:x.ndst_amount,dcpsNpsAmount:x.dcps_nps_amount,
+        ptaxAmount:x.ptax_amount,incomeTaxAmount:x.income_tax_amount,otherDeductionsAmount:x.other_deductions_amount,
+        groupInsuranceAmount:x.group_insurance_amount,totalDeductions:x.total_deductions,netSalary:x.net_salary,
+        salaryPayable:x.salary_payable===1,bankAccountNumber:await decode(x.bank_account_encrypted_snapshot),
+        gpfAccountNumber:await decode(x.gpf_account_encrypted_snapshot)
+      })));
+      const roles=await env.DB.prepare("SELECT role_group_code,role_group_label_mr,gross_total,employee_count FROM kirda_role_summary WHERE bill_run_id=?1 ORDER BY role_group_code").bind(billId).all<any>();
+      const rate=await env.DB.prepare("SELECT da_percent_bp,hra_percent_bp,ta_amount,group_insurance_amount FROM monthly_rate_snapshots WHERE bill_run_id=?1").bind(billId).first<any>();
+      return json({bill,lines:safeLines,roleSummaries:roles.results??[],rateSnapshot:rate??null});
+    }catch{return json({error:"PDF source data could not be decrypted safely. No PDF data was returned."},503);}
   }
   if(url.pathname.startsWith("/api/payroll/bills/") && url.pathname.endsWith("/checklist") && request.method==="POST"){
     const billId=decodeURIComponent(url.pathname.slice("/api/payroll/bills/".length,-"/checklist".length));
