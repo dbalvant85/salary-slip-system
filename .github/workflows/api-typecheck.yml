@@ -5,10 +5,12 @@ on:
     branches: [main]
     paths:
       - "apps/api/**"
+      - ".github/workflows/api-typecheck.yml"
   pull_request:
     branches: [main]
     paths:
       - "apps/api/**"
+      - ".github/workflows/api-typecheck.yml"
 
 concurrency:
   group: api-typecheck-${{ github.workflow }}-${{ github.ref }}
