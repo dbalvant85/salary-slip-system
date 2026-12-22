@@ -661,6 +661,7 @@ export default {
       { code: "CLERK", labelMr: "लिपिक", configurable: false },
       { code: "LAB_ASSISTANT", labelMr: "प्रयोगशाळा सहाय्यक", configurable: false },
       { code: "PEON", labelMr: "शिपाई", configurable: false },
+      { code: "ATTENDANT", labelMr: "परिचर", configurable: false },
       { code: "COOK", labelMr: "स्वयंपाकी", configurable: false },
       { code: "KAMATHI", labelMr: "कामाठी", configurable: false },
       { code: "HELPER", labelMr: "मदतनीस", configurable: false },
