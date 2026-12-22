@@ -59,3 +59,26 @@ test("rejects every page count except exactly two", () => {
   assert.equal(assertExactlyTwoPages(3)[0].code, "PDF_PAGE_COUNT_INVALID");
   assert.equal(assertExactlyTwoPages(0)[0].code, "PDF_PAGE_COUNT_INVALID");
 });
+
+
+test("rejects malformed bill snapshots without throwing", () => {
+  assert.equal(validateSalaryBillPdfData(null)[0].code, "BILL_SNAPSHOT_MISSING");
+  assert.equal(validateSalaryBillPdfData({} as unknown as SalaryBillPdfData)[0].code, "BILL_SNAPSHOT_MISSING");
+});
+
+test("rejects cheque amounts that do not match NDST", () => {
+  const data = fixture();
+  data.lines[0].chequeAmount = 1;
+  const codes = validateSalaryBillPdfData(data).map(issue => issue.code);
+  assert.ok(codes.includes("CHEQUE_LINE_MISMATCH"));
+  assert.ok(codes.includes("CHEQUE_TOTAL_MISMATCH"));
+});
+
+test("rejects missing salary payable state and invalid saved rate values", () => {
+  const data = fixture();
+  (data.lines[0] as unknown as Record<string, unknown>).salaryPayable = "yes";
+  data.rateSnapshot!.da_percent_bp = -1;
+  const codes = validateSalaryBillPdfData(data).map(issue => issue.code);
+  assert.ok(codes.includes("SALARY_PAYABLE_INVALID"));
+  assert.ok(codes.includes("RATE_SNAPSHOT_INVALID"));
+});
