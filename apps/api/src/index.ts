@@ -364,6 +364,11 @@ export default {
             body.designationCode,body.employeeClass,body.gender ?? null,body.mobile ?? null,
             body.dateOfBirth,body.appointmentDate,body.salaryEffectiveMonth,body.status ?? "ACTIVE",
             body.retirementDate ?? null,body.retirementReason ?? null,now,nextDepartmentVersion),
+        env.DB.prepare(`INSERT INTO employee_department_history
+          (id,employee_id,from_department_id,to_department_id,effective_date,transfer_reason,approved_by,approved_at)
+          SELECT ?1,?2,?3,?3,?4,'Initial department assignment','administrator',?5
+          WHERE EXISTS (SELECT 1 FROM employees WHERE id=?2)`)
+          .bind(crypto.randomUUID(),body.id,department.id,body.salaryEffectiveMonth+"-01",now),
         env.DB.prepare(`INSERT INTO audit_events
           (id,actor_id,entity_type,entity_id,action,after_json,occurred_at)
           SELECT ?1,'administrator','EMPLOYEE',?2,'CREATE',?3,?4
