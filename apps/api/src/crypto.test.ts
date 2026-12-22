@@ -70,3 +70,33 @@ test("AES-GCM keyring rejects missing active key, malformed keys and unknown key
   await assert.rejects(()=>encryptSensitiveValueWithKeyring("ACCOUNT",JSON.stringify({activeKeyId:"new",keys:{new:"bad"}})));
   await assert.rejects(()=>decryptSensitiveValueWithKeyring("v2:retired:AAAAAAAAAAAAAAAA:AAAAAAAAAAAAAAAAAAAAAA",JSON.stringify({activeKeyId:"new",keys:{new:key}})),/not present/);
 });
+
+
+test("Bulk re-encryption prepares verified updates and skips records already on active key", async () => {
+  const oldKey=btoa(String.fromCharCode(...new Uint8Array(32).fill(31)));
+  const newKey=btoa(String.fromCharCode(...new Uint8Array(32).fill(32)));
+  const {prepareReEncryptionBatch,decryptSensitiveValueWithKeyring,encryptSensitiveValueWithKeyring}=await import("./crypto.js");
+  const legacy=await encryptSensitiveValue("LEGACY-ACCOUNT",oldKey);
+  const ring=JSON.stringify({activeKeyId:"new",keys:{old:oldKey,new:newKey}});
+  const current=await encryptSensitiveValueWithKeyring("CURRENT-ACCOUNT",ring);
+  const result=await prepareReEncryptionBatch([
+    {id:"legacy-1",encryptedValue:legacy},
+    {id:"current-1",encryptedValue:current}
+  ],ring,oldKey);
+  assert.equal(result.scanned,2);
+  assert.equal(result.alreadyCurrent,1);
+  assert.equal(result.migrated,1);
+  assert.match(result.updates[0].encryptedValue,/^v2:new:/);
+  assert.equal(await decryptSensitiveValueWithKeyring(result.updates[0].encryptedValue,ring), "LEGACY-ACCOUNT");
+});
+
+test("Bulk re-encryption fails closed on corrupt rows, duplicate ids and oversized batches", async () => {
+  const key=btoa(String.fromCharCode(...new Uint8Array(32).fill(33)));
+  const ring=JSON.stringify({activeKeyId:"active",keys:{active:key}});
+  const {prepareReEncryptionBatch}=await import("./crypto.js");
+  await assert.rejects(()=>prepareReEncryptionBatch([{id:"bad",encryptedValue:"v1:broken:broken"}],ring,key));
+  await assert.rejects(()=>prepareReEncryptionBatch([
+    {id:"same",encryptedValue:"v1:broken:broken"},{id:"same",encryptedValue:"v1:broken:broken"}
+  ],ring,key),/duplicate/);
+  await assert.rejects(()=>prepareReEncryptionBatch(Array.from({length:101},(_,i)=>({id:String(i),encryptedValue:"x"})),ring,key),/at most 100/);
+});
