@@ -348,37 +348,57 @@ export default {
     const departmentVersion = await env.DB.prepare("SELECT row_version FROM departments WHERE id=?1")
       .bind(department.id).first<{row_version:number}>();
     if (!departmentVersion) return json({error:"Department not found."},404);
-    const nextDepartmentVersion = departmentVersion.row_version + 1;
+    const rosterResult = await env.DB.prepare("SELECT id,employee_order,row_version FROM employees WHERE department_id=?1 ORDER BY employee_order")
+      .bind(department.id).all<{id:string;employee_order:number;row_version:number}>();
+    const roster = rosterResult.results ?? [];
+    if (body.employeeOrder > roster.length + 1) return json({error:"Employee order must be between 1 and the next available position."},400);
+    if (roster.some((row,index)=>row.employee_order!==index+1))
+      return json({error:"Department roster order is not contiguous. Repair roster ordering before adding an employee."},409);
+    const departmentNextVersion = departmentVersion.row_version + 1;
     const now = new Date().toISOString();
+    const affected = roster.filter(row=>row.employee_order>=body.employeeOrder);
+    const statements:D1PreparedStatement[] = [
+      env.DB.prepare("UPDATE departments SET row_version=row_version+1 WHERE id=?1 AND row_version=?2")
+        .bind(department.id,departmentVersion.row_version),
+      env.DB.prepare("UPDATE employees SET employee_order=-employee_order,row_version=row_version+1,updated_at=?1 WHERE department_id=?2 AND employee_order>=?3 AND EXISTS (SELECT 1 FROM departments WHERE id=?2 AND row_version=?4)")
+        .bind(now,department.id,body.employeeOrder,departmentNextVersion),
+      env.DB.prepare("UPDATE employees SET employee_order=-employee_order+1 WHERE department_id=?1 AND employee_order<0 AND EXISTS (SELECT 1 FROM departments WHERE id=?1 AND row_version=?2)")
+        .bind(department.id,departmentNextVersion),
+      env.DB.prepare(`INSERT INTO employees
+        (id,sevarth_id,department_id,employee_order,full_name_mr,designation_code,employee_class,
+         gender,mobile,date_of_birth,appointment_date,salary_effective_month,status,retirement_date,
+         retirement_reason,row_version,created_at,updated_at)
+        SELECT ?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,1,?16,?16
+        WHERE EXISTS (SELECT 1 FROM departments WHERE id=?3 AND row_version=?17)`)
+        .bind(body.id,body.sevarthId.trim(),department.id,body.employeeOrder,body.fullNameMr.trim(),
+          body.designationCode,body.employeeClass,body.gender ?? null,body.mobile ?? null,
+          body.dateOfBirth,body.appointmentDate,body.salaryEffectiveMonth,body.status ?? "ACTIVE",
+          body.retirementDate ?? null,body.retirementReason ?? null,now,departmentNextVersion),
+      env.DB.prepare(`INSERT INTO employee_department_history
+        (id,employee_id,from_department_id,to_department_id,effective_date,transfer_reason,approved_by,approved_at)
+        SELECT ?1,?2,?3,?3,?4,'Initial department assignment','administrator',?5
+        WHERE EXISTS (SELECT 1 FROM employees WHERE id=?2)`)
+        .bind(crypto.randomUUID(),body.id,department.id,body.appointmentDate,now),
+      env.DB.prepare(`INSERT INTO audit_events
+        (id,actor_id,entity_type,entity_id,action,after_json,occurred_at)
+        SELECT ?1,'administrator','EMPLOYEE',?2,'CREATE',?3,?4
+        WHERE EXISTS (SELECT 1 FROM employees WHERE id=?2)`)
+        .bind(crypto.randomUUID(),body.id,JSON.stringify(body),now)
+    ];
+    for (const row of affected) {
+      statements.push(env.DB.prepare(`INSERT INTO audit_events
+        (id,actor_id,entity_type,entity_id,action,before_json,after_json,reason,occurred_at)
+        SELECT ?1,'administrator','EMPLOYEE',?2,'ORDER_SHIFT',?3,?4,'Employee inserted before this employee',?5
+        WHERE EXISTS (SELECT 1 FROM employees WHERE id=?2 AND row_version=?6)`)
+        .bind(crypto.randomUUID(),row.id,JSON.stringify({employeeOrder:row.employee_order}),
+          JSON.stringify({employeeOrder:row.employee_order+1}),now,row.row_version+1));
+    }
     try {
-      const results = await env.DB.batch([
-        env.DB.prepare("UPDATE departments SET row_version=row_version+1 WHERE id=?1 AND row_version=?2")
-          .bind(department.id,departmentVersion.row_version),
-        env.DB.prepare(`INSERT INTO employees
-          (id,sevarth_id,department_id,employee_order,full_name_mr,designation_code,employee_class,
-           gender,mobile,date_of_birth,appointment_date,salary_effective_month,status,retirement_date,
-           retirement_reason,row_version,created_at,updated_at)
-          SELECT ?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,1,?16,?16
-          WHERE EXISTS (SELECT 1 FROM departments WHERE id=?3 AND row_version=?17)`)
-          .bind(body.id,body.sevarthId.trim(),department.id,body.employeeOrder,body.fullNameMr.trim(),
-            body.designationCode,body.employeeClass,body.gender ?? null,body.mobile ?? null,
-            body.dateOfBirth,body.appointmentDate,body.salaryEffectiveMonth,body.status ?? "ACTIVE",
-            body.retirementDate ?? null,body.retirementReason ?? null,now,nextDepartmentVersion),
-        env.DB.prepare(`INSERT INTO employee_department_history
-          (id,employee_id,from_department_id,to_department_id,effective_date,transfer_reason,approved_by,approved_at)
-          SELECT ?1,?2,?3,?3,?4,'Initial department assignment','administrator',?5
-          WHERE EXISTS (SELECT 1 FROM employees WHERE id=?2)`)
-          .bind(crypto.randomUUID(),body.id,department.id,body.salaryEffectiveMonth+"-01",now),
-        env.DB.prepare(`INSERT INTO audit_events
-          (id,actor_id,entity_type,entity_id,action,after_json,occurred_at)
-          SELECT ?1,'administrator','EMPLOYEE',?2,'CREATE',?3,?4
-          WHERE EXISTS (SELECT 1 FROM employees WHERE id=?2)`)
-          .bind(crypto.randomUUID(),body.id,JSON.stringify(body),now)
-      ]);
-      if (!(results[0]?.meta?.changes ?? 0) || !(results[1]?.meta?.changes ?? 0)) {
+      const results = await env.DB.batch(statements);
+      if (!(results[0]?.meta?.changes ?? 0) || !(results[3]?.meta?.changes ?? 0))
         return json({error:"Department roster changed; reload and retry employee creation."},409);
-      }
-      return json({created:true,id:body.id},201);
+      return json({created:true,id:body.id,employeeOrder:body.employeeOrder,
+        departmentRowVersion:departmentNextVersion,shiftedEmployees:affected.length},201);
     } catch (error) {
       const message = String(error);
       if (/UNIQUE constraint failed: employees.sevarth_id/i.test(message)) return json({error:"Sevarth ID already exists."},409);
