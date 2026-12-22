@@ -1,10 +1,26 @@
 # Resumable encryption key rotation
 
-Migration 0011 adds the durable job/checkpoint record. The runner in
-`src/re-encryption-runner.ts` is deliberately a storage-adapter contract, not
-a public HTTP endpoint. It processes one bounded page at a time and hardcodes
-the four encrypted employee-history columns; callers cannot supply SQL table
-or column names.
+Migrations 0011–0013 add durable job/checkpoint metadata, worker leases and a
+terminal checkpoint value. The runner in `src/re-encryption-runner.ts` is
+connected to D1 through the allowlisted adapter in
+`src/d1-re-encryption-store.ts`.
+
+## Administrator API
+
+All routes require the existing Administrator Bearer session:
+
+- `POST /api/security/key-rotation/start` with a reason of at least 8
+  characters. Requires `DATA_ENCRYPTION_KEYS` to contain the active key and
+  all retained keys needed to decrypt existing v2 records. The legacy
+  `DATA_ENCRYPTION_KEY` is used to read v1 records.
+- `POST /api/security/key-rotation/{jobId}/step` processes one page (up to
+  100 rows) from one encrypted column. Call again until the response status is
+  `COMPLETED`.
+- `GET /api/security/key-rotation/{jobId}` returns job status and counters.
+
+Only one RUNNING job may be created. Each step obtains a 120-second database
+lease; row writes and checkpoint writes are guarded by that lease. SQL table
+and column names are selected only from a hardcoded allowlist.
 
 ## Safety properties
 
@@ -17,14 +33,18 @@ or column names.
   the page and skips rows already encrypted with the active key.
 - If the process stops after writes but before checkpoint persistence, replay is
   safe and idempotent.
-- Corrupt or undecryptable source data fails the page before any write.
-- The old key must remain available until all four columns have been scanned,
-  all rows have been verified, and the job is independently audited.
+- Corrupt or undecryptable source data fails the job closed; inspect the
+  record/key configuration before starting a new job.
+- Start and completion are recorded in `audit_events`; failures are recorded
+  without exposing ciphertext or plaintext in the API response.
+- Keep every old key until the job is completed and a separate verification
+  confirms that no records still depend on it.
 
-## Integration boundary
+## Production boundary
 
-This commit supplies the bounded runner and tested storage contract. It does
-not yet expose an API route or implement the production D1 adapter/job lease.
-The next integration step must make job creation/resume Administrator-only,
-persist each checkpoint in `security_migration_jobs`, use D1 conditional
-updates, and write audit events. Do not run a key rotation in production yet.
+The API implementation and D1 adapter are now present with synthetic D1 tests.
+Do not run a production rotation until the API workflow passes, a fresh
+encrypted D1 backup has been verified, the active keyring and legacy key are
+configured in Cloudflare secrets, and an Administrator has reviewed the
+expected migration scope. This feature does not itself create or restore D1
+backups and does not prove SQLite logical integrity.
