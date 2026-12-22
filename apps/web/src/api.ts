@@ -100,3 +100,5 @@ export interface MonthlySalaryPreview {
 export const getPayrollRate=(token:string,salaryMonth:string)=>api<{rate:PayrollRate|null}>(`/api/payroll/rates?salaryMonth=${salaryMonth}`,token);
 export const savePayrollRate=(token:string,payload:{effectiveFrom:string;daPercentBp:number;hraPercentBp:number;taAmount:number;groupInsuranceAmount:number})=>api<{created:boolean;id:string}>("/api/payroll/rates",token,{method:"POST",body:JSON.stringify(payload)});
 export const previewMonthlySalary=(token:string,departmentCode:Department,salaryMonth:string)=>api<{preview:MonthlySalaryPreview;rateSetId:string;employeeCount:number;missingPayCount:number}>("/api/payroll/preview",token,{method:"POST",body:JSON.stringify({departmentCode,salaryMonth})});
+
+export const createSalaryBillDraft=(token:string,departmentCode:Department,salaryMonth:string)=>api<{created:boolean;billRunId:string;versionNumber:number;status:"DRAFT";employeeCount:number;totals:{gross:number;deductions:number;net:number;rtgs:number;cheque:number}}>("/api/payroll/drafts",token,{method:"POST",body:JSON.stringify({departmentCode,salaryMonth})});
