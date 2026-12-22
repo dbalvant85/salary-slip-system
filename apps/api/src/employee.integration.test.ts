@@ -512,3 +512,44 @@ test("D1 integration: a second key rotation cannot run concurrently", async () =
     assert.equal(second.status,409);
   } finally { await mf.dispose(); }
 });
+
+
+test("Employee Master reference endpoints return primary/secondary departments and configured designations", async () => {
+  const { mf, bindings } = await setup();
+  try {
+    const departmentsResponse = await call(bindings, "/api/departments");
+    assert.equal(departmentsResponse.status, 200);
+    const departments = await departmentsResponse.json() as { departments: Array<{code:string;name_mr:string}> };
+    assert.deepEqual(departments.departments.map(item => [item.code,item.name_mr]), [
+      ["PRIMARY","प्राथमिक विभाग"],["SECONDARY","माध्यमिक विभाग"]
+    ]);
+
+    const designationsResponse = await call(bindings, "/api/designations");
+    assert.equal(designationsResponse.status, 200);
+    const designations = await designationsResponse.json() as { designations: Array<{code:string;labelMr:string;configurable:boolean}> };
+    assert.ok(designations.designations.some(item => item.code === "HEADMASTER" && item.labelMr === "मुख्याध्यापक"));
+    assert.ok(designations.designations.some(item => item.code === "OTHER" && item.configurable));
+  } finally { await mf.dispose(); }
+});
+
+test("Employee Master import preview detects duplicate records and never writes data", async () => {
+  const { mf, db, bindings } = await setup();
+  try {
+    await call(bindings, "/api/employees", "POST", employee("import-existing", 1));
+    const preview = await call(bindings, "/api/employees/import/preview", "POST", {
+      employees: [
+        employee("import-new", 1),
+        employee("import-new", 2),
+        employee("import-existing", 3)
+      ]
+    });
+    assert.equal(preview.status, 200);
+    const result = await preview.json() as { preview: { valid:boolean; totalRows:number; invalidRows:number; duplicateSevarthIds:string[] }; canCommit:boolean };
+    assert.equal(result.preview.valid, false);
+    assert.equal(result.preview.totalRows, 3);
+    assert.equal(result.preview.invalidRows, 3);
+    assert.equal(result.canCommit, false);
+    const count = await db.prepare("SELECT COUNT(*) AS n FROM employees").first<{n:number}>();
+    assert.equal(count?.n, 1);
+  } finally { await mf.dispose(); }
+});
