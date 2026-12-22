@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from "react";
-import {FileDown,Printer,RefreshCw,AlertTriangle} from "lucide-react";
+import {Printer,RefreshCw,AlertTriangle} from "lucide-react";
 import {getSalaryBillPdfData,type SalaryBillPdfData} from "./api";
 
 type Props={token:string;billRunId:string};
