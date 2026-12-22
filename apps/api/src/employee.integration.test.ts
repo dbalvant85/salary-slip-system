@@ -28,7 +28,8 @@ async function setup() {
     "../../../database/migrations/0010_fix_admin_otp_cooldown_trigger.sql",
     "../../../database/migrations/0011_security_migration_jobs.sql",
     "../../../database/migrations/0012_security_migration_leases.sql",
-    "../../../database/migrations/0013_security_migration_terminal_checkpoint.sql"
+    "../../../database/migrations/0013_security_migration_terminal_checkpoint.sql",
+    "../../../database/migrations/0014_single_running_security_migration.sql"
   ];
   for (const file of files) {
     const sql = await readFile(new URL(file, import.meta.url), "utf8");
