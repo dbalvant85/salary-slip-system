@@ -1,73 +1,48 @@
 import { useEffect, useMemo, useState } from "react";
-import { api, ApiError, Employee, Department, EmployeeStatus, login, listEmployees } from "./api";
-import { BadgeIndianRupee, Building2, ChevronRight, CircleUserRound, FileSpreadsheet, Fingerprint, LayoutDashboard, LockKeyhole, LogOut, RefreshCw, Search, ShieldCheck, Users } from "lucide-react";
+import { api, ApiError, Employee, Department, EmployeeStatus, EmployeeDraft, EmployeeProfile, login, listEmployees, createEmployee, updateEmployee, getEmployeeProfile } from "./api";
+import { BadgeIndianRupee, Building2, ChevronRight, CircleUserRound, FileSpreadsheet, Fingerprint, LayoutDashboard, LockKeyhole, LogOut, RefreshCw, Search, ShieldCheck, Users, Plus, X, Eye, Pencil, CalendarDays } from "lucide-react";
 
-const money = (n:number) => new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:0}).format(n);
-const nav = [
-  {label:"Dashboard",icon:LayoutDashboard},
-  {label:"Employee Master",icon:Users},
-  {label:"Monthly Salary Bill",icon:BadgeIndianRupee},
-  {label:"Difference Bill",icon:FileSpreadsheet},
-  {label:"Salary Bill History",icon:Building2}
-];
+const nav=[{label:"Dashboard",icon:LayoutDashboard},{label:"Employee Master",icon:Users},{label:"Monthly Salary Bill",icon:BadgeIndianRupee},{label:"Difference Bill",icon:FileSpreadsheet},{label:"Salary Bill History",icon:Building2}];
+const emptyDraft=(department:Department,order:number):EmployeeDraft=>({id:crypto.randomUUID(),sevarthId:"",departmentCode:department,employeeOrder:order,fullNameMr:"",designationCode:"TEACHER_MALE",employeeClass:"CLASS_3",gender:"",mobile:"",dateOfBirth:"",appointmentDate:"",salaryEffectiveMonth:"2026-12"});
+const designations=[["HEADMASTER","मुख्याध्यापक"],["TEACHER_MALE","उपशिक्षक"],["TEACHER_FEMALE","उपशिक्षिका"],["CLERK","लिपिक"],["LAB_ASSISTANT","प्रयोगशाळा सहाय्यक"],["PEON","शिपाई"],["COOK","स्वयंपाकी"],["KAMATHI","कामाठी"],["HELPER","मदतनीस"],["OTHER","इतर पदनाम"]];
+const dateLabel=(v:unknown)=>typeof v==="string"&&v?v:"—";
 
-export default function App() {
-  const [token,setToken] = useState<string>(()=>sessionStorage.getItem("salary-admin-session") ?? "");
-  const [pin,setPin] = useState("");
-  const [error,setError] = useState("");
-  const [busy,setBusy] = useState(false);
-  const [department,setDepartment] = useState<Department>("PRIMARY");
-  const [status,setStatus] = useState<EmployeeStatus|"ALL">("ACTIVE");
-  const [employees,setEmployees] = useState<Employee[]>([]);
-  const [query,setQuery] = useState("");
-  const [section,setSection] = useState("Employee Master");
-  const [loading,setLoading] = useState(false);
-
-  async function signIn(e:React.FormEvent) {
-    e.preventDefault(); setBusy(true); setError("");
-    try { const result=await login(pin); sessionStorage.setItem("salary-admin-session",result.token); setToken(result.token); setPin(""); }
-    catch(err) { setError(err instanceof Error ? err.message : "Login failed"); }
-    finally { setBusy(false); }
-  }
-  async function refresh() {
-    if(!token) return;
-    setLoading(true); setError("");
-    try { const result=await listEmployees(token,department,status); setEmployees(result.employees ?? []); }
-    catch(err) {
-      if(err instanceof ApiError && err.status===401) { sessionStorage.removeItem("salary-admin-session"); setToken(""); }
-      setError(err instanceof Error ? err.message : "Could not load employees");
-    } finally { setLoading(false); }
-  }
-  useEffect(()=>{ void refresh(); },[token,department,status]);
-  const visible=useMemo(()=>employees.filter(e=>
-    [e.fullNameMr,e.sevarthId,e.designationCode].some(v=>v?.toLocaleLowerCase().includes(query.toLocaleLowerCase()))
-  ),[employees,query]);
-  function signOut(){ sessionStorage.removeItem("salary-admin-session"); setToken(""); setEmployees([]); }
-
-  if(!token) return <main className="login-shell"><div className="login-card">
-    <div className="brand-mark"><ShieldCheck size={30}/></div><p className="eyebrow">SECURE ADMIN ACCESS</p>
-    <h1>Salary Slip System</h1><p className="muted">प्रशासक लॉगिन</p>
-    <form onSubmit={signIn}><label>Administrator PIN</label><div className="pin-wrap"><LockKeyhole size={18}/><input autoFocus inputMode="numeric" type="password" maxLength={12} value={pin} onChange={e=>setPin(e.target.value.replace(/\D/g,""))} placeholder="6–12 अंकी PIN"/></div>
-    {error && <p className="error">{error}</p>}<button className="primary wide" disabled={busy||pin.length<6}>{busy?"कृपया थांबा…":"सुरक्षित लॉगिन"}</button></form>
-    <p className="security-note"><Fingerprint size={16}/> PIN सुरक्षित सर्व्हरवर पडताळला जातो.</p>
-  </div></main>;
-
-  return <div className="app-shell"><aside className="sidebar">
-    <div className="brand"><div className="brand-mark small"><ShieldCheck/></div><div><b>Salary Slip</b><small>Management System</small></div></div>
-    <div className="nav-caption">MAIN MENU</div>{nav.map(item=>{const Icon=item.icon;return <button key={item.label} className={section===item.label?"nav-item active":"nav-item"} onClick={()=>setSection(item.label)}><Icon size={18}/>{item.label}<ChevronRight size={15}/></button>})}
-    <div className="side-footer"><div className="admin"><CircleUserRound size={19}/><span>Administrator<small>Secure session</small></span></div><button className="logout" onClick={signOut}><LogOut size={17}/> Sign out</button></div>
-  </aside>
-  <main className="main"><header className="topbar"><div><p className="eyebrow">SALARY MANAGEMENT / २०२६–२७</p><h2>{section}</h2></div><div className="secure-chip"><span/> सुरक्षित सत्र</div></header>
-  {section==="Employee Master" ? <><section className="welcome"><div><h1>कर्मचारी मास्टर</h1><p>कर्मचारी नोंद, विभागनिहाय यादी आणि सेवा माहिती व्यवस्थापन</p></div><div className="welcome-icon"><Users size={28}/></div></section>
-    <div className="stats"><div className="stat"><span>दाखवलेले कर्मचारी</span><b>{visible.length}</b><small>निवडलेल्या फिल्टरनुसार</small></div><div className="stat"><span>विभाग</span><b>{department==="PRIMARY"?"प्राथमिक":"माध्यमिक"}</b><small>स्वतंत्र कर्मचारी क्रम</small></div><div className="stat"><span>नोंद स्थिती</span><b>{status==="ACTIVE"?"सेवेत":"सर्व स्थिती"}</b><small>डेटा सर्व्हरवरून</small></div></div>
-    <section className="panel"><div className="panel-head"><div><h3>कर्मचारी यादी</h3><p>Sevarth ID, नाव आणि पदानुसार शोधा</p></div><button className="icon-button" onClick={()=>void refresh()} disabled={loading}><RefreshCw size={17}/></button></div>
-      <div className="toolbar"><div className="segmented"><button className={department==="PRIMARY"?"selected":""} onClick={()=>setDepartment("PRIMARY")}>प्राथमिक</button><button className={department==="SECONDARY"?"selected":""} onClick={()=>setDepartment("SECONDARY")}>माध्यमिक</button></div>
-      <select value={status} onChange={e=>setStatus(e.target.value as EmployeeStatus|"ALL")}><option value="ACTIVE">सेवेत</option><option value="RETIRED">सेवानिवृत्त</option><option value="RELEASED">कार्यमुक्त</option><option value="ALL">सर्व</option></select>
-      <div className="search"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="नाव / Sevarth ID शोधा"/></div></div>
-      {error && <p className="error inline-error">{error}</p>}
-      <div className="table-wrap"><table><thead><tr><th>अ.क्र.</th><th>कर्मचारी नाव</th><th>Sevarth ID</th><th>पदनाम</th><th>वर्ग</th><th>स्थिती</th></tr></thead><tbody>
-      {loading?<tr><td colSpan={6} className="empty">माहिती लोड होत आहे…</td></tr>:visible.length===0?<tr><td colSpan={6} className="empty">कर्मचारी माहिती उपलब्ध नाही.</td></tr>:visible.map(e=><tr key={e.id}><td>{e.employeeOrder}</td><td className="person">{e.fullNameMr}</td><td className="mono">{e.sevarthId}</td><td>{e.designationCode}</td><td>{e.employeeClass==="CLASS_3"?"वर्ग ३":"वर्ग ४"}</td><td><span className="status">{e.status==="ACTIVE"?"सेवेत":e.status==="RETIRED"?"सेवानिवृत्त":"कार्यमुक्त"}</span></td></tr>)}
-      </tbody></table></div><div className="panel-foot">एकूण {visible.length} नोंदी <span>माहिती अद्ययावत ठेवण्यासाठी refresh वापरा.</span></div>
-    </section></> : <section className="panel placeholder"><div className="welcome-icon"><LayoutDashboard size={28}/></div><h3>{section}</h3><p>या विभागाचे काम पुढील टप्प्यात जोडले जाईल. Employee Master प्रथम सुरक्षितपणे पूर्ण केला जात आहे.</p></section>}
-  <footer>© Balvant Dabhade™ <span>Salary Slip System · Secure Administration</span></footer></main></div>;
+export default function App(){
+ const [token,setToken]=useState(()=>sessionStorage.getItem("salary-admin-session")??"");
+ const [pin,setPin]=useState(""),[error,setError]=useState(""),[busy,setBusy]=useState(false);
+ const [department,setDepartment]=useState<Department>("PRIMARY"),[status,setStatus]=useState<EmployeeStatus|"ALL">("ACTIVE");
+ const [employees,setEmployees]=useState<Employee[]>([]),[query,setQuery]=useState(""),[section,setSection]=useState("Employee Master");
+ const [loading,setLoading]=useState(false),[editor,setEditor]=useState<EmployeeDraft|null>(null),[editing,setEditing]=useState<Employee|null>(null);
+ const [profile,setProfile]=useState<EmployeeProfile|null>(null),[profileBusy,setProfileBusy]=useState(false);
+ async function signIn(e:React.FormEvent){e.preventDefault();setBusy(true);setError("");try{const r=await login(pin);sessionStorage.setItem("salary-admin-session",r.token);setToken(r.token);setPin("");}catch(x){setError(x instanceof Error?x.message:"Login failed");}finally{setBusy(false);}}
+ async function refresh(){if(!token)return;setLoading(true);setError("");try{const r=await listEmployees(token,department,status);setEmployees(r.employees??[]);}catch(x){if(x instanceof ApiError&&x.status===401){sessionStorage.removeItem("salary-admin-session");setToken("");}setError(x instanceof Error?x.message:"Could not load employees");}finally{setLoading(false);}}
+ useEffect(()=>{void refresh();},[token,department,status]);
+ const visible=useMemo(()=>employees.filter(e=>[e.fullNameMr,e.sevarthId,e.designationCode].some(v=>v?.toLocaleLowerCase().includes(query.toLocaleLowerCase()))),[employees,query]);
+ function signOut(){sessionStorage.removeItem("salary-admin-session");setToken("");setEmployees([]);setProfile(null);}
+ function addEmployee(){setEditing(null);setEditor(emptyDraft(department,employees.length+1));setError("");}
+ function editEmployee(e:Employee){setEditing(e);setEditor({id:e.id,sevarthId:e.sevarthId,departmentCode:e.departmentCode,employeeOrder:e.employeeOrder,fullNameMr:e.fullNameMr,designationCode:e.designationCode,employeeClass:e.employeeClass,gender:e.gender??"",mobile:e.mobile??"",dateOfBirth:e.dateOfBirth,appointmentDate:e.appointmentDate,salaryEffectiveMonth:e.salaryEffectiveMonth});setError("");}
+ async function openProfile(e:Employee){setProfileBusy(true);setProfile(null);setError("");try{setProfile(await getEmployeeProfile(token,e.id));}catch(x){setError(x instanceof Error?x.message:"Profile could not load");}finally{setProfileBusy(false);}}
+ async function saveEmployee(ev:React.FormEvent){ev.preventDefault();if(!editor)return;setBusy(true);setError("");try{if(editing)await updateEmployee(token,editing.id,editor,editing.rowVersion);else await createEmployee(token,editor);setEditor(null);setEditing(null);await refresh();}catch(x){setError(x instanceof Error?x.message:"Save failed");}finally{setBusy(false);}}
+ if(!token)return <main className="login-shell"><div className="login-card"><div className="brand-mark"><ShieldCheck size={30}/></div><p className="eyebrow">SECURE ADMIN ACCESS</p><h1>Salary Slip System</h1><p className="muted">प्रशासक लॉगिन</p><form onSubmit={signIn}><label>Administrator PIN</label><div className="pin-wrap"><LockKeyhole size={18}/><input autoFocus inputMode="numeric" type="password" maxLength={12} value={pin} onChange={e=>setPin(e.target.value.replace(/\\D/g,""))} placeholder="6–12 अंकी PIN"/></div>{error&&<p className="error">{error}</p>}<button className="primary wide" disabled={busy||pin.length<6}>{busy?"कृपया थांबा…":"सुरक्षित लॉगिन"}</button></form><p className="security-note"><Fingerprint size={16}/> PIN सुरक्षित सर्व्हरवर पडताळला जातो.</p></div></main>;
+ return <div className="app-shell"><aside className="sidebar"><div className="brand"><div className="brand-mark small"><ShieldCheck/></div><div><b>Salary Slip</b><small>Management System</small></div></div><div className="nav-caption">MAIN MENU</div>{nav.map(item=>{const Icon=item.icon;return <button key={item.label} className={section===item.label?"nav-item active":"nav-item"} onClick={()=>setSection(item.label)}><Icon size={18}/>{item.label}<ChevronRight size={15}/></button>})}<div className="side-footer"><div className="admin"><CircleUserRound size={19}/><span>Administrator<small>Secure session</small></span></div><button className="logout" onClick={signOut}><LogOut size={17}/> Sign out</button></div></aside>
+ <main className="main"><header className="topbar"><div><p className="eyebrow">SALARY MANAGEMENT / २०२६–२७</p><h2>{section}</h2></div><div className="secure-chip"><span/> सुरक्षित सत्र</div></header>
+ {section==="Employee Master"?<><section className="welcome"><div><h1>कर्मचारी मास्टर</h1><p>कर्मचारी नोंद, विभागनिहाय यादी आणि सेवा माहिती व्यवस्थापन</p></div><div className="welcome-icon"><Users size={28}/></div></section><div className="stats"><div className="stat"><span>दाखवलेले कर्मचारी</span><b>{visible.length}</b><small>निवडलेल्या फिल्टरनुसार</small></div><div className="stat"><span>विभाग</span><b>{department==="PRIMARY"?"प्राथमिक":"माध्यमिक"}</b><small>स्वतंत्र कर्मचारी क्रम</small></div><div className="stat"><span>नोंद स्थिती</span><b>{status==="ACTIVE"?"सेवेत":"सर्व स्थिती"}</b><small>डेटा सर्व्हरवरून</small></div></div>
+ <section className="panel"><div className="panel-head"><div><h3>कर्मचारी यादी</h3><p>Sevarth ID, नाव आणि पदानुसार शोधा</p></div><div className="head-actions"><button className="icon-button" onClick={()=>void refresh()} disabled={loading}><RefreshCw size={17}/></button><button className="primary add-button" onClick={addEmployee}><Plus size={16}/> नवीन कर्मचारी</button></div></div><div className="toolbar"><div className="segmented"><button className={department==="PRIMARY"?"selected":""} onClick={()=>setDepartment("PRIMARY")}>प्राथमिक</button><button className={department==="SECONDARY"?"selected":""} onClick={()=>setDepartment("SECONDARY")}>माध्यमिक</button></div><select value={status} onChange={e=>setStatus(e.target.value as EmployeeStatus|"ALL")}><option value="ACTIVE">सेवेत</option><option value="RETIRED">सेवानिवृत्त</option><option value="RELEASED">कार्यमुक्त</option><option value="ALL">सर्व</option></select><div className="search"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="नाव / Sevarth ID शोधा"/></div></div>{error&&<p className="error inline-error">{error}</p>}<div className="table-wrap"><table><thead><tr><th>अ.क्र.</th><th>कर्मचारी नाव</th><th>Sevarth ID</th><th>पदनाम कोड</th><th>वर्ग</th><th>स्थिती</th><th>कृती</th></tr></thead><tbody>{loading?<tr><td colSpan={7} className="empty">माहिती लोड होत आहे…</td></tr>:visible.length===0?<tr><td colSpan={7} className="empty">कर्मचारी माहिती उपलब्ध नाही.</td></tr>:visible.map(e=><tr key={e.id}><td>{e.employeeOrder}</td><td className="person">{e.fullNameMr}</td><td className="mono">{e.sevarthId}</td><td>{e.designationCode}</td><td>{e.employeeClass==="CLASS_3"?"वर्ग ३":"वर्ग ४"}</td><td><span className="status">{e.status==="ACTIVE"?"सेवेत":e.status==="RETIRED"?"सेवानिवृत्त":"कार्यमुक्त"}</span></td><td><div className="row-actions"><button title="Profile" onClick={()=>void openProfile(e)}><Eye size={15}/></button><button title="Edit" disabled={e.status!=="ACTIVE"} onClick={()=>editEmployee(e)}><Pencil size={15}/></button></div></td></tr>)}</tbody></table></div><div className="panel-foot">एकूण {visible.length} नोंदी <span>माहिती अद्ययावत ठेवण्यासाठी refresh वापरा.</span></div></section></>:<section className="panel placeholder"><div className="welcome-icon"><LayoutDashboard size={28}/></div><h3>{section}</h3><p>या विभागाचे काम पुढील टप्प्यात जोडले जाईल. Employee Master प्रथम सुरक्षितपणे पूर्ण केला जात आहे.</p></section>}
+ <footer>© Balvant Dabhade™ <span>Salary Slip System · Secure Administration</span></footer></main>
+ {editor&&<div className="modal-backdrop"><section className="editor-modal"><div className="modal-head"><div><p className="eyebrow">{editing?"EMPLOYEE MASTER / UPDATE":"EMPLOYEE MASTER / NEW"}</p><h2>{editing?"कर्मचारी माहिती बदला":"नवीन कर्मचारी नोंदणी"}</h2></div><button className="close-button" onClick={()=>setEditor(null)}><X/></button></div><form onSubmit={saveEmployee}><div className="form-grid">
+ <label>Sevarth ID *<input required value={editor.sevarthId} onChange={e=>setEditor({...editor,sevarthId:e.target.value.trim()})}/></label>
+ <label>कर्मचारी पूर्ण नाव (मराठी) *<input required value={editor.fullNameMr} onChange={e=>setEditor({...editor,fullNameMr:e.target.value})}/></label>
+ <label>विभाग<select disabled value={editor.departmentCode}><option value="PRIMARY">प्राथमिक</option><option value="SECONDARY">माध्यमिक</option></select></label>
+ <label>कर्मचारी क्रमांक *<input type="number" min="1" required disabled={!!editing} value={editor.employeeOrder} onChange={e=>setEditor({...editor,employeeOrder:Number(e.target.value)})}/></label>
+ <label>पदनाम *<select value={editor.designationCode} onChange={e=>setEditor({...editor,designationCode:e.target.value})}>{designations.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
+ <label>कर्मचारी वर्ग *<select value={editor.employeeClass} onChange={e=>setEditor({...editor,employeeClass:e.target.value as "CLASS_3"|"CLASS_4"})}><option value="CLASS_3">वर्ग ३</option><option value="CLASS_4">वर्ग ४</option></select></label>
+ <label>लिंग<select value={editor.gender} onChange={e=>setEditor({...editor,gender:e.target.value})}><option value="">निवडा</option><option value="MALE">पुरुष</option><option value="FEMALE">स्त्री</option><option value="OTHER">इतर</option></select></label>
+ <label>मोबाईल क्रमांक<input inputMode="numeric" maxLength={10} value={editor.mobile} onChange={e=>setEditor({...editor,mobile:e.target.value.replace(/\\D/g,"").slice(0,10)})}/></label>
+ <label>जन्मतारीख *<input type="date" required value={editor.dateOfBirth} onChange={e=>setEditor({...editor,dateOfBirth:e.target.value})}/></label>
+ <label>नियुक्ती दिनांक *<input type="date" required value={editor.appointmentDate} onChange={e=>setEditor({...editor,appointmentDate:e.target.value})}/></label>
+ <label>वेतन लागू महिना *<input type="month" required value={editor.salaryEffectiveMonth} onChange={e=>setEditor({...editor,salaryEffectiveMonth:e.target.value})}/></label>
+ </div><p className="form-hint">* आवश्यक माहिती. कर्मचारी क्रमांकामध्ये मधली जागा उपलब्ध नसल्यास नोंदणी नाकारली जाईल. विभाग बदलासाठी स्वतंत्र Transfer workflow वापरला जाईल.</p>{error&&<p className="error">{error}</p>}<div className="modal-actions"><button type="button" className="secondary" onClick={()=>setEditor(null)}>रद्द करा</button><button className="primary" disabled={busy}>{busy?"जतन होत आहे…":"माहिती जतन करा"}</button></div></form></section></div>}
+ {profileBusy&&<div className="modal-backdrop"><section className="profile-modal"><p>कर्मचारी प्रोफाइल लोड होत आहे…</p></section></div>}
+ {profile&&!profileBusy&&<div className="modal-backdrop"><section className="profile-modal"><div className="modal-head"><div><p className="eyebrow">EMPLOYEE SERVICE RECORD</p><h2>कर्मचारी प्रोफाइल</h2></div><button className="close-button" onClick={()=>setProfile(null)}><X/></button></div><div className="profile-hero"><CircleUserRound size={34}/><div><h3>{String(profile.employee.full_name_mr??"—")}</h3><p>{String(profile.employee.sevarth_id??"")} · {String(profile.employee.designation_code??"")}</p></div></div><div className="profile-grid">{[["विभाग",profile.employee.department_code==="PRIMARY"?"प्राथमिक":"माध्यमिक"],["स्थिती",dateLabel(profile.employee.status)],["जन्मतारीख",dateLabel(profile.employee.date_of_birth)],["नियुक्ती दिनांक",dateLabel(profile.employee.appointment_date)],["वेतन लागू महिना",dateLabel(profile.employee.salary_effective_month)],["वर्ग",dateLabel(profile.employee.employee_class)]].map(([k,v])=><div className="profile-field" key={k}><small>{k}</small><b>{v}</b></div>)}</div><h3 className="history-title">सेवा इतिहास</h3><div className="history-counts"><div><b>{profile.payHistory.length}</b><span>वेतन नोंदी</span></div><div><b>{profile.bankHistory.length}</b><span>बँक नोंदी</span></div><div><b>{profile.pensionHistory.length}</b><span>पेन्शन नोंदी</span></div><div><b>{profile.departmentHistory.length}</b><span>विभाग नोंदी</span></div></div><p className="form-hint">सुरक्षेसाठी खाते क्रमांक व PRAN/GPF तपशील प्रोफाइलमध्ये दाखवले जात नाहीत. इतिहासातील बदल स्वतंत्र effective-date forms द्वारे पुढील टप्प्यात जोडले जातील.</p></section></div>}
+ </div>;
 }
