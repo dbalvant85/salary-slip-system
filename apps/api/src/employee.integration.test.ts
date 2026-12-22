@@ -306,3 +306,98 @@ test("Administrator auth: Gmail OTP recovery is one-time, expires, and revokes a
   }
 });
 
+
+
+test("Administrator OTP: five incorrect recovery codes exhaust the challenge", async () => {
+  const {mf,db,bindings}=await setup();
+  const originalFetch=globalThis.fetch;
+  globalThis.fetch=async (input) => {
+    const url=String(input);
+    if(url==="https://oauth2.googleapis.com/token")
+      return new Response(JSON.stringify({access_token:"synthetic-access-token"}),{status:200});
+    if(url==="https://gmail.googleapis.com/gmail/v1/users/me/messages/send")
+      return new Response(JSON.stringify({id:"synthetic-message"}),{status:200});
+    return new Response("unexpected request",{status:500});
+  };
+  try {
+    const request=await worker.fetch(new Request("https://salary-slip.test/api/auth/recovery/request",{method:"POST"}),bindings);
+    assert.equal(request.status,200);
+    const challenge=await request.json() as {challengeId:string};
+    for(let attempt=0;attempt<5;attempt++){
+      const response=await worker.fetch(new Request("https://salary-slip.test/api/auth/recovery/complete",{
+        method:"POST",headers:{"content-type":"application/json"},
+        body:JSON.stringify({challengeId:challenge.challengeId,otp:"000000",newPin:"975310"})
+      }),bindings);
+      assert.equal(response.status,401);
+    }
+    const row=await db.prepare("SELECT attempts FROM administrator_otp_challenges WHERE id=?1")
+      .bind(challenge.challengeId).first<{attempts:number}>();
+    assert.equal(row?.attempts,5);
+    const blocked=await worker.fetch(new Request("https://salary-slip.test/api/auth/recovery/complete",{
+      method:"POST",headers:{"content-type":"application/json"},
+      body:JSON.stringify({challengeId:challenge.challengeId,otp:"123456",newPin:"975310"})
+    }),bindings);
+    assert.equal(blocked.status,400);
+  } finally {
+    globalThis.fetch=originalFetch;
+    await mf.dispose();
+  }
+});
+
+test("Administrator OTP: expired challenge cannot reset the PIN", async () => {
+  const {mf,db,bindings}=await setup();
+  const originalFetch=globalThis.fetch;
+  globalThis.fetch=async (input) => {
+    const url=String(input);
+    if(url==="https://oauth2.googleapis.com/token")
+      return new Response(JSON.stringify({access_token:"synthetic-access-token"}),{status:200});
+    if(url==="https://gmail.googleapis.com/gmail/v1/users/me/messages/send")
+      return new Response(JSON.stringify({id:"synthetic-message"}),{status:200});
+    return new Response("unexpected request",{status:500});
+  };
+  try {
+    const request=await worker.fetch(new Request("https://salary-slip.test/api/auth/recovery/request",{method:"POST"}),bindings);
+    assert.equal(request.status,200);
+    const challenge=await request.json() as {challengeId:string};
+    await db.prepare("UPDATE administrator_otp_challenges SET expires_at='2000-01-01T00:00:00.000Z' WHERE id=?1")
+      .bind(challenge.challengeId).run();
+    const expired=await worker.fetch(new Request("https://salary-slip.test/api/auth/recovery/complete",{
+      method:"POST",headers:{"content-type":"application/json"},
+      body:JSON.stringify({challengeId:challenge.challengeId,otp:"123456",newPin:"975310"})
+    }),bindings);
+    assert.equal(expired.status,400);
+  } finally {
+    globalThis.fetch=originalFetch;
+    await mf.dispose();
+  }
+});
+
+test("Administrator OTP: a new challenge invalidates the previous active challenge", async () => {
+  const {mf,db,bindings}=await setup();
+  const originalFetch=globalThis.fetch;
+  globalThis.fetch=async (input) => {
+    const url=String(input);
+    if(url==="https://oauth2.googleapis.com/token")
+      return new Response(JSON.stringify({access_token:"synthetic-access-token"}),{status:200});
+    if(url==="https://gmail.googleapis.com/gmail/v1/users/me/messages/send")
+      return new Response(JSON.stringify({id:"synthetic-message"}),{status:200});
+    return new Response("unexpected request",{status:500});
+  };
+  try {
+    const first=await worker.fetch(new Request("https://salary-slip.test/api/auth/recovery/request",{method:"POST"}),bindings);
+    assert.equal(first.status,200);
+    const firstChallenge=await first.json() as {challengeId:string};
+    await db.prepare("UPDATE administrator_otp_challenges SET created_at='2000-01-01T00:00:00.000Z' WHERE id=?1")
+      .bind(firstChallenge.challengeId).run();
+    const second=await worker.fetch(new Request("https://salary-slip.test/api/auth/recovery/request",{method:"POST"}),bindings);
+    assert.equal(second.status,200,await second.clone().text());
+    const firstRow=await db.prepare("SELECT used_at FROM administrator_otp_challenges WHERE id=?1")
+      .bind(firstChallenge.challengeId).first<{used_at:string|null}>();
+    assert.ok(firstRow?.used_at);
+    const secondChallenge=await second.json() as {challengeId:string};
+    assert.notEqual(secondChallenge.challengeId,firstChallenge.challengeId);
+  } finally {
+    globalThis.fetch=originalFetch;
+    await mf.dispose();
+  }
+});
