@@ -115,3 +115,12 @@ export const getGroupInsuranceExemptions=(token:string,departmentCode:Department
   `/api/payroll/group-insurance-exemptions?departmentCode=${departmentCode}&salaryMonth=${salaryMonth}`,token);
 export const createGroupInsuranceExemption=(token:string,payload:{employeeId:string;effectiveFrom:string;effectiveTo?:string|null;reason:string})=>
  api<{created:boolean;id:string}>("/api/payroll/group-insurance-exemptions",token,{method:"POST",body:JSON.stringify(payload)});
+
+export interface BillReviewData {
+ bill:{id:string;salary_month:string;version_number:number;status:string;gross_total:number;deductions_total:number;net_total:number;department_code:Department;department_name:string};
+ lines:Array<Record<string,unknown>>;
+ reconciliation:Array<{reconciliation_code:string;expected_amount:number;actual_amount:number;difference_amount:number;passed:number}>;
+ checklist:Array<{item_code:string;item_label_mr:string;is_passed:number;checked_at:string|null;details_json:string|null}>;
+}
+export const getBillReview=(token:string,billRunId:string)=>api<BillReviewData>(`/api/payroll/bills/${encodeURIComponent(billRunId)}/review`,token);
+export const confirmBillChecklistItem=(token:string,billRunId:string,itemCode:string)=>api<{checked:boolean;itemCode:string;serverValidated:boolean}>(`/api/payroll/bills/${encodeURIComponent(billRunId)}/checklist`,token,{method:"POST",body:JSON.stringify({itemCode,confirmed:true})});
