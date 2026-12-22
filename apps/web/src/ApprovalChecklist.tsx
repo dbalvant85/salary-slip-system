@@ -1,0 +1,35 @@
+import {useCallback,useEffect,useState} from "react";
+import {CheckCircle2,AlertTriangle,ClipboardCheck,RefreshCw,LockKeyhole} from "lucide-react";
+import {confirmBillChecklistItem,getBillReview,type BillReviewData} from "./api";
+
+type Props={token:string;billRunId:string};
+const items=[
+ ["EMPLOYEE_COUNT_AND_ORDER","कर्मचारी संख्या आणि क्रम"],
+ ["ROLE_GROSS_RECONCILIATION","पदनिहाय Gross ताळमेळ"],
+ ["DEDUCTIONS_AND_NET","कपात आणि Net Salary"],
+ ["RTGS_AND_CHEQUE","RTGS आणि CHEQUE"],
+ ["NO_PAY_EMPLOYEES","वेतन देय नसलेले कर्मचारी"],
+ ["AMOUNTS_VALID","रक्कम व गणना वैधता"],
+ ["PDF_PAGE_1_REVIEWED","PDF पान १ तपासले"],
+ ["PDF_PAGE_2_REVIEWED","PDF पान २ तपासले"]
+] as const;
+export default function ApprovalChecklist({token,billRunId}:Props){
+ const [data,setData]=useState<BillReviewData|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState("");
+ const refresh=useCallback(async()=>{try{const r=await getBillReview(token,billRunId);setData(r);}catch(e){setError(e instanceof Error?e.message:"Approval Checklist लोड झाली नाही.");}},[token,billRunId]);
+ useEffect(()=>{void refresh();},[refresh]);
+ async function confirm(code:string){setBusy(true);setError("");try{await confirmBillChecklistItem(token,billRunId,code);await refresh();}catch(e){setError(e instanceof Error?e.message:"तपासणी नोंदवता आली नाही.");}finally{setBusy(false);}}
+ const completed=new Set(data?.checklist.filter(x=>x.is_passed===1).map(x=>x.item_code)??[]);
+ const pdfReady=!!data?.bill && items.slice(6).every(([code])=>completed.has(code));
+ return <section className="panel monthly-review approval-checklist">
+  <div className="panel-head"><div><h3><ClipboardCheck size={18}/> Approval Checklist</h3><p>प्रत्येक आर्थिक तपासणी server-side पडताळणीनंतरच पूर्ण म्हणून नोंदवली जाते.</p></div><button className="icon-button" disabled={busy} onClick={()=>void refresh()}><RefreshCw size={15}/></button></div>
+  {data&&<p className="monthly-info">Draft V{data.bill.version_number} · {data.bill.department_name} · {data.bill.salary_month} · स्थिती: {data.bill.status}</p>}
+  <div className="review-checks">{items.map(([code,label])=>{const done=completed.has(code);const pdf=code.startsWith("PDF_");return <div className="review-check" key={code}>
+   {done?<CheckCircle2 className="review-ok" size={19}/>:<AlertTriangle className="review-fail" size={19}/>}
+   <div><b>{label}</b><small>{done?"तपासणी नोंदवली":pdf?"मूळ नमुन्यानुसार PDF तयार झाल्यावरच तपासता येईल":"Server validation नंतर पुष्टी करा"}</small></div>
+   <button className="secondary" disabled={busy||done||pdf} onClick={()=>void confirm(code)}>{done?"पूर्ण":"पुष्टी करा"}</button>
+  </div>;})}</div>
+  {error&&<p className="error">{error}</p>}
+  <p className="form-hint">Final Lock सध्या बंद आहे. दोन्ही मूळ नमुन्याशी जुळणारे PDF पृष्ठ तयार होऊन त्यांचे SHA-256 integrity verification पूर्ण झाल्यानंतरच PDF तपासणी व Final Lock सक्षम होतील. त्यामुळे अपूर्ण PDF वर बिल Lock होणार नाही.</p>
+  <div className="review-actions"><span className="status">{completed.size}/8 तपासण्या पूर्ण</span><button className="primary" disabled><LockKeyhole size={15}/> Final Lock (PDF बाकी)</button></div>
+ </section>;
+}
