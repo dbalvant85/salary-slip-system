@@ -16,7 +16,7 @@ Apply migration `0007_administrator_auth.sql` after migrations 0002–0006.
 
 ## Gmail OTP recovery
 
-Apply migration `0008_administrator_otp_recovery.sql` after migration 0007.
+Apply migrations `0008_administrator_otp_recovery.sql`, `0009_administrator_otp_guardrails.sql`, and `0010_fix_admin_otp_cooldown_trigger.sql` after migration 0007. Migration 0009 adds database-level cooldown and invalidates earlier active challenges; migration 0010 corrects numeric timestamp comparison in the cooldown trigger.
 
 Configure these Cloudflare Worker secrets (never commit them or paste them into chat):
 - `GMAIL_OAUTH_CLIENT_ID`
