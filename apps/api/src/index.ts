@@ -360,6 +360,90 @@ export default {
     }
     return json({ preview, canCommit: false, message: "Preview only. No employee records were written." });
   }
+  if (url.pathname === "/api/employees/import/commit" && request.method === "POST") {
+    let body:any;
+    try { body = await request.json(); } catch { return json({error:"Invalid JSON"},400); }
+    if (!body || body.confirm !== true || !Array.isArray(body.employees) ||
+        !body.departmentVersions || typeof body.departmentVersions !== "object" ||
+        Array.isArray(body.departmentVersions)) {
+      return json({error:"Explicit confirmation, employee rows and departmentVersions are required."},400);
+    }
+    let preview;
+    try {
+      const existing = await env.DB.prepare("SELECT sevarth_id FROM employees").all<{sevarth_id:string}>();
+      preview = previewEmployeeImport(body.employees,(new Set((existing.results ?? []).map(row=>row.sevarth_id.trim().toUpperCase()))));
+    } catch (error) {
+      return json({error:error instanceof Error?error.message:"Import validation failed."},400);
+    }
+    if (!preview.valid) return json({error:"Import validation failed. Correct every row and preview again.",preview},409);
+    const grouped = new Map<DepartmentCode,EmployeeCreate[]>();
+    for (const row of body.employees as EmployeeCreate[]) {
+      const list=grouped.get(row.departmentCode) ?? [];
+      list.push(row); grouped.set(row.departmentCode,list);
+    }
+    const statements:D1PreparedStatement[]=[];
+    const now=new Date().toISOString();
+    const expectedVersions:Record<string,number>={};
+    for (const [code,rows] of grouped) {
+      const department=await env.DB.prepare("SELECT id,row_version FROM departments WHERE code=?1 AND is_active=1").bind(code)
+        .first<{id:string;row_version:number}>();
+      if (!department) return json({error:"Department is not configured: "+code},409);
+      const suppliedVersion=body.departmentVersions[code];
+      if (!Number.isSafeInteger(suppliedVersion) || suppliedVersion!==department.row_version)
+        return json({error:"Department roster version conflict. Reload the roster and preview again.",department:code,currentVersion:department.row_version},409);
+      const roster=await env.DB.prepare("SELECT employee_order FROM employees WHERE department_id=?1 ORDER BY employee_order").bind(department.id)
+        .all<{employee_order:number}>();
+      const existingOrders=(roster.results??[]).map(item=>item.employee_order);
+      if (existingOrders.some((order,index)=>order!==index+1))
+        return json({error:"Department roster is not contiguous. Repair ordering before import.",department:code},409);
+      const start=existingOrders.length+1;
+      rows.sort((a,b)=>a.employeeOrder-b.employeeOrder);
+      if (rows.some((row,index)=>row.employeeOrder!==start+index))
+        return json({error:"Bulk import currently appends rows only. Employee order must continue from "+start+" in "+code+".",department:code},400);
+      const nextVersion=department.row_version+1;
+      expectedVersions[code]=nextVersion;
+      statements.push(env.DB.prepare("UPDATE departments SET row_version=row_version+1 WHERE id=?1 AND row_version=?2 AND is_active=1")
+        .bind(department.id,department.row_version));
+      for (const row of rows) {
+        statements.push(env.DB.prepare(`INSERT INTO employees
+          (id,sevarth_id,department_id,employee_order,full_name_mr,designation_code,employee_class,gender,mobile,
+           date_of_birth,appointment_date,salary_effective_month,status,retirement_date,retirement_reason,row_version,created_at,updated_at)
+          SELECT ?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,1,?16,?16
+          WHERE EXISTS (SELECT 1 FROM departments WHERE id=?3 AND row_version=?17)`)
+          .bind(row.id,row.sevarthId.trim(),department.id,row.employeeOrder,row.fullNameMr.trim(),row.designationCode,row.employeeClass,
+            row.gender??null,row.mobile??null,row.dateOfBirth,row.appointmentDate,row.salaryEffectiveMonth,row.status??"ACTIVE",
+            row.retirementDate??null,row.retirementReason??null,now,nextVersion));
+        statements.push(env.DB.prepare(`INSERT INTO employee_department_history
+          (id,employee_id,from_department_id,to_department_id,effective_date,transfer_reason,approved_by,approved_at)
+          SELECT ?1,?2,?3,?3,?4,'Initial department assignment','administrator',?5
+          WHERE EXISTS (SELECT 1 FROM employees WHERE id=?2)`)
+          .bind(crypto.randomUUID(),row.id,department.id,row.appointmentDate,now));
+        statements.push(env.DB.prepare(`INSERT INTO audit_events
+          (id,actor_id,entity_type,entity_id,action,after_json,occurred_at)
+          SELECT ?1,'administrator','EMPLOYEE',?2,'BULK_IMPORT_CREATE',?3,?4
+          WHERE EXISTS (SELECT 1 FROM employees WHERE id=?2)`)
+          .bind(crypto.randomUUID(),row.id,JSON.stringify({departmentCode:code,employeeOrder:row.employeeOrder,source:"validated_bulk_import"}),now));
+      }
+    }
+    try {
+      const results=await env.DB.batch(statements);
+      let cursor=0;
+      for (const [code,rows] of grouped) {
+        if (!(results[cursor++]?.meta?.changes??0)) return json({error:"Department roster changed during import. No rows were accepted.",department:code},409);
+        for (let i=0;i<rows.length;i++) {
+          if (!(results[cursor++]?.meta?.changes??0)) return json({error:"Bulk import row could not be inserted. Transaction was rejected.",department:code},409);
+          cursor+=2;
+        }
+      }
+      return json({imported:true,totalRows:body.employees.length,departmentVersions:expectedVersions,
+        message:"Employee records imported and audit/history entries created atomically."},201);
+    } catch (error) {
+      const message=String(error);
+      if (/UNIQUE constraint failed: employees.sevarth_id/i.test(message)) return json({error:"A Sevarth ID already exists. Reload and preview the import again."},409);
+      if (/UNIQUE constraint failed: employees.department_id, employees.employee_order/i.test(message)) return json({error:"Department roster changed. Reload and preview the import again."},409);
+      return json({error:"Bulk import failed. The database transaction was rolled back; no partial import was accepted."},409);
+    }
+  }
   if (url.pathname === "/api/employees" && request.method === "GET") {
     const department = url.searchParams.get("department");
     const status = url.searchParams.get("status") ?? "ACTIVE";
