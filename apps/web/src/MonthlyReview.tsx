@@ -52,6 +52,6 @@ export default function MonthlyReview({ preview, busy, draftSaved, onSaveDraft }
       {draftSaved && <span className="status">Draft जतन झाले</span>}
       <button className="primary" disabled={busy || !allPassed || draftSaved} onClick={onSaveDraft}><Save size={15}/> Draft Bill जतन करा</button>
     </div>
-    <p className="form-hint">ही Monthly Review पडताळणी आहे. Approval Checklist, Administrator Final Lock आणि मूळ नमुन्यानुसार PDF अद्याप स्वतंत्रपणे पूर्ण करणे आवश्यक आहे.</p>
+    <p className="form-hint">ही Monthly Review पडताळणी आहे. Approval Checklist, Administrator Final Lock आणि नेमका २ पानांचा Professional PDF अद्याप स्वतंत्रपणे पूर्ण करणे आवश्यक आहे.</p>
   </section>;
 }
