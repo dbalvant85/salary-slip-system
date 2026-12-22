@@ -55,13 +55,32 @@ export default function SalaryBillPdf({token,billRunId}:Props){
      if(node.scrollHeight>node.clientHeight+2||node.scrollWidth>node.clientWidth+2)
       issues.push("पान "+(index+1)+" मध्ये काही माहिती निर्धारित जागेबाहेर जात आहे.");
     });
-    if(data.lines.some(line=>!line.employeeNameMr?.trim()||!line.designation?.trim()))issues.push("कर्मचारी नाव किंवा पदनाम अपूर्ण आहे.");
+    if(data.lines.length===0)issues.push("वेतन बिलामध्ये कर्मचारी माहिती उपलब्ध नाही.");
+    const seenOrders=new Set<number>();
+    data.lines.forEach(line=>{
+     if(!line.employeeNameMr?.trim()||!line.designation?.trim())issues.push("कर्मचारी नाव किंवा पदनाम अपूर्ण आहे (अ.क्र. "+line.employeeOrder+").");
+     if(!Number.isSafeInteger(line.employeeOrder)||line.employeeOrder<1||seenOrders.has(line.employeeOrder))issues.push("कर्मचारी क्रमांक चुकीचा किंवा दुबार आहे.");
+     seenOrders.add(line.employeeOrder);
+     if(moneyKeys.some(key=>!Number.isSafeInteger(line[key])||line[key]<0))issues.push("कर्मचारी "+line.employeeOrder+" यांची एक किंवा अधिक रक्कम अवैध आहे.");
+     const expectedGross=line.basicPay+line.gradePay+line.daAmount+line.hraAmount+line.taAmount+line.approvedDifferenceAmount+line.otherAllowancesAmount;
+     const expectedDeductions=line.gpfAmount+line.ndstAmount+line.dcpsNpsAmount+line.ptaxAmount+line.incomeTaxAmount+line.otherDeductionsAmount+line.groupInsuranceAmount;
+     if(line.grossAmount!==expectedGross)issues.push("कर्मचारी "+line.employeeOrder+" यांचे Gross Salary घटकांशी जुळत नाही.");
+     if(line.totalDeductions!==expectedDeductions)issues.push("कर्मचारी "+line.employeeOrder+" यांची कपात घटकांशी जुळत नाही.");
+     if(line.netSalary!==line.grossAmount-line.totalDeductions)issues.push("कर्मचारी "+line.employeeOrder+" यांचे Net Salary जुळत नाही.");
+     if(line.rtgsAmount!==line.netSalary||line.chequeAmount!==line.ndstAmount)issues.push("कर्मचारी "+line.employeeOrder+" यांचे RTGS / CHEQUE मूल्य जुळत नाही.");
+     if(!line.salaryPayable&&(line.grossAmount!==0||line.totalDeductions!==0||line.netSalary!==0))issues.push("वेतन देय नसलेल्या कर्मचारी "+line.employeeOrder+" यांची रक्कम शून्य नाही.");
+    });
+    if([...seenOrders].sort((a,b)=>a-b).some((order,index)=>order!==index+1))issues.push("कर्मचारी क्रमांक सलग नाहीत.");
     if(totals.grossAmount!==data.bill.gross_total)issues.push("Gross Salary एकूण जुळत नाही.");
     if(totals.totalDeductions!==data.bill.deductions_total)issues.push("एकूण कपात जुळत नाही.");
     if(totals.netSalary!==data.bill.net_total)issues.push("Net Salary एकूण जुळत नाही.");
     if(totals.rtgsAmount!==totals.netSalary)issues.push("RTGS आणि Net Salary जुळत नाही.");
     if(orderedRoles.reduce((sum,row)=>sum+row.gross_total,0)!==totals.grossAmount)issues.push("किर्द खतावणी आणि Gross Salary जुळत नाही.");
+    if(orderedRoles.reduce((sum,row)=>sum+row.employee_count,0)!==data.lines.length)issues.push("किर्द खतावणीतील कर्मचारी संख्या जुळत नाही.");
+    if(orderedRoles.some(row=>!row.role_group_label_mr?.trim()||!Number.isSafeInteger(row.gross_total)||row.gross_total<0||!Number.isSafeInteger(row.employee_count)||row.employee_count<0))issues.push("किर्द खतावणीतील पदनिहाय माहिती अवैध आहे.");
+    if(data.bill.page2_note_snapshot&&data.bill.page2_note_snapshot.length>2000)issues.push("पान २ वरील टीप २००० अक्षरांच्या मर्यादेपेक्षा मोठी आहे.");
     if(!data.rateSnapshot)issues.push("महिन्याचा DA/HRA दर Snapshot उपलब्ध नाही.");
+    else if([data.rateSnapshot.da_percent_bp,data.rateSnapshot.hra_percent_bp,data.rateSnapshot.ta_amount,data.rateSnapshot.group_insurance_amount].some(value=>!Number.isSafeInteger(value)||value<0))issues.push("महिन्याच्या दर Snapshot मध्ये अवैध रक्कम आहे.");
     setCapacity({ready:issues.length===0,issues});
    },180);
   });
