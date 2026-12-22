@@ -85,7 +85,7 @@ export default {
       const results=await env.DB.batch([
         env.DB.prepare("UPDATE administrator_credentials SET pin_salt=?1,pin_hash=?2,hash_iterations=?3,updated_at=?4 WHERE id='administrator' AND pin_hash=?5")
           .bind(hashed.salt,hashed.hash,hashed.iterations,now,credential.pin_hash),
-        env.DB.prepare("UPDATE administrator_auth_state SET failed_attempts=0,locked_until=NULL,updated_at=?1 WHERE id='administrator'"),
+        env.DB.prepare("UPDATE administrator_auth_state SET failed_attempts=0,locked_until=NULL,updated_at=?1 WHERE id='administrator'").bind(now),
         env.DB.prepare("UPDATE administrator_sessions SET revoked_at=?1 WHERE revoked_at IS NULL AND id<>?2").bind(now,session.id),
         env.DB.prepare("INSERT INTO audit_events (id,actor_id,entity_type,entity_id,action,after_json,occurred_at) VALUES (?1,'administrator','ADMIN_SECURITY','administrator','PIN_CHANGED',?2,?3)")
           .bind(crypto.randomUUID(),JSON.stringify({sessionId:session.id}),now)
