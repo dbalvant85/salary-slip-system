@@ -28,3 +28,12 @@ Never put real employee data, PINs, bank details, tokens, or production backups 
 - The import template uses canonical field codes. Mobile values should be entered as text in Excel to preserve leading zeros.
 
 Excel import is browser-side workbook parsing followed by API-side validation. Preview does not write employee records. Commit requires explicit Admin confirmation and current department roster versions.
+
+## Monthly Salary Bill (calculation preview and draft)
+- Configure an effective-dated DA/HRA/TA/Group Insurance rate set. Percentages are stored as basis points; existing effective dates are not overwritten.
+- Generate a department- and month-specific server-calculated preview using active employee pay/pension history and monthly employee inputs.
+- Edit monthly GPF, NDST, Income Tax, other deductions, other allowances, approved difference amount, and salary payable status per employee.
+- PT is calculated automatically by the shared payroll core monthly schedule. DCPS/NPS is calculated as 10% of Basic plus rounded DA. Group Insurance is applied from the effective rate unless an employee exemption is active.
+- Role-wise Gross summaries are reconciled against employee Gross totals.
+- Save a DRAFT version. The API recalculates from current server data, snapshots employee salary lines and effective rates, persists role summaries and reconciliation records, and assigns an independent version number.
+- DRAFT is not a Monthly Review approval, Final Lock, PDF export, or archived final bill. Those workflows remain separate and must not be represented as complete.
