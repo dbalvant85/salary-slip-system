@@ -213,3 +213,25 @@ test("Administrator auth: logout revokes the issued session", async () => {
     assert.equal(protectedRequest.status,401);
   } finally { await mf.dispose(); }
 });
+
+
+test("Administrator auth: PIN change verifies current PIN and revokes other sessions", async () => {
+  const {mf,bindings}=await setup();
+  try {
+    const secondLogin=await worker.fetch(new Request("https://salary-slip.test/api/auth/login",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({pin:testPin})}),bindings);
+    assert.equal(secondLogin.status,200);
+    const second=await secondLogin.json() as {token:string};
+
+    const wrong=await call(bindings,"/api/auth/change-pin","POST",{currentPin:"111111",newPin:"975310"});
+    assert.equal(wrong.status,401);
+    const changed=await call(bindings,"/api/auth/change-pin","POST",{currentPin:testPin,newPin:"975310"});
+    assert.equal(changed.status,200);
+    const secondSession=await worker.fetch(new Request("https://salary-slip.test/api/employees",{headers:{authorization:"Bearer "+second.token}}),bindings);
+    assert.equal(secondSession.status,401);
+
+    const oldPin=await worker.fetch(new Request("https://salary-slip.test/api/auth/login",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({pin:testPin})}),bindings);
+    assert.equal(oldPin.status,401);
+    const newPin=await worker.fetch(new Request("https://salary-slip.test/api/auth/login",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({pin:"975310"})}),bindings);
+    assert.equal(newPin.status,200);
+  } finally { await mf.dispose(); }
+});
