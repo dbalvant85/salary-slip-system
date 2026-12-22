@@ -1,5 +1,5 @@
 import { validDate, validateEmployee } from "./validation.js";
-import { encryptSensitiveValue } from "./crypto.js";
+import { encryptSensitiveValue, hashAdministratorPin, verifyAdministratorPin, randomToken, hashSessionToken } from "./crypto.js";
 export interface Env {
   DB: D1Database;
   ADMIN_API_TOKEN: string;
@@ -23,8 +23,58 @@ export default {
  async fetch(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
   if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "salary-slip-api" });
-  if (!env.ADMIN_API_TOKEN || request.headers.get("authorization") !== `Bearer ${env.ADMIN_API_TOKEN}`) {
-    return json({ error: "Unauthorized" }, 401);
+  if (url.pathname === "/api/auth/setup" && request.method === "POST") {
+    let body:any; try { body=await request.json(); } catch { return json({error:"Invalid JSON"},400); }
+    if (!env.ADMIN_SETUP_TOKEN || body?.setupToken !== env.ADMIN_SETUP_TOKEN) return json({error:"Setup authorization failed."},401);
+    if (typeof body.pin !== "string" || !/^\\d{6,12}$/.test(body.pin)) return json({error:"PIN must contain 6–12 digits."},400);
+    const existing=await env.DB.prepare("SELECT id FROM administrator_credentials WHERE id='administrator'").first();
+    if(existing)return json({error:"Administrator setup has already been completed."},409);
+    const hashed=await hashAdministratorPin(body.pin),now=new Date().toISOString();
+    try {
+      await env.DB.batch([
+        env.DB.prepare("INSERT INTO administrator_credentials (id,pin_salt,pin_hash,hash_iterations,created_at,updated_at) VALUES ('administrator',?1,?2,?3,?4,?4)").bind(hashed.salt,hashed.hash,hashed.iterations,now),
+        env.DB.prepare("INSERT INTO administrator_auth_state (id,failed_attempts,locked_until,updated_at) VALUES ('administrator',0,NULL,?1)").bind(now),
+        env.DB.prepare("INSERT INTO audit_events (id,actor_id,entity_type,entity_id,action,after_json,occurred_at) VALUES (?1,'administrator','ADMIN_SECURITY','administrator','PIN_INITIALIZED',?2,?3)").bind(crypto.randomUUID(),JSON.stringify({method:"PBKDF2-SHA256"}),now)
+      ]);
+      return json({configured:true,message:"Administrator PIN configured. Sign in to continue."},201);
+    } catch { return json({error:"Administrator setup could not be completed."},409); }
+  }
+  if (url.pathname === "/api/auth/login" && request.method === "POST") {
+    let body:any; try { body=await request.json(); } catch { return json({error:"Invalid JSON"},400); }
+    if(typeof body?.pin!=="string" || !/^\\d{6,12}$/.test(body.pin))return json({error:"Enter a 6–12 digit PIN."},400);
+    const now=new Date().toISOString();
+    const state=await env.DB.prepare("SELECT failed_attempts,locked_until FROM administrator_auth_state WHERE id='administrator'").first<{failed_attempts:number;locked_until:string|null}>();
+    if(state?.locked_until && state.locked_until>now)return json({error:"Too many incorrect attempts. Try again after the 30-second lockout."},423);
+    const credential=await env.DB.prepare("SELECT pin_salt,pin_hash,hash_iterations FROM administrator_credentials WHERE id='administrator'").first<{pin_salt:string;pin_hash:string;hash_iterations:number}>();
+    if(!credential)return json({error:"Administrator setup is required."},503);
+    const valid=await verifyAdministratorPin(body.pin,credential.pin_salt,credential.pin_hash,credential.hash_iterations);
+    if(!valid){
+      await env.DB.prepare(`INSERT INTO administrator_auth_state (id,failed_attempts,locked_until,updated_at)
+        VALUES ('administrator',1,NULL,?1)
+        ON CONFLICT(id) DO UPDATE SET failed_attempts=failed_attempts+1,
+        locked_until=CASE WHEN failed_attempts+1>=5 THEN strftime('%Y-%m-%dT%H:%M:%fZ','now','+30 seconds') ELSE NULL END,
+        updated_at=excluded.updated_at`).bind(now).run();
+      const latest=await env.DB.prepare("SELECT failed_attempts,locked_until FROM administrator_auth_state WHERE id='administrator'").first<{failed_attempts:number;locked_until:string|null}>();
+      return json({error:latest?.failed_attempts && latest.failed_attempts>=5?"Five incorrect PIN attempts. Account temporarily locked for 30 seconds.":"Incorrect Administrator PIN.",remainingAttempts:Math.max(0,5-(latest?.failed_attempts??0))},401);
+    }
+    await env.DB.prepare("UPDATE administrator_auth_state SET failed_attempts=0,locked_until=NULL,updated_at=?1 WHERE id='administrator'").bind(now).run();
+    const token=randomToken(),tokenHash=await hashSessionToken(token),sessionId=crypto.randomUUID();
+    const expiresAt=new Date(Date.now()+12*60*60*1000).toISOString();
+    await env.DB.prepare("INSERT INTO administrator_sessions (id,token_hash,created_at,expires_at,last_used_at) VALUES (?1,?2,?3,?4,?3)").bind(sessionId,tokenHash,now,expiresAt).run();
+    await env.DB.prepare("INSERT INTO audit_events (id,actor_id,entity_type,entity_id,action,after_json,occurred_at) VALUES (?1,'administrator','ADMIN_SECURITY',?2,'LOGIN',?3,?4)").bind(crypto.randomUUID(),sessionId,JSON.stringify({expiresAt}),now).run();
+    return json({authenticated:true,token,tokenType:"Bearer",expiresAt,administratorId:"administrator"});
+  }
+  const authorization=request.headers.get("authorization")??"";
+  const suppliedToken=authorization.startsWith("Bearer ")?authorization.slice(7):"";
+  if(!suppliedToken)return json({error:"Unauthorized"},401);
+  const tokenHash=await hashSessionToken(suppliedToken),now=new Date().toISOString();
+  const session=await env.DB.prepare("SELECT id FROM administrator_sessions WHERE token_hash=?1 AND revoked_at IS NULL AND expires_at>?2").bind(tokenHash,now).first<{id:string}>();
+  if(!session)return json({error:"Session expired or invalid. Sign in again."},401);
+  await env.DB.prepare("UPDATE administrator_sessions SET last_used_at=?1 WHERE id=?2").bind(now,session.id);
+  if(url.pathname==="/api/auth/logout" && request.method==="POST"){
+    await env.DB.prepare("UPDATE administrator_sessions SET revoked_at=?1 WHERE id=?2").bind(now,session.id).run();
+    await env.DB.prepare("INSERT INTO audit_events (id,actor_id,entity_type,entity_id,action,occurred_at) VALUES (?1,'administrator','ADMIN_SECURITY',?2,'LOGOUT',?3)").bind(crypto.randomUUID(),session.id,now).run();
+    return json({loggedOut:true});
   }
   if (url.pathname === "/api/employees" && request.method === "GET") {
     const department = url.searchParams.get("department");
