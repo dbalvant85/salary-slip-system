@@ -56,3 +56,19 @@ export async function verifyAdministratorPin(pin:string,salt:string,expectedHash
   let diff=0;for(let i=0;i<actual.length;i++)diff|=actual[i]^expected[i];
   return diff===0;
 }
+
+export function randomOtp(): string {
+  const value = new DataView(crypto.getRandomValues(new Uint32Array(1)).buffer).getUint32(0);
+  return String(value % 1_000_000).padStart(6, "0");
+}
+
+export async function hashRecoveryOtp(otp: string, secret: string, challengeId: string): Promise<string> {
+  if (!/^[0-9]{6}$/.test(otp) || secret.length < 32 || !challengeId) {
+    throw new Error("OTP hashing configuration is invalid.");
+  }
+  const key = await crypto.subtle.importKey(
+    "raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]
+  );
+  const signature = await crypto.subtle.sign("HMAC", key, encoder.encode(challengeId + ":" + otp));
+  return toBase64Url(new Uint8Array(signature));
+}
