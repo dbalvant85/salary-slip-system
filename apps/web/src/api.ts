@@ -68,3 +68,8 @@ export interface EmployeeProfile {
 export const getEmployeeProfile=(token:string,id:string)=>api<EmployeeProfile>(`/api/employees/${encodeURIComponent(id)}/profile`,token);
 export const createEmployee=(token:string,draft:EmployeeDraft)=>api<{created:boolean;id:string}>("/api/employees",token,{method:"POST",body:JSON.stringify({...draft,gender:draft.gender||null,mobile:draft.mobile||null})});
 export const updateEmployee=(token:string,id:string,draft:EmployeeDraft,baseVersion:number)=>api<{updated:boolean;rowVersion:number}>(`/api/employees/${encodeURIComponent(id)}`,token,{method:"PUT",body:JSON.stringify({...draft,baseVersion,gender:draft.gender||null,mobile:draft.mobile||null})});
+
+export type HistoryKind="pay"|"bank"|"pension";
+export async function addEmployeeHistory(token:string,id:string,kind:HistoryKind,payload:Record<string,unknown>){
+ return api<{created:boolean;historyId:string;rowVersion:number}>(`/api/employees/${encodeURIComponent(id)}/history/${kind}`,token,{method:"POST",body:JSON.stringify(payload)});
+}
