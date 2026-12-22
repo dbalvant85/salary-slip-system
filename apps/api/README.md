@@ -2,11 +2,19 @@
 
 Base path: `/api`
 
-## Authentication
-All employee endpoints require:
-`Authorization: Bearer <ADMIN_API_TOKEN>`
+## Administrator authentication
 
-Set the token as a Cloudflare Worker secret. Never commit it to GitHub. This initial token gate is a deployment bootstrap only; the production Administrator PIN/OTP authentication flow must replace it before real employee data is used.
+Apply migration `0007_administrator_auth.sql` after migrations 0002–0006.
+
+1. Set a one-time Cloudflare Worker secret `ADMIN_SETUP_TOKEN`; never commit it.
+2. Call `POST /api/auth/setup` once with `{ "setupToken": "...", "pin": "six-to-twelve-digits" }`. Setup is rejected after the first Administrator PIN is stored.
+3. Call `POST /api/auth/login` with `{ "pin": "..." }`. The response returns a random bearer session token valid for 12 hours.
+4. Send that session token as `Authorization: Bearer <session-token>` to protected endpoints.
+5. Call `POST /api/auth/logout` to revoke the current session.
+
+The PIN is stored as a salted PBKDF2-HMAC-SHA-256 hash (210,000 iterations), never as plaintext. Five consecutive incorrect attempts create a 30-second lockout. Successful login resets the failed-attempt counter. Session tokens are stored only as SHA-256 hashes and are revocable.
+
+`ADMIN_SETUP_TOKEN` is only for first-time initialization. Remove that Worker secret after setup. This is a single-Administrator PIN/session foundation; Gmail OTP recovery, PIN change/recovery, device/session management, and production security review are not yet implemented. Never use real employee data until those controls are complete.
 
 ## Health
 `GET /health` – public liveness check; returns no business data.
