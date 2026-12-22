@@ -149,3 +149,44 @@ export async function decryptSensitiveValueWithKeyring(envelope: string, encoded
   if (!key) throw new Error("Encryption key id is not present in the keyring.");
   return decryptSensitiveValue("v1:" + parts[2] + ":" + parts[3], key);
 }
+
+
+export type ReEncryptionRecord = { id: string; encryptedValue: string };
+export type ReEncryptionResult = { id: string; encryptedValue: string };
+export type ReEncryptionBatchReport = {
+  scanned: number;
+  alreadyCurrent: number;
+  migrated: number;
+  updates: ReEncryptionResult[];
+};
+
+export async function prepareReEncryptionBatch(
+  records: ReEncryptionRecord[],
+  keyringJson: string,
+  legacyKey?: string
+): Promise<ReEncryptionBatchReport> {
+  if (!Array.isArray(records) || records.length > 100 ||
+      records.some((record) => !record || typeof record.id !== "string" || !record.id ||
+        typeof record.encryptedValue !== "string")) {
+    throw new Error("Re-encryption batch must contain at most 100 valid records.");
+  }
+  if (new Set(records.map((record) => record.id)).size !== records.length) {
+    throw new Error("Re-encryption batch contains duplicate record ids.");
+  }
+  const ring = parseKeyring(keyringJson);
+  const updates: ReEncryptionResult[] = [];
+  let alreadyCurrent = 0;
+  for (const record of records) {
+    if (record.encryptedValue.startsWith("v2:" + ring.activeKeyId + ":")) {
+      alreadyCurrent++;
+      continue;
+    }
+    const plaintext = await decryptSensitiveValueWithKeyring(record.encryptedValue, keyringJson, legacyKey);
+    const encryptedValue = await encryptSensitiveValueWithKeyring(plaintext, keyringJson);
+    // Verify the new envelope before returning a proposed database update.
+    const verified = await decryptSensitiveValueWithKeyring(encryptedValue, keyringJson, legacyKey);
+    if (verified !== plaintext) throw new Error("Re-encryption verification failed; batch was not prepared.");
+    updates.push({ id: record.id, encryptedValue });
+  }
+  return { scanned: records.length, alreadyCurrent, migrated: updates.length, updates };
+}
