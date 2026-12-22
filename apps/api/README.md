@@ -43,7 +43,7 @@ Example (synthetic IDs and version values):
 - Transfer date and reason are retained in `employee_department_history`; the employee profile returns `departmentHistory`.
 - The API records an audit event. Historical salary bill snapshots are not rewritten.
 - This is a recorded effective date, not a retroactive rewrite of previously locked salary bills. Payroll month eligibility and salary proration are not yet implemented by this endpoint.
-- The initial department assignment at employee creation is not yet automatically seeded into the transfer-history table.
+- Employee creation now records an initial department assignment in the department-history table.
 
 ## Reorder employees within a department
 
@@ -88,7 +88,31 @@ Example using synthetic values only:
 
 The endpoint validates required fields, date formats, mobile format, department and employee class. Duplicate Sevarth IDs return HTTP 409. Successful creation writes an audit event.
 
+## Sensitive account-data encryption
+
+Bank account numbers and GPF/DCPS/NPS account identifiers are encrypted inside the Worker using AES-256-GCM before they are written to D1. Clients submit the account value over HTTPS; they must not submit a pre-built encrypted envelope.
+
+Configure a 32-byte random key as a Cloudflare Worker secret (never commit it or place it in source control):
+
+```sh
+openssl rand -base64 32
+npx wrangler secret put DATA_ENCRYPTION_KEY
+```
+
+The generated value is entered interactively into Wrangler. Also configure `ADMIN_API_TOKEN` separately. Do not send either secret in chat or commit it to GitHub.
+
+- Each value uses a fresh 96-bit nonce and is stored as a versioned `v1:nonce:ciphertext` envelope.
+- The key must decode from Base64 to exactly 32 bytes. If it is missing or invalid, account-history writes fail closed with no database write.
+- Employee profile responses expose only account-on-file flags; encrypted account values are never returned.
+- Back up the encryption key securely and separately from database backups. Losing it makes encrypted account values unrecoverable. Key rotation/multi-key decryption is not yet implemented.
+- This is application-layer encryption for the account fields; transport security, access controls, and production key rotation still need a complete security review.
+
+### Account-history request fields
+
+- Bank history accepts `accountNumber` (6–24 digits), not `accountNumberEncrypted`.
+- Pension history accepts `gpfAccount`, `dcpsAccount`, or `pran` according to `pensionType`; the Worker encrypts the selected value.
+
 ## Current scope boundary
-This is the first Employee Master API slice, not the complete employee onboarding workflow. Pay, bank and pension history creation, effective-date updates, retirement/release commands, row-version conflict checks, field-level authorization and full PIN/OTP authentication remain to be implemented before production use.
+This is the first Employee Master API slice, not the complete employee onboarding workflow. Pay, bank and pension history creation, effective-date updates, retirement/release commands, row-version conflict checks, field-level authorization and full PIN/OTP authentication remain to be implemented before production use. AES-GCM encryption is now present for bank and pension account values; D1 integration tests, key rotation and authenticated Administrator identity remain outstanding.
 
 Do not submit real employee or bank data to this initial API.
