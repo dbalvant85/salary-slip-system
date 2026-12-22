@@ -1,0 +1,56 @@
+name: Cancel stale queued Actions runs
+
+on:
+  push:
+    branches:
+      - ops/cancel-stale-actions-queue
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  cancel-stale-queue:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Cancel only the identified stale queued runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          run_ids=(
+            51058114752
+            51058115063
+            51057697665
+            51057697624
+            51057660865
+            51057641379
+            51057641468
+            51045100745
+            51045100774
+            51045080667
+            51045080713
+            51045057900
+            51045057893
+            51042178962
+            51042179142
+            51042112348
+            51042010422
+            51041963369
+            51041912270
+            51041896234
+            51041896393
+            51041865715
+          )
+          for run_id in "${run_ids[@]}"; do
+            status="$(gh api "repos/$REPOSITORY/actions/runs/$run_id" --jq '.status')"
+            if [[ "$status" == "queued" ]]; then
+              gh api --method POST "repos/$REPOSITORY/actions/runs/$run_id/cancel" >/dev/null
+              echo "Cancellation requested: $run_id"
+            else
+              echo "Skipped $run_id (status: $status)"
+            fi
+          done
