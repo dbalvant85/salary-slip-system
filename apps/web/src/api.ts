@@ -36,5 +36,18 @@ export async function api<T>(path: string, token?: string, init: RequestInit = {
 export const login = (pin: string) => api<{token:string;expiresAt:string}>("/api/auth/login", undefined, {
   method:"POST", body:JSON.stringify({pin})
 });
-export const listEmployees = (token:string, department:Department, status:EmployeeStatus|"ALL"="ACTIVE") =>
-  api<{employees:Employee[];count:number}>(`/api/employees?department=${department}&status=${status}`,token);
+type EmployeeRow = {
+  id:string; sevarth_id:string; department_code:Department; employee_order:number;
+  full_name_mr:string; designation_code:string; employee_class:"CLASS_3"|"CLASS_4";
+  gender?:string|null; mobile?:string|null; date_of_birth:string; appointment_date:string;
+  salary_effective_month:string; status:EmployeeStatus; row_version:number;
+};
+export async function listEmployees(token:string, department:Department, status:EmployeeStatus|"ALL"="ACTIVE") {
+  const result=await api<{employees:EmployeeRow[]}>(`/api/employees?department=${department}&status=${status}`,token);
+  return {employees:(result.employees??[]).map((e):Employee=>({
+    id:e.id,sevarthId:e.sevarth_id,departmentCode:e.department_code,employeeOrder:e.employee_order,
+    fullNameMr:e.full_name_mr,designationCode:e.designation_code,employeeClass:e.employee_class,
+    gender:e.gender,mobile:e.mobile,dateOfBirth:e.date_of_birth,appointmentDate:e.appointment_date,
+    salaryEffectiveMonth:e.salary_effective_month,status:e.status,rowVersion:e.row_version
+  }))};
+}
