@@ -16,7 +16,27 @@ Set the token as a Cloudflare Worker secret. Never commit it to GitHub. This ini
 
 - department: PRIMARY, SECONDARY, or omitted.
 - status: ACTIVE, RETIRED, RELEASED, or ALL.
-- Results are ordered by department and employee_order.
+- Results are ordered by department and employee_order. The department roster has a version counter used to prevent stale reorder submissions.
+
+
+## Reorder employees within a department
+
+`POST /api/departments/PRIMARY/employees/reorder` or `SECONDARY`.
+
+The request must contain the department's current `baseVersion` and the complete ordered list of employee IDs in that department:
+
+```json
+{
+  "baseVersion": 1,
+  "employeeIds": ["synthetic-employee-02", "synthetic-employee-01"]
+}
+```
+
+- Every employee in the department must appear exactly once, including inactive historical employees, because the database enforces a unique order across the department roster.
+- The operation increments the department roster version and uses a temporary negative ordering pass inside one D1 batch to avoid unique-index collisions during swaps.
+- A stale version or incomplete/duplicate employee list returns HTTP 409; reload the roster before retrying.
+- Employee create operations also advance the department roster version. Direct employee updates cannot change department or order; those require a controlled workflow.
+- The reorder operation writes an audit event. The current bootstrap API actor is still a placeholder and must be replaced by authenticated Administrator identity before production use.
 
 ## Create employee
 `POST /api/employees`
