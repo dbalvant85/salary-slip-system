@@ -268,7 +268,7 @@ test("Administrator auth: Gmail OTP recovery is one-time, expires, and revokes a
 
     const wrong=await worker.fetch(new Request("https://salary-slip.test/api/auth/recovery/complete",{
       method:"POST",headers:{"content-type":"application/json"},
-      body:JSON.stringify({challengeId:requested.challengeId,otp:"000000",newPin:"975310"})
+      body:JSON.stringify({challengeId:requested.challengeId,otp:deliveredOtp==="000000"?"000001":"000000",newPin:"975310"})
     }),bindings);
     if(deliveredOtp!=="000000") assert.equal(wrong.status,401);
 
