@@ -71,6 +71,29 @@ export default {
   const session=await env.DB.prepare("SELECT id FROM administrator_sessions WHERE token_hash=?1 AND revoked_at IS NULL AND expires_at>?2").bind(tokenHash,now).first<{id:string}>();
   if(!session)return json({error:"Session expired or invalid. Sign in again."},401);
   await env.DB.prepare("UPDATE administrator_sessions SET last_used_at=?1 WHERE id=?2").bind(now,session.id);
+  if(url.pathname==="/api/auth/change-pin" && request.method==="POST"){
+    let body:any;try{body=await request.json();}catch{return json({error:"Invalid JSON"},400);}
+    if(typeof body?.currentPin!=="string" || typeof body?.newPin!=="string" || !/^\\d{6,12}$/.test(body.currentPin) || !/^\\d{6,12}$/.test(body.newPin))
+      return json({error:"Current PIN and new PIN must each contain 6–12 digits."},400);
+    if(body.currentPin===body.newPin)return json({error:"New PIN must be different from the current PIN."},400);
+    const credential=await env.DB.prepare("SELECT pin_salt,pin_hash,hash_iterations FROM administrator_credentials WHERE id='administrator'").first<{pin_salt:string;pin_hash:string;hash_iterations:number}>();
+    if(!credential)return json({error:"Administrator PIN is not configured."},503);
+    if(!await verifyAdministratorPin(body.currentPin,credential.pin_salt,credential.pin_hash,credential.hash_iterations))
+      return json({error:"Current PIN is incorrect."},401);
+    const hashed=await hashAdministratorPin(body.newPin),now=new Date().toISOString();
+    try{
+      const results=await env.DB.batch([
+        env.DB.prepare("UPDATE administrator_credentials SET pin_salt=?1,pin_hash=?2,hash_iterations=?3,updated_at=?4 WHERE id='administrator' AND pin_hash=?5")
+          .bind(hashed.salt,hashed.hash,hashed.iterations,now,credential.pin_hash),
+        env.DB.prepare("UPDATE administrator_auth_state SET failed_attempts=0,locked_until=NULL,updated_at=?1 WHERE id='administrator'"),
+        env.DB.prepare("UPDATE administrator_sessions SET revoked_at=?1 WHERE revoked_at IS NULL AND id<>?2").bind(now,session.id),
+        env.DB.prepare("INSERT INTO audit_events (id,actor_id,entity_type,entity_id,action,after_json,occurred_at) VALUES (?1,'administrator','ADMIN_SECURITY','administrator','PIN_CHANGED',?2,?3)")
+          .bind(crypto.randomUUID(),JSON.stringify({sessionId:session.id}),now)
+      ]);
+      if(!(results[0]?.meta?.changes??0))return json({error:"PIN changed by another request. Sign in again."},409);
+      return json({pinChanged:true,otherSessionsRevoked:true});
+    }catch{return json({error:"PIN change failed. No change was accepted."},409);}
+  }
   if(url.pathname==="/api/auth/logout" && request.method==="POST"){
     await env.DB.prepare("UPDATE administrator_sessions SET revoked_at=?1 WHERE id=?2").bind(now,session.id).run();
     await env.DB.prepare("INSERT INTO audit_events (id,actor_id,entity_type,entity_id,action,occurred_at) VALUES (?1,'administrator','ADMIN_SECURITY',?2,'LOGOUT',?3)").bind(crypto.randomUUID(),session.id,now).run();
