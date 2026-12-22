@@ -165,3 +165,12 @@ The prepareReEncryptionBatch helper prepares at most 100 proposed row updates at
 `verifyBackupRestore` is a second-stage verifier layered on top of the SHA-256 manifest check. It requires an adapter that restores the artifact into a newly-created isolated SQLite/D1-compatible database, then runs SQLite `integrity_check`, `foreign_key_check`, schema-version validation, required-table checks and optional expected row-count checks. The isolated database is closed and deleted in a `finally` path on both success and failure.
 
 This verifier is deliberately not wired to production D1 and cannot promote, overwrite or restore the live database. The repository currently defines and tests the safety contract with synthetic adapters; a real Wrangler/D1 isolated restore adapter and deployment-specific restore runbook remain required before claiming end-to-end restore verification. Do not use this contract as evidence that a production backup has been restored successfully.
+
+
+## Employee Master reference and import preview APIs
+
+- `GET /api/departments` returns the configured Primary (`PRIMARY`) and Secondary (`SECONDARY`) department records in stable display order.
+- `GET /api/designations` returns the approved Marathi designation catalogue: मुख्याध्यापक, उपशिक्षक, उपशिक्षिका, लिपिक, प्रयोगशाळा सहाय्यक, शिपाई, स्वयंपाकी, कामाठी, मदतनीस and configurable इतर पदनाम.
+- `POST /api/employees/import/preview` accepts `{ "employees": [...] }` with 1–500 records. It validates each row, checks Sevarth IDs against the current Employee Master and detects duplicates inside the submitted batch. The response includes row-level errors and counts.
+
+Import preview is read-only: it never inserts, updates, reorders or approves employee records. A separate Administrator-reviewed commit workflow, Excel workbook parsing, bulk transactional insert, and import audit/backup are still required before bulk upload is enabled. Use synthetic sample values only during development.
