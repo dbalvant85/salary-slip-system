@@ -102,3 +102,50 @@ export async function decryptSensitiveValue(envelope: string, encodedKey: string
     throw new Error("Sensitive value authentication failed; key or ciphertext is invalid.");
   }
 }
+
+
+export type EncryptionKeyring = { activeKeyId: string; keys: Record<string, string> };
+
+function parseKeyring(encoded: string): EncryptionKeyring {
+  let value: unknown;
+  try { value = JSON.parse(encoded); } catch { throw new Error("DATA_ENCRYPTION_KEYS must be valid JSON."); }
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Encryption keyring is invalid.");
+  const candidate = value as Record<string, unknown>;
+  if (typeof candidate.activeKeyId !== "string" || !/^[A-Za-z0-9_-]{1,32}$/.test(candidate.activeKeyId) ||
+      !candidate.keys || typeof candidate.keys !== "object" || Array.isArray(candidate.keys)) {
+    throw new Error("Encryption keyring requires activeKeyId and keys.");
+  }
+  const keys = candidate.keys as Record<string, unknown>;
+  const ids = Object.keys(keys);
+  if (!ids.length || ids.length > 10) throw new Error("Encryption keyring must contain 1–10 keys.");
+  for (const [id, encodedKey] of Object.entries(keys)) {
+    if (!/^[A-Za-z0-9_-]{1,32}$/.test(id) || typeof encodedKey !== "string" || fromBase64(encodedKey).length !== 32) {
+      throw new Error("Every encryption key must have a valid id and a Base64-encoded 32-byte value.");
+    }
+  }
+  if (typeof keys[candidate.activeKeyId] !== "string") throw new Error("Active encryption key is missing from keyring.");
+  return { activeKeyId: candidate.activeKeyId, keys: keys as Record<string, string> };
+}
+
+export async function encryptSensitiveValueWithKeyring(plaintext: string, encodedKeyring: string): Promise<string> {
+  const ring = parseKeyring(encodedKeyring);
+  const envelope = await encryptSensitiveValue(plaintext, ring.keys[ring.activeKeyId]);
+  const parts = envelope.split(":");
+  return "v2:" + ring.activeKeyId + ":" + parts[1] + ":" + parts[2];
+}
+
+export async function decryptSensitiveValueWithKeyring(envelope: string, encodedKeyring: string, legacyKey?: string): Promise<string> {
+  if (typeof envelope !== "string" || envelope.length > 2048) throw new Error("Sensitive value envelope is invalid.");
+  if (envelope.startsWith("v1:")) {
+    if (!legacyKey) throw new Error("Legacy v1 encryption key is not configured.");
+    return decryptSensitiveValue(envelope, legacyKey);
+  }
+  const parts = envelope.split(":");
+  if (parts.length !== 4 || parts[0] !== "v2" || !/^[A-Za-z0-9_-]{1,32}$/.test(parts[1])) {
+    throw new Error("Unsupported sensitive value envelope.");
+  }
+  const ring = parseKeyring(encodedKeyring);
+  const key = ring.keys[parts[1]];
+  if (!key) throw new Error("Encryption key id is not present in the keyring.");
+  return decryptSensitiveValue("v1:" + parts[2] + ":" + parts[3], key);
+}
