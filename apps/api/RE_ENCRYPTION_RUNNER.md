@@ -1,7 +1,7 @@
 # Resumable encryption key rotation
 
-Migrations 0011–0013 add durable job/checkpoint metadata, worker leases and a
-terminal checkpoint value. The runner in `src/re-encryption-runner.ts` is
+Migrations 0011–0014 add durable job/checkpoint metadata, worker leases, a
+terminal checkpoint value and a database-enforced single-running-job constraint. The runner in `src/re-encryption-runner.ts` is
 connected to D1 through the allowlisted adapter in
 `src/d1-re-encryption-store.ts`.
 
