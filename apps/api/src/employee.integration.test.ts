@@ -155,3 +155,27 @@ test("D1 integration: history rejects invalid effective dates and overlapping pa
     assert.equal(count?.n,1);
   } finally { await mf.dispose(); }
 });
+
+
+test("D1 integration: department transfer inserts at requested order without unique collisions", async () => {
+  const { mf, db, bindings } = await setup();
+  try {
+    await call(bindings,"/api/employees","POST",employee("move-a",1,"PRIMARY"));
+    await call(bindings,"/api/employees","POST",employee("move-b",2,"PRIMARY"));
+    await call(bindings,"/api/employees","POST",employee("stay-c",1,"SECONDARY"));
+    const response = await call(bindings,"/api/employees/move-a/department-transfer","POST",{
+      baseVersion:1,sourceDepartmentCode:"PRIMARY",targetDepartmentCode:"SECONDARY",
+      sourceDepartmentVersion:3,targetDepartmentVersion:2,targetEmployeeOrder:1,
+      effectiveDate:"2026-12-01",reason:"Approved transfer"
+    });
+    assert.equal(response.status,200,await response.clone().text());
+    const source = await db.prepare("SELECT id,employee_order FROM employees WHERE department_id='dept-primary' ORDER BY employee_order").all<{id:string;employee_order:number}>();
+    const target = await db.prepare("SELECT id,employee_order FROM employees WHERE department_id='dept-secondary' ORDER BY employee_order").all<{id:string;employee_order:number}>();
+    assert.deepEqual(source.results?.map(x=>[x.id,x.employee_order]),[["move-b",1]]);
+    assert.deepEqual(target.results?.map(x=>[x.id,x.employee_order]),[["move-a",1],["stay-c",2]]);
+    const history = await db.prepare("SELECT COUNT(*) AS n FROM employee_department_history WHERE employee_id='move-a'").first<{n:number}>();
+    assert.equal(history?.n,2);
+    const audit = await db.prepare("SELECT COUNT(*) AS n FROM audit_events WHERE entity_id='move-a' AND action='DEPARTMENT_TRANSFER'").first<{n:number}>();
+    assert.equal(audit?.n,1);
+  } finally { await mf.dispose(); }
+});
