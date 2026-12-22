@@ -260,7 +260,7 @@ export default {
     } catch { return json({error:"Migration job could not be created."},409); }
   }
 
-  const rotationMatch=url.pathname.match(/^\\/api\\/security\\/key-rotation\\/([A-Za-z0-9-]+)(?:\\/(step))?$/);
+  const rotationMatch=url.pathname.match(/^\/api\/security\/key-rotation\/([A-Za-z0-9-]+)(?:\/(step))?$/);
   if (rotationMatch && request.method==="GET") {
     const job=await env.DB.prepare(`SELECT id,job_type,status,active_key_id,table_index,last_record_id,
       scanned_count,migrated_count,conflict_count,created_at,updated_at,completed_at,reason
