@@ -7,7 +7,7 @@ import { decryptSensitiveValue } from "./crypto.js";
 
 const setupToken = "synthetic-setup-token";
 const testPin = "246810";
-const env = (DB: D1Database) => ({ DB, ADMIN_SETUP_TOKEN: setupToken, DATA_ENCRYPTION_KEY: btoa(String.fromCharCode(...new Uint8Array(32).fill(9))), GMAIL_OAUTH_CLIENT_ID:"synthetic-client", GMAIL_OAUTH_CLIENT_SECRET:"synthetic-secret", GMAIL_OAUTH_REFRESH_TOKEN:"synthetic-refresh", ADMIN_RECOVERY_EMAIL:"recovery@example.test", OTP_HMAC_KEY:"synthetic-otp-hmac-key-at-least-32-chars", sessionToken: "" });
+const env = (DB: D1Database) => ({ DB, ADMIN_SETUP_TOKEN: setupToken, DATA_ENCRYPTION_KEY: btoa(String.fromCharCode(...new Uint8Array(32).fill(9))), DATA_ENCRYPTION_KEYS: undefined as string | undefined, GMAIL_OAUTH_CLIENT_ID:"synthetic-client", GMAIL_OAUTH_CLIENT_SECRET:"synthetic-secret", GMAIL_OAUTH_REFRESH_TOKEN:"synthetic-refresh", ADMIN_RECOVERY_EMAIL:"recovery@example.test", OTP_HMAC_KEY:"synthetic-otp-hmac-key-at-least-32-chars", sessionToken: "" });
 
 async function setup() {
   const mf = new Miniflare({
