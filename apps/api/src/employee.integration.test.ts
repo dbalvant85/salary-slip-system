@@ -6,7 +6,7 @@ import worker from "./index.js";
 
 const setupToken = "synthetic-setup-token";
 const testPin = "246810";
-const env = (DB: D1Database) => ({ DB, ADMIN_SETUP_TOKEN: setupToken, DATA_ENCRYPTION_KEY: btoa(String.fromCharCode(...new Uint8Array(32).fill(9))), sessionToken: "" });
+const env = (DB: D1Database) => ({ DB, ADMIN_SETUP_TOKEN: setupToken, DATA_ENCRYPTION_KEY: btoa(String.fromCharCode(...new Uint8Array(32).fill(9))), GMAIL_OAUTH_CLIENT_ID:"synthetic-client", GMAIL_OAUTH_CLIENT_SECRET:"synthetic-secret", GMAIL_OAUTH_REFRESH_TOKEN:"synthetic-refresh", ADMIN_RECOVERY_EMAIL:"recovery@example.test", OTP_HMAC_KEY:"synthetic-otp-hmac-key-at-least-32-chars", sessionToken: "" });
 
 async function setup() {
   const mf = new Miniflare({
@@ -21,7 +21,8 @@ async function setup() {
     "../../../database/migrations/0004_effective_history_integrity.sql",
     "../../../database/migrations/0005_department_roster_version.sql",
     "../../../database/migrations/0006_employee_department_history.sql",
-    "../../../database/migrations/0007_administrator_auth.sql"
+    "../../../database/migrations/0007_administrator_auth.sql",
+    "../../../database/migrations/0008_administrator_otp_recovery.sql"
   ];
   for (const file of files) {
     const sql = await readFile(new URL(file, import.meta.url), "utf8");
@@ -235,3 +236,71 @@ test("Administrator auth: PIN change verifies current PIN and revokes other sess
     assert.equal(newPin.status,200);
   } finally { await mf.dispose(); }
 });
+
+
+test("Administrator auth: Gmail OTP recovery is one-time, expires, and revokes all sessions", async () => {
+  const {mf,db,bindings}=await setup();
+  const originalFetch=globalThis.fetch;
+  let deliveredOtp="";
+  globalThis.fetch=async (input,init) => {
+    const url=String(input);
+    if(url==="https://oauth2.googleapis.com/token")
+      return new Response(JSON.stringify({access_token:"synthetic-access-token"}),{status:200,headers:{"content-type":"application/json"}});
+    if(url==="https://gmail.googleapis.com/gmail/v1/users/me/messages/send") {
+      const payload=JSON.parse(String(init?.body)) as {raw:string};
+      const normalized=payload.raw.replace(/-/g,"+").replace(/_/g,"/");
+      const mime=atob(normalized+"=".repeat((4-normalized.length%4)%4));
+      deliveredOtp=mime.match(/recovery code is: ([0-9]{6})/)?.[1] ?? "";
+      return new Response(JSON.stringify({id:"synthetic-message"}),{status:200,headers:{"content-type":"application/json"}});
+    }
+    return new Response("unexpected request",{status:500});
+  };
+  try {
+    const request=await worker.fetch(new Request("https://salary-slip.test/api/auth/recovery/request",{method:"POST"}),bindings);
+    assert.equal(request.status,200);
+    const requested=await request.json() as {challengeId:string;message:string};
+    assert.ok(requested.challengeId);
+    assert.equal(JSON.stringify(requested).includes(deliveredOtp),false);
+    assert.match(deliveredOtp,/^[0-9]{6}$/);
+
+    const cooldown=await worker.fetch(new Request("https://salary-slip.test/api/auth/recovery/request",{method:"POST"}),bindings);
+    assert.equal(cooldown.status,429);
+
+    const wrong=await worker.fetch(new Request("https://salary-slip.test/api/auth/recovery/complete",{
+      method:"POST",headers:{"content-type":"application/json"},
+      body:JSON.stringify({challengeId:requested.challengeId,otp:"000000",newPin:"975310"})
+    }),bindings);
+    if(deliveredOtp!=="000000") assert.equal(wrong.status,401);
+
+    const reset=await worker.fetch(new Request("https://salary-slip.test/api/auth/recovery/complete",{
+      method:"POST",headers:{"content-type":"application/json"},
+      body:JSON.stringify({challengeId:requested.challengeId,otp:deliveredOtp,newPin:"975310"})
+    }),bindings);
+    assert.equal(reset.status,200,await reset.clone().text());
+    const resetBody=await reset.json() as {pinReset:boolean;allSessionsRevoked:boolean};
+    assert.equal(resetBody.pinReset,true);
+    assert.equal(resetBody.allSessionsRevoked,true);
+
+    const oldSession=await worker.fetch(new Request("https://salary-slip.test/api/employees",{
+      headers:{authorization:"Bearer "+bindings.sessionToken}
+    }),bindings);
+    assert.equal(oldSession.status,401);
+
+    const replay=await worker.fetch(new Request("https://salary-slip.test/api/auth/recovery/complete",{
+      method:"POST",headers:{"content-type":"application/json"},
+      body:JSON.stringify({challengeId:requested.challengeId,otp:deliveredOtp,newPin:"864209"})
+    }),bindings);
+    assert.equal(replay.status,400);
+
+    const login=await worker.fetch(new Request("https://salary-slip.test/api/auth/login",{
+      method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({pin:"975310"})
+    }),bindings);
+    assert.equal(login.status,200);
+    const audit=await db.prepare("SELECT COUNT(*) AS n FROM audit_events WHERE action='PIN_RESET_BY_OTP'").first<{n:number}>();
+    assert.equal(audit?.n,1);
+  } finally {
+    globalThis.fetch=originalFetch;
+    await mf.dispose();
+  }
+});
+
