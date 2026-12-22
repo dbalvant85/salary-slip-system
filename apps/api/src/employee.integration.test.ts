@@ -132,7 +132,7 @@ test("D1 integration: pay, bank and pension history are effective-dated and acco
       payCommission:"7TH_CPC",basicPay:45000,gradePay:null,payLevel:"S-15",payScale:"41800-132300"
     });
     assert.equal(stale.status,409);
-    const audit = await db.prepare("SELECT COUNT(*) AS n FROM audit_events WHERE entity_type LIKE 'EMPLOYEE_%_HISTORY'").first<{n:number}>();
+    const audit = await db.prepare("SELECT COUNT(*) AS n FROM audit_events WHERE entity_type IN ('EMPLOYEE_PAY','EMPLOYEE_BANK','EMPLOYEE_PENSION')").first<{n:number}>();
     assert.equal(audit?.n,4);
   } finally { await mf.dispose(); }
 });
