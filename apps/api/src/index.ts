@@ -348,6 +348,8 @@ export default {
       return json({error:"Valid effectiveFrom, DA/HRA basis points, TA and Group Insurance amounts are required."},400);
     const existing=await env.DB.prepare("SELECT id FROM rate_sets WHERE effective_from=?1").bind(body.effectiveFrom).first();
     if(existing)return json({error:"A rate set already exists for this effective date. Use a later date; historical rates are immutable."},409);
+    const future=await env.DB.prepare("SELECT id FROM rate_sets WHERE effective_from>?1 LIMIT 1").bind(body.effectiveFrom).first();
+    if(future)return json({error:"Rate sets must be added in chronological order. A later effective rate already exists."},409);
     const prior=await env.DB.prepare("SELECT id,effective_from FROM rate_sets WHERE effective_from<?1 AND effective_to IS NULL ORDER BY effective_from DESC LIMIT 1").bind(body.effectiveFrom).first<{id:string;effective_from:string}>();
     const now=new Date().toISOString(),id=crypto.randomUUID();
     try{
