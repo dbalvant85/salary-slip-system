@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 export type Department = "PRIMARY" | "SECONDARY";
 export type EmployeeStatus = "ACTIVE" | "RETIRED" | "RELEASED";
 export interface Employee {
