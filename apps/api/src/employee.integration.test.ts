@@ -468,3 +468,46 @@ test("Department transfer: stale employee version rejects transfer without chang
     assert.equal(history?.n,1);
   } finally { await mf.dispose(); }
 });
+
+
+test("D1 integration: Administrator key rotation runs bounded pages and completes with audit", async () => {
+  const {mf,db,bindings}=await setup();
+  try {
+    await call(bindings,"/api/employees","POST",employee("emp-rotate",1));
+    const bank=await call(bindings,"/api/employees/emp-rotate/history/bank","POST",{
+      baseVersion:1,effectiveFrom:"2026-07-01",reason:"Synthetic bank setup",
+      bankName:"Sample Bank",branchName:"Sample Branch",accountNumber:"123456789012",ifsc:"ABCD0123456"
+    });
+    assert.equal(bank.status,201);
+    const oldKey=bindings.DATA_ENCRYPTION_KEY!;
+    const newKey=btoa(String.fromCharCode(...new Uint8Array(32).fill(77)));
+    bindings.DATA_ENCRYPTION_KEYS=JSON.stringify({activeKeyId:"rotation-test",keys:{legacy:oldKey,"rotation-test":newKey}});
+    const start=await call(bindings,"/api/security/key-rotation/start","POST",{reason:"Synthetic integration test rotation"});
+    assert.equal(start.status,201,await start.clone().text());
+    const started=await start.json() as {jobId:string};
+    let status="";
+    for(let i=0;i<8;i++){
+      const step=await call(bindings,`/api/security/key-rotation/${started.jobId}/step`,"POST");
+      const result=await step.json() as {status?:string;error?:string};
+      if(step.status!==200) assert.fail(result.error??"Key rotation step failed");
+      if(result.status==="COMPLETED"){status="COMPLETED";break;}
+    }
+    assert.equal(status,"COMPLETED");
+    const row=await db.prepare("SELECT account_number_encrypted FROM employee_bank_history WHERE employee_id='emp-rotate'").first<{account_number_encrypted:string}>();
+    assert.ok(row?.account_number_encrypted.startsWith("v2:rotation-test:"));
+    const audit=await db.prepare("SELECT COUNT(*) AS n FROM audit_events WHERE entity_type='SECURITY_MIGRATION' AND entity_id=?1 AND action IN ('KEY_ROTATION_STARTED','KEY_ROTATION_COMPLETED')").bind(started.jobId).first<{n:number}>();
+    assert.equal(audit?.n,2);
+  } finally { await mf.dispose(); }
+});
+
+test("D1 integration: a second key rotation cannot run concurrently", async () => {
+  const {mf,bindings}=await setup();
+  try {
+    const key=bindings.DATA_ENCRYPTION_KEY!;
+    bindings.DATA_ENCRYPTION_KEYS=JSON.stringify({activeKeyId:"rotation-test",keys:{legacy:key,"rotation-test":btoa(String.fromCharCode(...new Uint8Array(32).fill(78))) }});
+    const first=await call(bindings,"/api/security/key-rotation/start","POST",{reason:"First synthetic rotation"});
+    assert.equal(first.status,201);
+    const second=await call(bindings,"/api/security/key-rotation/start","POST",{reason:"Second synthetic rotation"});
+    assert.equal(second.status,409);
+  } finally { await mf.dispose(); }
+});
