@@ -64,6 +64,10 @@ The request must contain the department's current `baseVersion` and the complete
 - Employee create operations also advance the department roster version. Direct employee updates cannot change department or order; those require a controlled workflow.
 - The reorder operation writes an audit event. The current bootstrap API actor is still a placeholder and must be replaced by authenticated Administrator identity before production use.
 
+## Automated tests
+
+The API test command runs validation and AES-GCM unit tests plus Miniflare-backed D1 integration tests. The D1 tests apply the schema and migrations in an isolated in-memory test database and exercise employee insertion/order shifting, initial department history, audit records, and invalid insertion rollback. These are local D1-emulator integration tests, not tests against a deployed production D1 database.
+
 ## Create employee
 `POST /api/employees`
 
@@ -86,7 +90,7 @@ Example using synthetic values only:
 }
 ```
 
-The endpoint validates required fields, date formats, mobile format, department and employee class. Duplicate Sevarth IDs return HTTP 409. Successful creation writes an audit event.
+The endpoint validates required fields, date formats, mobile format, department and employee class. `employeeOrder` must be between 1 and the next available position. Inserting at an occupied position shifts that employee and later employees down by one using a temporary negative-order pass inside the D1 batch; affected employee row versions and audit records are updated. A non-contiguous roster is rejected for repair rather than silently reordered. Duplicate Sevarth IDs return HTTP 409. Successful creation writes an initial department-history record and an audit event.
 
 ## Sensitive account-data encryption
 
