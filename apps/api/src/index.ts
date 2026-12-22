@@ -630,7 +630,7 @@ export default {
     const bill=await env.DB.prepare("SELECT id,status,pdf_page1_hash,pdf_page2_hash FROM salary_bill_runs WHERE id=?1").bind(billId).first<any>();
     if(!bill)return json({error:"Salary bill not found."},404);
     if(bill.status!=="IN_REVIEW")return json({error:"Bill must be in review before Final Lock."},409);
-    if(!bill.pdf_page1_hash||!bill.pdf_page2_hash)return json({error:"Final Lock blocked: exact-template PDF pages 1 and 2 have not yet been generated and integrity-verified. No lock was applied."},409);
+    if(!bill.pdf_page1_hash||!bill.pdf_page2_hash)return json({error:"Final Lock blocked: the professional two-page salary bill PDF has not yet been generated and integrity-verified. No lock was applied."},409);
     const items=await env.DB.prepare("SELECT item_code,is_passed FROM bill_approval_checklist WHERE bill_run_id=?1").bind(billId).all<any>();
     const required=["EMPLOYEE_COUNT_AND_ORDER","ROLE_GROSS_RECONCILIATION","DEDUCTIONS_AND_NET","RTGS_AND_CHEQUE","NO_PAY_EMPLOYEES","AMOUNTS_VALID","PDF_PAGE_1_REVIEWED","PDF_PAGE_2_REVIEWED"];
     const completed=new Set((items.results??[]).filter(x=>x.is_passed===1).map(x=>x.item_code));
