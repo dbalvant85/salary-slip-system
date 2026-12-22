@@ -400,6 +400,35 @@ export default {
     }catch(error){return json({error:error instanceof Error?error.message:"Payroll preview calculation failed."},400);}
   }
 
+
+  if(url.pathname==="/api/payroll/inputs" && request.method==="POST"){
+    let body:any;try{body=await request.json();}catch{return json({error:"Invalid JSON"},400);}
+    const amountKeys=["gpfAmount","ndstAmount","incomeTaxAmount","otherDeductionsAmount","otherAllowancesAmount","approvedDifferenceAmount"];
+    if(typeof body?.employeeId!=="string"||!body.employeeId||!/^\\d{4}-(0[1-9]|1[0-2])$/.test(body.salaryMonth??"")||
+       typeof body.salaryPayable!=="boolean"||amountKeys.some(key=>!Number.isSafeInteger(body[key]??0)||(body[key]??0)<0)||
+       (body.notes!==undefined&&typeof body.notes!=="string"))
+      return json({error:"Employee, salary month, salary payable and valid non-negative rupee amounts are required."},400);
+    const employee=await env.DB.prepare("SELECT id FROM employees WHERE id=?1 AND status='ACTIVE'").bind(body.employeeId).first<{id:string}>();
+    if(!employee)return json({error:"Active employee not found."},404);
+    const now=new Date().toISOString(),id=crypto.randomUUID();
+    try{
+      const result=await env.DB.prepare(`INSERT INTO monthly_employee_inputs
+        (id,employee_id,salary_month,ndst_amount,gpf_amount,income_tax_amount,other_deductions_amount,
+         other_allowances_amount,approved_difference_amount,salary_payable,notes,row_version,updated_at)
+        VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,1,?12)
+        ON CONFLICT(employee_id,salary_month) DO UPDATE SET
+         ndst_amount=excluded.ndst_amount,gpf_amount=excluded.gpf_amount,income_tax_amount=excluded.income_tax_amount,
+         other_deductions_amount=excluded.other_deductions_amount,other_allowances_amount=excluded.other_allowances_amount,
+         approved_difference_amount=excluded.approved_difference_amount,salary_payable=excluded.salary_payable,
+         notes=excluded.notes,row_version=monthly_employee_inputs.row_version+1,updated_at=excluded.updated_at
+        RETURNING id,row_version`).bind(id,body.employeeId,body.salaryMonth,body.ndstAmount??0,body.gpfAmount??0,
+          body.incomeTaxAmount??0,body.otherDeductionsAmount??0,body.otherAllowancesAmount??0,
+          body.approvedDifferenceAmount??0,body.salaryPayable?1:0,body.notes??null,now).first<{id:string;row_version:number}>();
+      await env.DB.prepare("INSERT INTO audit_events(id,actor_id,entity_type,entity_id,action,after_json,occurred_at) VALUES(?1,'administrator','MONTHLY_PAYROLL_INPUT',?2,'MONTHLY_INPUT_UPSERT',?3,?4)")
+        .bind(crypto.randomUUID(),body.employeeId,JSON.stringify({salaryMonth:body.salaryMonth,monthlyInputId:result?.id,rowVersion:result?.row_version}),now).run();
+      return json({saved:true,id:result?.id,rowVersion:result?.row_version},201);
+    }catch{return json({error:"Monthly employee input could not be saved."},409);}
+  }
   if(url.pathname==="/api/payroll/drafts" && request.method==="POST"){
     let body:any;try{body=await request.json();}catch{return json({error:"Invalid JSON"},400);}
     if(!["PRIMARY","SECONDARY"].includes(body?.departmentCode)||!/^\\d{4}-(0[1-9]|1[0-2])$/.test(body?.salaryMonth??""))
