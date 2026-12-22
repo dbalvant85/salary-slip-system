@@ -130,6 +130,7 @@ async function sendRecoveryOtp(env: Env, otp: string): Promise<boolean> {
     if (!configured) return json({error:"Recovery email service is not configured."},503);
     const nowMs = Date.now(), now = new Date(nowMs).toISOString();
     const cutoff = new Date(nowMs - 60_000).toISOString();
+    await env.DB.prepare("DELETE FROM administrator_otp_challenges WHERE created_at<?1 AND (used_at IS NOT NULL OR expires_at<?1)").bind(new Date(nowMs - 86_400_000).toISOString()).run();
     const recent = await env.DB.prepare("SELECT id FROM administrator_otp_challenges WHERE created_at>?1 ORDER BY created_at DESC LIMIT 1")
       .bind(cutoff).first<{id:string}>();
     if (recent) return json({error:"Please wait before requesting another recovery code."},429);
@@ -179,8 +180,8 @@ async function sendRecoveryOtp(env: Env, otp: string): Promise<boolean> {
         .bind(usedAt,challenge.id,challenge.otp_hmac),
       env.DB.prepare("UPDATE administrator_credentials SET pin_salt=?1,pin_hash=?2,hash_iterations=?3,updated_at=?4 WHERE id='administrator' AND EXISTS (SELECT 1 FROM administrator_otp_challenges WHERE id=?5 AND used_at=?4)")
         .bind(hashed.salt,hashed.hash,hashed.iterations,usedAt,challenge.id),
-      env.DB.prepare("UPDATE administrator_auth_state SET failed_attempts=0,locked_until=NULL,updated_at=?1 WHERE id='administrator'"),
-      env.DB.prepare("UPDATE administrator_sessions SET revoked_at=?1 WHERE revoked_at IS NULL"),
+      env.DB.prepare("UPDATE administrator_auth_state SET failed_attempts=0,locked_until=NULL,updated_at=?1 WHERE id='administrator' AND EXISTS (SELECT 1 FROM administrator_otp_challenges WHERE id=?2 AND used_at=?1)").bind(usedAt,challenge.id),
+      env.DB.prepare("UPDATE administrator_sessions SET revoked_at=?1 WHERE revoked_at IS NULL AND EXISTS (SELECT 1 FROM administrator_otp_challenges WHERE id=?2 AND used_at=?1)").bind(usedAt,challenge.id),
       env.DB.prepare("INSERT INTO audit_events (id,actor_id,entity_type,entity_id,action,after_json,occurred_at) SELECT ?1,'administrator','ADMIN_SECURITY','administrator','PIN_RESET_BY_OTP',?2,?3 WHERE EXISTS (SELECT 1 FROM administrator_otp_challenges WHERE id=?4 AND used_at=?3)")
         .bind(crypto.randomUUID(),JSON.stringify({method:"GMAIL_OTP"}),usedAt,challenge.id)
     ]);
