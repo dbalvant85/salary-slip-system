@@ -50,12 +50,18 @@ export default {
       d.code AS department_code FROM employees e JOIN departments d ON d.id=e.department_id WHERE e.id=?1`)
       .bind(id).first();
     if (!employee) return json({error:"Employee not found."},404);
-    const [pay,bank,pension] = await Promise.all([
+    const [pay,bank,pension,departmentHistory] = await Promise.all([
       env.DB.prepare("SELECT id,effective_from,effective_to,pay_commission,basic_pay,grade_pay,pay_level,pay_scale,change_reason,approved_by,approved_at FROM employee_pay_history WHERE employee_id=?1 ORDER BY effective_from DESC").bind(id).all(),
       env.DB.prepare("SELECT id,effective_from,effective_to,bank_name,branch_name,ifsc,approved_by,approved_at,1 AS account_on_file FROM employee_bank_history WHERE employee_id=?1 ORDER BY effective_from DESC").bind(id).all(),
-      env.DB.prepare("SELECT id,effective_from,effective_to,pension_type,CASE WHEN gpf_account_encrypted IS NULL THEN 0 ELSE 1 END AS has_gpf_account,CASE WHEN dcps_account_encrypted IS NULL THEN 0 ELSE 1 END AS has_dcps_account,CASE WHEN pran_encrypted IS NULL THEN 0 ELSE 1 END AS has_pran,approved_by,approved_at FROM employee_pension_history WHERE employee_id=?1 ORDER BY effective_from DESC").bind(id).all()
+      env.DB.prepare("SELECT id,effective_from,effective_to,pension_type,CASE WHEN gpf_account_encrypted IS NULL THEN 0 ELSE 1 END AS has_gpf_account,CASE WHEN dcps_account_encrypted IS NULL THEN 0 ELSE 1 END AS has_dcps_account,CASE WHEN pran_encrypted IS NULL THEN 0 ELSE 1 END AS has_pran,approved_by,approved_at FROM employee_pension_history WHERE employee_id=?1 ORDER BY effective_from DESC").bind(id).all(),
+      env.DB.prepare(`SELECT h.id,h.effective_date,h.transfer_reason,h.approved_by,h.approved_at,
+        s.code AS from_department_code,s.name_mr AS from_department_name,
+        t.code AS to_department_code,t.name_mr AS to_department_name
+        FROM employee_department_history h
+        JOIN departments s ON s.id=h.from_department_id JOIN departments t ON t.id=h.to_department_id
+        WHERE h.employee_id=?1 ORDER BY h.effective_date DESC`).bind(id).all()
     ]);
-    return json({employee,payHistory:pay.results ?? [],bankHistory:bank.results ?? [],pensionHistory:pension.results ?? []});
+    return json({employee,payHistory:pay.results ?? [],bankHistory:bank.results ?? [],pensionHistory:pension.results ?? [],departmentHistory:departmentHistory.results ?? []});
   }
   if (historyMatch && request.method === "POST") {
     const id = historyMatch[1], kind = historyMatch[2];
