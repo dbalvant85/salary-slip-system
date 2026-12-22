@@ -71,7 +71,7 @@ export function calculateSalary(input: SalaryInput): SalaryResult {
     basicPay: 0, gradePay: 0, daAmount: 0, hraAmount: 0, taAmount: 0,
     approvedDifferenceAmount: 0, otherAllowancesAmount: 0, grossAmount: 0,
     gpfAmount: 0, ndstAmount: 0, dcpsNpsAmount: 0, ptaxAmount: 0,
-    incomeTaxAmount: 0, otherDeductionsAmount: 0, totalDeductions: 0,
+    incomeTaxAmount: 0, otherDeductionsAmount: 0, groupInsuranceAmount: 0, totalDeductions: 0,
     netSalary: 0, rtgsAmount: 0, chequeAmount: 0,
   });
   if (!payable) return zero();
@@ -88,18 +88,18 @@ export function calculateSalary(input: SalaryInput): SalaryResult {
     : 0;
   const ptaxAmount = input.ptaxAmount ?? 0;
   const incomeTaxAmount = input.incomeTaxAmount ?? 0;
-  const otherDeductionsAmount = input.otherDeductionsAmount ?? 0;
+  const otherDeductionsAmount = input.otherDeductionsAmount ?? 0;\n  const groupInsuranceAmount = input.groupInsuranceAmount ?? 0;
 
   const amounts: Record<string, number> = {
     approvedDifferenceAmount, otherAllowancesAmount, gpfAmount, ndstAmount,
-    ptaxAmount, incomeTaxAmount, otherDeductionsAmount,
+    ptaxAmount, incomeTaxAmount, otherDeductionsAmount, groupInsuranceAmount,
   };
   for (const [name, value] of Object.entries(amounts)) assertNonNegativeInteger(name, value);
 
   const grossAmount = input.basicPay + gradePay + daAmount + hraAmount + taAmount
     + approvedDifferenceAmount + otherAllowancesAmount;
   const totalDeductions = gpfAmount + ndstAmount + dcpsNpsAmount + ptaxAmount
-    + incomeTaxAmount + otherDeductionsAmount;
+    + incomeTaxAmount + otherDeductionsAmount + groupInsuranceAmount;
   const netSalary = grossAmount - totalDeductions;
   if (netSalary < 0) throw new Error("Total deductions cannot exceed gross salary.");
 
@@ -107,7 +107,7 @@ export function calculateSalary(input: SalaryInput): SalaryResult {
     basicPay: input.basicPay, gradePay, daAmount, hraAmount, taAmount,
     approvedDifferenceAmount, otherAllowancesAmount, grossAmount,
     gpfAmount, ndstAmount, dcpsNpsAmount, ptaxAmount, incomeTaxAmount,
-    otherDeductionsAmount, totalDeductions, netSalary,
+    otherDeductionsAmount, groupInsuranceAmount, totalDeductions, netSalary,
     rtgsAmount: netSalary,
     // CHEQUE is a display of NDST, not an additional deduction.
     chequeAmount: ndstAmount,
