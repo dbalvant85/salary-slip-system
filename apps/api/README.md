@@ -181,3 +181,17 @@ Import preview is read-only: it never inserts, updates, reorders or approves emp
 `POST /api/employees/import/commit` accepts `{ "confirm": true, "departmentVersions": { "PRIMARY": n, "SECONDARY": n }, "employees": [...] }`. It revalidates every row against current Employee Master data, requires the caller to supply current roster versions for each included department, and appends rows in contiguous employee-order sequence. It then commits department version changes, employee records, initial department history and per-employee audit events in one D1 batch transaction. Any constraint or version failure rejects the transaction rather than accepting a partial batch.
 
 The current commit workflow intentionally appends only; inserting rows into the middle of an existing roster remains a separate reorder workflow. It is not an Excel file parser: workbook-to-JSON conversion and a UI confirmation step are still required. Preview first, then obtain the latest department roster versions, then commit. Keep using synthetic records until repository privacy and deployment security review are complete.
+
+## Monthly payroll preview and versioned draft
+
+Apply migration `0015_group_insurance_bill_snapshot.sql` after migrations `0002`–`0014`. The baseline `database/schema.sql` also includes the new column for fresh databases.
+
+- `GET /api/payroll/rates?salaryMonth=YYYY-MM` returns the effective rate set for that month.
+- `POST /api/payroll/rates` accepts `effectiveFrom` (YYYY-MM-DD), `daPercentBp`, `hraPercentBp`, `taAmount`, and `groupInsuranceAmount`. Rate history is append-only and must be entered chronologically.
+- `POST /api/payroll/inputs` upserts a month's employee-specific GPF, NDST, Income Tax, other deductions, other allowances, approved difference amount and salary-payable flag. Each write is audited.
+- `POST /api/payroll/preview` accepts `departmentCode` and `salaryMonth`. It uses effective pay/pension history, rate sets, monthly inputs, Group Insurance exemptions and the shared payroll-core calculation. Missing pay/pension history blocks the preview.
+- GPF carries forward from the latest input in the current financial year (April onward). NDST carries forward from the previous available month unless an input exists for the selected month.
+- PT is calculated from the shared monthly schedule. DCPS/NPS is calculated as 10% of Basic plus rounded DA. Group Insurance is included as a separate deduction and employee exemptions are respected.
+- `POST /api/payroll/drafts` recalculates on the server, checks role-wise Gross and department totals, then saves an independent DRAFT version with employee line snapshots, rate snapshot, Kirda role summaries and reconciliation records.
+
+A DRAFT is not a Monthly Review approval, Approval Checklist completion, Final Lock, PDF generation or Google Drive archive. These remain separate pending workflows. Do not apply migration 0015 to production until a verified pre-migration backup exists.
