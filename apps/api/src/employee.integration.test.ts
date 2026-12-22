@@ -553,3 +553,50 @@ test("Employee Master import preview detects duplicate records and never writes 
     assert.equal(count?.n, 1);
   } finally { await mf.dispose(); }
 });
+
+
+test("D1 integration: confirmed bulk import appends atomically to both departments with history and audit", async () => {
+  const { mf, db, bindings } = await setup();
+  try {
+    const versions = await db.prepare("SELECT code,row_version FROM departments ORDER BY code").all<{code:string;row_version:number}>();
+    const departmentVersions = Object.fromEntries((versions.results ?? []).map(row=>[row.code,row.row_version]));
+    const response = await call(bindings,"/api/employees/import/commit","POST",{
+      confirm:true,departmentVersions,
+      employees:[employee("bulk-p1",1,"PRIMARY"),employee("bulk-p2",2,"PRIMARY"),employee("bulk-s1",1,"SECONDARY")]
+    });
+    assert.equal(response.status,201);
+    const result=await response.json() as {imported:boolean;totalRows:number};
+    assert.equal(result.imported,true);
+    assert.equal(result.totalRows,3);
+    const counts=await db.prepare("SELECT d.code,COUNT(e.id) AS n FROM departments d LEFT JOIN employees e ON e.department_id=d.id GROUP BY d.code ORDER BY d.code").all<{code:string;n:number}>();
+    assert.deepEqual(counts.results?.map(row=>[row.code,row.n]),[["PRIMARY",2],["SECONDARY",1]]);
+    const history=await db.prepare("SELECT COUNT(*) AS n FROM employee_department_history").first<{n:number}>();
+    const audit=await db.prepare("SELECT COUNT(*) AS n FROM audit_events WHERE action='BULK_IMPORT_CREATE'").first<{n:number}>();
+    assert.equal(history?.n,3);
+    assert.equal(audit?.n,3);
+  } finally { await mf.dispose(); }
+});
+
+test("D1 integration: bulk import rejects stale versions, non-append order and duplicate IDs without partial writes", async () => {
+  const { mf, db, bindings } = await setup();
+  try {
+    await call(bindings,"/api/employees","POST",employee("bulk-existing",1));
+    const primary=await db.prepare("SELECT row_version FROM departments WHERE code='PRIMARY'").first<{row_version:number}>();
+    const secondary=await db.prepare("SELECT row_version FROM departments WHERE code='SECONDARY'").first<{row_version:number}>();
+    const versions={PRIMARY:primary!.row_version,SECONDARY:secondary!.row_version};
+    const stale=await call(bindings,"/api/employees/import/commit","POST",{
+      confirm:true,departmentVersions:{...versions,PRIMARY:1},employees:[employee("bulk-stale",2)]
+    });
+    assert.equal(stale.status,409);
+    const wrongOrder=await call(bindings,"/api/employees/import/commit","POST",{
+      confirm:true,departmentVersions:versions,employees:[employee("bulk-order",3)]
+    });
+    assert.equal(wrongOrder.status,400);
+    const duplicate=await call(bindings,"/api/employees/import/commit","POST",{
+      confirm:true,departmentVersions:versions,employees:[employee("bulk-existing",2)]
+    });
+    assert.equal(duplicate.status,409);
+    const count=await db.prepare("SELECT COUNT(*) AS n FROM employees").first<{n:number}>();
+    assert.equal(count?.n,1);
+  } finally { await mf.dispose(); }
+});
