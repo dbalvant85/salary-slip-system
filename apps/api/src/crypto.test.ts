@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { encryptSensitiveValue } from "./crypto.js";
+import { decryptSensitiveValue, encryptSensitiveValue } from "./crypto.js";
 
 test("AES-GCM encryption stores an opaque versioned envelope", async () => {
   const key = btoa(String.fromCharCode(...new Uint8Array(32).fill(7)));
@@ -20,4 +20,32 @@ test("AES-GCM encryption rejects empty and oversized values", async () => {
   const key = btoa(String.fromCharCode(...new Uint8Array(32).fill(3)));
   await assert.rejects(() => encryptSensitiveValue("  ", key));
   await assert.rejects(() => encryptSensitiveValue("x".repeat(129), key));
+});
+
+
+test("AES-GCM decryption round-trips sensitive values with the correct key", async () => {
+  const key = btoa(String.fromCharCode(...new Uint8Array(32).fill(11)));
+  const plaintext = "BANK-ACCOUNT-123456";
+  const envelope = await encryptSensitiveValue(plaintext, key);
+  assert.equal(await decryptSensitiveValue(envelope, key), plaintext);
+});
+
+test("AES-GCM decryption rejects a wrong key and tampered ciphertext", async () => {
+  const key = btoa(String.fromCharCode(...new Uint8Array(32).fill(12)));
+  const wrongKey = btoa(String.fromCharCode(...new Uint8Array(32).fill(13)));
+  const envelope = await encryptSensitiveValue("SYNTHETIC-ACCOUNT", key);
+  await assert.rejects(() => decryptSensitiveValue(envelope, wrongKey), /authentication failed/);
+  const parts = envelope.split(":");
+  const bytes = Uint8Array.from(atob(parts[2].replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-parts[2].length%4)%4)),c=>c.charCodeAt(0));
+  bytes[0] ^= 1;
+  const binary = String.fromCharCode(...bytes);
+  parts[2] = btoa(binary).replace(/\\+/g,"-").replace(/\\//g,"_").replace(/=+$/g,"");
+  await assert.rejects(() => decryptSensitiveValue(parts.join(":"), key), /authentication failed/);
+});
+
+test("AES-GCM decryption rejects malformed envelopes and invalid keys", async () => {
+  const key = btoa(String.fromCharCode(...new Uint8Array(32).fill(14)));
+  await assert.rejects(() => decryptSensitiveValue("v2:abc:def", key), /Unsupported/);
+  await assert.rejects(() => decryptSensitiveValue("v1:abc:def", key), /malformed/);
+  await assert.rejects(() => decryptSensitiveValue("v1:AAAAAAAAAAAAAAAA:AAAAAAAAAAAAAAAAAAAAAA", btoa("short")), /32-byte key/);
 });
