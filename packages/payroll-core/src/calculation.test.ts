@@ -90,3 +90,11 @@ test("rounds July incremented basic to nearest 100", () => {
   assert.equal(roundIncrementedBasic(10000), 10300);
   assert.equal(roundIncrementedBasic(10100), 10400);
 });
+
+test("includes Group Insurance separately in total deductions without double counting",()=>{
+ const result=calculateSalary({payCommission:"7TH_CPC",basicPay:30000,daPercentBp:0,hraPercentBp:0,
+  taAmount:1350,pensionType:"GPF",gpfAmount:1000,groupInsuranceAmount:250});
+ assert.equal(result.groupInsuranceAmount,250);
+ assert.equal(result.totalDeductions,1250);
+ assert.equal(result.netSalary,result.grossAmount-1250);
+});
