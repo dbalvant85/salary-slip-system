@@ -174,3 +174,10 @@ This verifier is deliberately not wired to production D1 and cannot promote, ove
 - `POST /api/employees/import/preview` accepts `{ "employees": [...] }` with 1–500 records. It validates each row, checks Sevarth IDs against the current Employee Master and detects duplicates inside the submitted batch. The response includes row-level errors and counts.
 
 Import preview is read-only: it never inserts, updates, reorders or approves employee records. A separate Administrator-reviewed commit workflow, Excel workbook parsing, bulk transactional insert, and import audit/backup are still required before bulk upload is enabled. Use synthetic sample values only during development.
+
+
+### Administrator-confirmed bulk import commit
+
+`POST /api/employees/import/commit` accepts `{ "confirm": true, "departmentVersions": { "PRIMARY": n, "SECONDARY": n }, "employees": [...] }`. It revalidates every row against current Employee Master data, requires the caller to supply current roster versions for each included department, and appends rows in contiguous employee-order sequence. It then commits department version changes, employee records, initial department history and per-employee audit events in one D1 batch transaction. Any constraint or version failure rejects the transaction rather than accepting a partial batch.
+
+The current commit workflow intentionally appends only; inserting rows into the middle of an existing roster remains a separate reorder workflow. It is not an Excel file parser: workbook-to-JSON conversion and a UI confirmation step are still required. Preview first, then obtain the latest department roster versions, then commit. Keep using synthetic records until repository privacy and deployment security review are complete.
