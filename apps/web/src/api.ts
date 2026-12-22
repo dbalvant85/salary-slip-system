@@ -83,3 +83,20 @@ export const commitEmployeeImport=(token:string,employees:EmployeeDraft[],depart
 
 export const reorderDepartmentEmployees=(token:string,department:Department,baseVersion:number,employeeIds:string[])=>api<{updated:boolean;department:Department;rowVersion:number;count:number}>(`/api/departments/${department}/employees/reorder`,token,{method:"POST",body:JSON.stringify({baseVersion,employeeIds})});
 export const transferEmployee=(token:string,id:string,payload:{baseVersion:number;sourceDepartmentCode:Department;targetDepartmentCode:Department;sourceDepartmentVersion:number;targetDepartmentVersion:number;targetEmployeeOrder:number;effectiveDate:string;reason:string})=>api<{transferred:boolean;employeeRowVersion:number;sourceDepartmentVersion:number;targetDepartmentVersion:number}>(`/api/employees/${encodeURIComponent(id)}/department-transfer`,token,{method:"POST",body:JSON.stringify(payload)});
+
+export interface PayrollRate {id:string;effective_from:string;effective_to:string|null;da_percent_bp:number;hra_percent_bp:number;ta_amount:number;group_insurance_amount:number}
+export interface MonthlySalaryLine {
+ employeeId:string;employeeOrder:number;employeeNameMr:string;designationCode:string;salaryPayable:boolean;
+ basicPay:number;gradePay:number;daAmount:number;hraAmount:number;taAmount:number;
+ approvedDifferenceAmount:number;otherAllowancesAmount:number;grossAmount:number;
+ gpfAmount:number;ndstAmount:number;dcpsNpsAmount:number;ptaxAmount:number;incomeTaxAmount:number;
+ otherDeductionsAmount:number;groupInsuranceAmount:number;totalDeductions:number;netSalary:number;rtgsAmount:number;chequeAmount:number;
+}
+export interface MonthlySalaryPreview {
+ salaryMonth:string;departmentCode:Department;lines:MonthlySalaryLine[];
+ roleSummaries:Array<{roleGroupCode:string;roleGroupLabelMr:string;employeeCount:number;grossAmount:number}>;
+ totals:{gross:number;deductions:number;net:number;rtgs:number;cheque:number};
+}
+export const getPayrollRate=(token:string,salaryMonth:string)=>api<{rate:PayrollRate|null}>(`/api/payroll/rates?salaryMonth=${salaryMonth}`,token);
+export const savePayrollRate=(token:string,payload:{effectiveFrom:string;daPercentBp:number;hraPercentBp:number;taAmount:number;groupInsuranceAmount:number})=>api<{created:boolean;id:string}>("/api/payroll/rates",token,{method:"POST",body:JSON.stringify(payload)});
+export const previewMonthlySalary=(token:string,departmentCode:Department,salaryMonth:string)=>api<{preview:MonthlySalaryPreview;rateSetId:string;employeeCount:number;missingPayCount:number}>("/api/payroll/preview",token,{method:"POST",body:JSON.stringify({departmentCode,salaryMonth})});
