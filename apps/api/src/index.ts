@@ -366,6 +366,9 @@ export default {
     let body:any;try{body=await request.json();}catch{return json({error:"Invalid JSON"},400);}
     if(!["PRIMARY","SECONDARY"].includes(body?.departmentCode)||!/^\\d{4}-(0[1-9]|1[0-2])$/.test(body?.salaryMonth??""))
       return json({error:"Valid departmentCode and salaryMonth are required."},400);
+    if(body.page2Note!==undefined && (typeof body.page2Note!=="string" || body.page2Note.length>2000))
+      return json({error:"Page 2 note must be text up to 2000 characters."},400);
+    const page2Note=(body.page2Note??"").trim();
     const monthStart=body.salaryMonth+"-01";
     const monthNumber=Number(body.salaryMonth.slice(5,7));
     const fiscalStart=(monthNumber>=4?body.salaryMonth.slice(0,4):String(Number(body.salaryMonth.slice(0,4))-1))+"-04";
@@ -496,6 +499,10 @@ export default {
     const dept=await env.DB.prepare("SELECT id FROM departments WHERE code=?1 AND is_active=1").bind(body.departmentCode).first<{id:string}>();
     if(!dept)return json({error:"Department not found."},404);
     const roster=await env.DB.prepare(`SELECT e.id,e.employee_order,e.full_name_mr,e.designation_code,
+      (SELECT bh.account_number_encrypted FROM employee_bank_history bh WHERE bh.employee_id=e.id
+        AND bh.effective_from<=?1 AND (bh.effective_to IS NULL OR bh.effective_to>=?1)
+        ORDER BY bh.effective_from DESC LIMIT 1) AS bank_account_encrypted,
+      ph.gpf_account_encrypted AS gpf_account_encrypted,
       p.pay_commission,p.basic_pay,p.grade_pay,ph.pension_type,
       COALESCE(mi.gpf_amount,(SELECT m2.gpf_amount FROM monthly_employee_inputs m2 WHERE m2.employee_id=e.id AND m2.salary_month>=?4 AND m2.salary_month<=?2 ORDER BY m2.salary_month DESC LIMIT 1),0) AS gpf_amount,
       COALESCE(mi.ndst_amount,(SELECT m2.ndst_amount FROM monthly_employee_inputs m2 WHERE m2.employee_id=e.id AND m2.salary_month<?2 ORDER BY m2.salary_month DESC LIMIT 1),0) AS ndst_amount,
@@ -538,20 +545,22 @@ export default {
       ["DEPARTMENT_TOTALS",preview.totals.gross,preview.lines.reduce((sum,line)=>sum+line.grossAmount,0)]
     ];
     const statements:D1PreparedStatement[]=[
-      env.DB.prepare(`INSERT INTO salary_bill_runs(id,department_id,salary_month,version_number,status,gross_total,deductions_total,net_total,created_at)
-        VALUES(?1,?2,?3,?4,'DRAFT',?5,?6,?7,?8)`).bind(billId,dept.id,body.salaryMonth,v,preview.totals.gross,preview.totals.deductions,preview.totals.net,now),
+      env.DB.prepare(`INSERT INTO salary_bill_runs(id,department_id,salary_month,version_number,status,gross_total,deductions_total,net_total,page2_note_snapshot,created_at)
+        VALUES(?1,?2,?3,?4,'DRAFT',?5,?6,?7,?8,?9)`).bind(billId,dept.id,body.salaryMonth,v,preview.totals.gross,preview.totals.deductions,preview.totals.net,page2Note,now),
       env.DB.prepare(`INSERT INTO monthly_rate_snapshots(id,bill_run_id,da_percent_bp,hra_percent_bp,ta_amount,group_insurance_amount,source_rate_set_id)
         VALUES(?1,?2,?3,?4,?5,?6,?7)`).bind(crypto.randomUUID(),billId,rate.da_percent_bp,rate.hra_percent_bp,rate.ta_amount,rate.group_insurance_amount,rate.id),
       ...preview.lines.map(line=>env.DB.prepare(`INSERT INTO salary_bill_lines
         (id,bill_run_id,employee_id,employee_order_snapshot,employee_name_mr_snapshot,designation_snapshot,
          basic_pay,grade_pay,da_amount,hra_amount,ta_amount,approved_difference_amount,other_allowances_amount,gross_amount,
          gpf_amount,ndst_amount,dcps_nps_amount,ptax_amount,income_tax_amount,other_deductions_amount,group_insurance_amount,
-         total_deductions,net_salary,salary_payable)
-        VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24)`)
+         total_deductions,net_salary,salary_payable,bank_account_encrypted_snapshot,gpf_account_encrypted_snapshot)
+        VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25,?26)`)
         .bind(crypto.randomUUID(),billId,line.employeeId,line.employeeOrder,line.employeeNameMr,line.designationCode,
           line.basicPay,line.gradePay,line.daAmount,line.hraAmount,line.taAmount,line.approvedDifferenceAmount,line.otherAllowancesAmount,
           line.grossAmount,line.gpfAmount,line.ndstAmount,line.dcpsNpsAmount,line.ptaxAmount,line.incomeTaxAmount,line.otherDeductionsAmount,
-          line.groupInsuranceAmount,line.totalDeductions,line.netSalary,line.salaryPayable?1:0)),
+          line.groupInsuranceAmount,line.totalDeductions,line.netSalary,line.salaryPayable?1:0,
+          employees.find(e=>e.id===line.employeeId)?.bank_account_encrypted??null,
+          employees.find(e=>e.id===line.employeeId)?.gpf_account_encrypted??null)),
       ...preview.roleSummaries.map(row=>env.DB.prepare(`INSERT INTO kirda_role_summary(id,bill_run_id,role_group_code,role_group_label_mr,gross_total,employee_count)
         VALUES(?1,?2,?3,?4,?5,?6)`).bind(crypto.randomUUID(),billId,row.roleGroupCode,row.roleGroupLabelMr,row.grossAmount,row.employeeCount)),
       ...reconciliationChecks.map(([code,expected,actual])=>env.DB.prepare(`INSERT INTO salary_bill_reconciliation
