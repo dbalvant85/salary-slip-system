@@ -25,11 +25,11 @@ export default function ApprovalChecklist({token,billRunId}:Props){
   {data&&<p className="monthly-info">Draft V{data.bill.version_number} · {data.bill.department_name} · {data.bill.salary_month} · स्थिती: {data.bill.status}</p>}
   <div className="review-checks">{items.map(([code,label])=>{const done=completed.has(code);const pdf=code.startsWith("PDF_");return <div className="review-check" key={code}>
    {done?<CheckCircle2 className="review-ok" size={19}/>:<AlertTriangle className="review-fail" size={19}/>}
-   <div><b>{label}</b><small>{done?"तपासणी नोंदवली":pdf?"मूळ नमुन्यानुसार PDF तयार झाल्यावरच तपासता येईल":"Server validation नंतर पुष्टी करा"}</small></div>
+   <div><b>{label}</b><small>{done?"तपासणी नोंदवली":pdf?"नेमका २ पानांचा Professional PDF तयार झाल्यावरच तपासता येईल":"Server validation नंतर पुष्टी करा"}</small></div>
    <button className="secondary" disabled={busy||done||pdf} onClick={()=>void confirm(code)}>{done?"पूर्ण":"पुष्टी करा"}</button>
   </div>;})}</div>
   {error&&<p className="error">{error}</p>}
-  <p className="form-hint">Final Lock सध्या बंद आहे. दोन्ही मूळ नमुन्याशी जुळणारे PDF पृष्ठ तयार होऊन त्यांचे SHA-256 integrity verification पूर्ण झाल्यानंतरच PDF तपासणी व Final Lock सक्षम होतील. त्यामुळे अपूर्ण PDF वर बिल Lock होणार नाही.</p>
+  <p className="form-hint">Final Lock सध्या बंद आहे. नेमका २ पानांचा Professional PDF तयार होऊन दोन्ही पानांचे व संपूर्ण PDF चे SHA-256 integrity verification पूर्ण झाल्यानंतरच PDF तपासणी व Final Lock सक्षम होतील. सर्व माहिती वाचण्याजोगी बसत नसेल तर PDF तयार होणार नाही आणि Capacity Error दाखवला जाईल. त्यामुळे अपूर्ण PDF वर बिल Lock होणार नाही.</p>
   <div className="review-actions"><span className="status">{completed.size}/8 तपासण्या पूर्ण</span><button className="primary" disabled><LockKeyhole size={15}/> Final Lock (PDF बाकी)</button></div>
  </section>;
 }
