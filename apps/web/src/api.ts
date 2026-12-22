@@ -74,7 +74,7 @@ export async function addEmployeeHistory(token:string,id:string,kind:HistoryKind
  return api<{created:boolean;historyId:string;rowVersion:number}>(`/api/employees/${encodeURIComponent(id)}/history/${kind}`,token,{method:"POST",body:JSON.stringify(payload)});
 }
 
-export interface DepartmentVersion {code:Department;name_mr:string;row_version:number}
+export interface DepartmentVersion {code:Department;name_mr:string;is_active:number;row_version:number}
 export const getDepartments=(token:string)=>api<{departments:DepartmentVersion[]}>("/api/departments",token);
 export interface ImportPreviewRow {rowNumber:number;employee:Record<string,unknown>;errors:string[]}
 export interface ImportPreview {valid:boolean;totalRows:number;validRows:number;invalidRows:number;duplicateSevarthIds:string[];rows:ImportPreviewRow[]}
