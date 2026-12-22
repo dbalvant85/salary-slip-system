@@ -147,6 +147,7 @@ CREATE TABLE salary_bill_lines (
   ptax_amount INTEGER NOT NULL DEFAULT 0,
   income_tax_amount INTEGER NOT NULL DEFAULT 0,
   other_deductions_amount INTEGER NOT NULL DEFAULT 0,
+  group_insurance_amount INTEGER NOT NULL DEFAULT 0 CHECK (group_insurance_amount >= 0),
   total_deductions INTEGER NOT NULL DEFAULT 0,
   net_salary INTEGER NOT NULL DEFAULT 0,
   salary_payable INTEGER NOT NULL DEFAULT 1 CHECK (salary_payable IN (0,1)),
