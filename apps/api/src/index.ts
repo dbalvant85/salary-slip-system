@@ -1,9 +1,14 @@
 import { validDate, validateEmployee } from "./validation.js";
-import { encryptSensitiveValue, hashAdministratorPin, verifyAdministratorPin, randomToken, hashSessionToken } from "./crypto.js";
+import { encryptSensitiveValue, hashAdministratorPin, verifyAdministratorPin, randomToken, hashSessionToken, randomOtp, hashRecoveryOtp } from "./crypto.js";
 export interface Env {
   DB: D1Database;
   ADMIN_SETUP_TOKEN: string;
   DATA_ENCRYPTION_KEY: string;
+  GMAIL_OAUTH_CLIENT_ID?: string;
+  GMAIL_OAUTH_CLIENT_SECRET?: string;
+  GMAIL_OAUTH_REFRESH_TOKEN?: string;
+  ADMIN_RECOVERY_EMAIL?: string;
+  OTP_HMAC_KEY?: string;
 }
 type EmployeeStatus = "ACTIVE" | "RETIRED" | "RELEASED";
 type EmployeeClass = "CLASS_3" | "CLASS_4";
@@ -19,7 +24,60 @@ type EmployeeUpdate = Omit<EmployeeCreate, "id" | "status" | "retirementDate" | 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
   status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" }
 });
-export default {
+
+function base64UrlUtf8(value: string): string {
+  const bytes = new TextEncoder().encode(value);
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/g, "");
+}
+
+async function sendRecoveryOtp(env: Env, otp: string): Promise<boolean> {
+  const { GMAIL_OAUTH_CLIENT_ID, GMAIL_OAUTH_CLIENT_SECRET, GMAIL_OAUTH_REFRESH_TOKEN, ADMIN_RECOVERY_EMAIL } = env;
+  if (!GMAIL_OAUTH_CLIENT_ID || !GMAIL_OAUTH_CLIENT_SECRET || !GMAIL_OAUTH_REFRESH_TOKEN ||
+      !ADMIN_RECOVERY_EMAIL || !env.OTP_HMAC_KEY || env.OTP_HMAC_KEY.length < 32) return false;
+  try {
+    const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        client_id: GMAIL_OAUTH_CLIENT_ID,
+        client_secret: GMAIL_OAUTH_CLIENT_SECRET,
+        refresh_token: GMAIL_OAUTH_REFRESH_TOKEN,
+        grant_type: "refresh_token"
+      })
+    });
+    if (!tokenResponse.ok) return false;
+    const tokenData = await tokenResponse.json() as { access_token?: string };
+    if (!tokenData.access_token) return false;
+    const subject = "Salary Slip System - Administrator PIN Recovery";
+    const body = [
+      "Your Salary Slip System Administrator PIN recovery code is: " + otp,
+      "",
+      "This code expires in 10 minutes and can be used once.",
+      "If you did not request this code, ignore this email. Do not share the code."
+    ].join("\\r\\n");
+    const mime = [
+      "To: " + ADMIN_RECOVERY_EMAIL,
+      "From: " + ADMIN_RECOVERY_EMAIL,
+      "Subject: " + subject,
+      "MIME-Version: 1.0",
+      "Content-Type: text/plain; charset=UTF-8",
+      "Content-Transfer-Encoding: 8bit",
+      "",
+      body
+    ].join("\\r\\n");
+    const sendResponse = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
+      method: "POST",
+      headers: { authorization: "Bearer " + tokenData.access_token, "content-type": "application/json" },
+      body: JSON.stringify({ raw: base64UrlUtf8(mime) })
+    });
+    return sendResponse.ok;
+  } catch {
+    return false;
+  }
+}
+\nexport default {
  async fetch(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
   if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "salary-slip-api" });
@@ -64,6 +122,72 @@ export default {
     await env.DB.prepare("INSERT INTO audit_events (id,actor_id,entity_type,entity_id,action,after_json,occurred_at) VALUES (?1,'administrator','ADMIN_SECURITY',?2,'LOGIN',?3,?4)").bind(crypto.randomUUID(),sessionId,JSON.stringify({expiresAt}),now).run();
     return json({authenticated:true,token,tokenType:"Bearer",expiresAt,administratorId:"administrator"});
   }
+
+  if (url.pathname === "/api/auth/recovery/request" && request.method === "POST") {
+    const configured = env.GMAIL_OAUTH_CLIENT_ID && env.GMAIL_OAUTH_CLIENT_SECRET &&
+      env.GMAIL_OAUTH_REFRESH_TOKEN && env.ADMIN_RECOVERY_EMAIL &&
+      env.OTP_HMAC_KEY && env.OTP_HMAC_KEY.length >= 32;
+    if (!configured) return json({error:"Recovery email service is not configured."},503);
+    const nowMs = Date.now(), now = new Date(nowMs).toISOString();
+    const cutoff = new Date(nowMs - 60_000).toISOString();
+    const recent = await env.DB.prepare("SELECT id FROM administrator_otp_challenges WHERE created_at>?1 ORDER BY created_at DESC LIMIT 1")
+      .bind(cutoff).first<{id:string}>();
+    if (recent) return json({error:"Please wait before requesting another recovery code."},429);
+    const credential = await env.DB.prepare("SELECT id FROM administrator_credentials WHERE id='administrator'").first();
+    if (!credential) return json({error:"Administrator setup is required."},503);
+    const challengeId = randomToken(), otp = randomOtp();
+    const otpHmac = await hashRecoveryOtp(otp, env.OTP_HMAC_KEY!, challengeId);
+    const expiresAt = new Date(nowMs + 10 * 60_000).toISOString();
+    try {
+      await env.DB.prepare("INSERT INTO administrator_otp_challenges (id,otp_hmac,created_at,expires_at,attempts,delivery_status) VALUES (?1,?2,?3,?4,0,'PENDING')")
+        .bind(challengeId,otpHmac,now,expiresAt).run();
+    } catch { return json({error:"Recovery request could not be created."},503); }
+    const sent = await sendRecoveryOtp(env,otp);
+    await env.DB.prepare("UPDATE administrator_otp_challenges SET delivery_status=?1,used_at=CASE WHEN ?1='FAILED' THEN ?2 ELSE used_at END WHERE id=?3 AND delivery_status='PENDING'")
+      .bind(sent?"SENT":"FAILED",now,challengeId).run();
+    if (!sent) return json({error:"Recovery email could not be sent. Contact the system administrator."},503);
+    return json({requested:true,challengeId,expiresAt,message:"A recovery code has been sent to the registered Administrator email."});
+  }
+
+  if (url.pathname === "/api/auth/recovery/complete" && request.method === "POST") {
+    let body:any; try { body=await request.json(); } catch { return json({error:"Invalid JSON"},400); }
+    if (typeof body?.challengeId !== "string" || typeof body?.otp !== "string" ||
+        !/^[0-9]{6}$/.test(body.otp) || typeof body?.newPin !== "string" ||
+        !/^[0-9]{6,12}$/.test(body.newPin)) {
+      return json({error:"A valid recovery challenge, six-digit OTP and 6–12 digit new PIN are required."},400);
+    }
+    if (!env.OTP_HMAC_KEY || env.OTP_HMAC_KEY.length < 32) return json({error:"Recovery service is not configured."},503);
+    const challenge = await env.DB.prepare("SELECT id,otp_hmac,expires_at,attempts,used_at,delivery_status FROM administrator_otp_challenges WHERE id=?1")
+      .bind(body.challengeId).first<{id:string;otp_hmac:string;expires_at:string;attempts:number;used_at:string|null;delivery_status:string}>();
+    const now = new Date().toISOString();
+    if (!challenge || challenge.used_at || challenge.delivery_status!=="SENT" || challenge.expires_at<=now || challenge.attempts>=5) {
+      return json({error:"Recovery code is invalid, expired, or already used. Request a new code."},400);
+    }
+    const supplied = await hashRecoveryOtp(body.otp,env.OTP_HMAC_KEY,challenge.id);
+    let diff=0;
+    for(let i=0;i<Math.max(supplied.length,challenge.otp_hmac.length);i++)
+      diff |= (supplied.charCodeAt(i)||0) ^ (challenge.otp_hmac.charCodeAt(i)||0);
+    if(diff!==0) {
+      await env.DB.prepare("UPDATE administrator_otp_challenges SET attempts=attempts+1 WHERE id=?1 AND used_at IS NULL AND attempts<5 AND expires_at>?2")
+        .bind(challenge.id,now).run();
+      return json({error:"Incorrect recovery code.",remainingAttempts:Math.max(0,4-challenge.attempts)},401);
+    }
+    const hashed=await hashAdministratorPin(body.newPin);
+    const usedAt=new Date().toISOString();
+    const results=await env.DB.batch([
+      env.DB.prepare("UPDATE administrator_otp_challenges SET used_at=?1 WHERE id=?2 AND otp_hmac=?3 AND used_at IS NULL AND delivery_status='SENT' AND attempts<5 AND expires_at>?1")
+        .bind(usedAt,challenge.id,challenge.otp_hmac),
+      env.DB.prepare("UPDATE administrator_credentials SET pin_salt=?1,pin_hash=?2,hash_iterations=?3,updated_at=?4 WHERE id='administrator' AND EXISTS (SELECT 1 FROM administrator_otp_challenges WHERE id=?5 AND used_at=?4)")
+        .bind(hashed.salt,hashed.hash,hashed.iterations,usedAt,challenge.id),
+      env.DB.prepare("UPDATE administrator_auth_state SET failed_attempts=0,locked_until=NULL,updated_at=?1 WHERE id='administrator'"),
+      env.DB.prepare("UPDATE administrator_sessions SET revoked_at=?1 WHERE revoked_at IS NULL"),
+      env.DB.prepare("INSERT INTO audit_events (id,actor_id,entity_type,entity_id,action,after_json,occurred_at) SELECT ?1,'administrator','ADMIN_SECURITY','administrator','PIN_RESET_BY_OTP',?2,?3 WHERE EXISTS (SELECT 1 FROM administrator_otp_challenges WHERE id=?4 AND used_at=?3)")
+        .bind(crypto.randomUUID(),JSON.stringify({method:"GMAIL_OTP"}),usedAt,challenge.id)
+    ]);
+    if(!(results[0]?.meta?.changes??0)) return json({error:"Recovery code was already used or expired. Request a new code."},409);
+    return json({pinReset:true,allSessionsRevoked:true,message:"Administrator PIN reset successfully. Sign in with the new PIN."});
+  }
+
   const authorization=request.headers.get("authorization")??"";
   const suppliedToken=authorization.startsWith("Bearer ")?authorization.slice(7):"";
   if(!suppliedToken)return json({error:"Unauthorized"},401);
