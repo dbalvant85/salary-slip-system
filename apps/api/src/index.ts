@@ -1,5 +1,7 @@
 import { validDate, validateEmployee } from "./validation.js";
 import { encryptSensitiveValue, encryptSensitiveValueWithKeyring, hashAdministratorPin, verifyAdministratorPin, randomToken, hashSessionToken, randomOtp, hashRecoveryOtp } from "./crypto.js";
+import { runReEncryptionStep, type ReEncryptionCheckpoint } from "./re-encryption-runner.js";
+import { D1ReEncryptionStore } from "./d1-re-encryption-store.js";
 export interface Env {
   DB: D1Database;
   ADMIN_SETUP_TOKEN: string;
@@ -226,6 +228,105 @@ export default {
     await env.DB.prepare("INSERT INTO audit_events (id,actor_id,entity_type,entity_id,action,occurred_at) VALUES (?1,'administrator','ADMIN_SECURITY',?2,'LOGOUT',?3)").bind(crypto.randomUUID(),session.id,now).run();
     return json({loggedOut:true});
   }
+  if (url.pathname === "/api/security/key-rotation/start" && request.method === "POST") {
+    let body:any; try { body=await request.json(); } catch { return json({error:"Invalid JSON"},400); }
+    if (typeof body?.reason !== "string" || body.reason.trim().length < 8) {
+      return json({error:"A reason of at least 8 characters is required."},400);
+    }
+    if (!env.DATA_ENCRYPTION_KEYS) return json({error:"Versioned encryption keyring is not configured."},503);
+    let activeKeyId:string;
+    try {
+      const ring=JSON.parse(env.DATA_ENCRYPTION_KEYS);
+      if (!ring || typeof ring.activeKeyId!=="string" || !ring.keys || typeof ring.keys[ring.activeKeyId]!=="string")
+        throw new Error("Invalid keyring");
+      activeKeyId=ring.activeKeyId;
+    } catch { return json({error:"Encryption keyring configuration is invalid."},503); }
+    const existing=await env.DB.prepare("SELECT id FROM security_migration_jobs WHERE status='RUNNING' LIMIT 1").first<{id:string}>();
+    if(existing) return json({error:"An encryption migration is already running.",jobId:existing.id},409);
+    const id=crypto.randomUUID(),now=new Date().toISOString();
+    try {
+      await env.DB.batch([
+        env.DB.prepare(`INSERT INTO security_migration_jobs
+          (id,job_type,status,active_key_id,table_index,last_record_id,scanned_count,migrated_count,
+           conflict_count,created_at,updated_at,started_by,reason,row_version)
+          VALUES (?1,'ENCRYPTION_KEY_ROTATION','RUNNING',?2,0,NULL,0,0,0,?3,?3,'administrator',?4,1)`)
+          .bind(id,activeKeyId,now,body.reason.trim()),
+        env.DB.prepare(`INSERT INTO audit_events
+          (id,actor_id,entity_type,entity_id,action,after_json,reason,occurred_at)
+          VALUES (?1,'administrator','SECURITY_MIGRATION',?2,'KEY_ROTATION_STARTED',?3,?4,?5)`)
+          .bind(crypto.randomUUID(),id,JSON.stringify({activeKeyId}),body.reason.trim(),now)
+      ]);
+      return json({created:true,jobId:id,status:"RUNNING",activeKeyId},201);
+    } catch { return json({error:"Migration job could not be created."},409); }
+  }
+
+  const rotationMatch=url.pathname.match(/^\\/api\\/security\\/key-rotation\\/([A-Za-z0-9-]+)(?:\\/(step))?$/);
+  if (rotationMatch && request.method==="GET") {
+    const job=await env.DB.prepare(`SELECT id,job_type,status,active_key_id,table_index,last_record_id,
+      scanned_count,migrated_count,conflict_count,created_at,updated_at,completed_at,reason
+      FROM security_migration_jobs WHERE id=?1`).bind(rotationMatch[1]).first();
+    return job ? json({job}) : json({error:"Migration job not found."},404);
+  }
+  if (rotationMatch && rotationMatch[2]==="step" && request.method==="POST") {
+    const id=rotationMatch[1],leaseToken=randomToken(),nowMs=Date.now();
+    const leaseUntil=new Date(nowMs+120_000).toISOString();
+    const claim=await env.DB.prepare(`UPDATE security_migration_jobs SET lease_token=?1,lease_expires_at=?2,
+      updated_at=?3,row_version=row_version+1
+      WHERE id=?4 AND status='RUNNING'
+        AND (lease_token IS NULL OR lease_expires_at IS NULL OR lease_expires_at<?3)`)
+      .bind(leaseToken,leaseUntil,new Date(nowMs).toISOString(),id).run();
+    if(!(claim.meta.changes??0)) return json({error:"Migration job is unavailable, completed, or currently being processed."},409);
+    const job=await env.DB.prepare(`SELECT table_index,last_record_id,scanned_count,migrated_count
+      FROM security_migration_jobs WHERE id=?1 AND lease_token=?2`).bind(id,leaseToken)
+      .first<{table_index:number;last_record_id:string|null;scanned_count:number;migrated_count:number}>();
+    if(!job) return json({error:"Migration lease could not be acquired."},409);
+    const checkpoint:ReEncryptionCheckpoint={tableIndex:job.table_index,lastRecordId:job.last_record_id,
+      scannedCount:job.scanned_count,migratedCount:job.migrated_count};
+    try {
+      if(!env.DATA_ENCRYPTION_KEYS) throw new Error("Versioned encryption keyring is not configured.");
+      const store=new D1ReEncryptionStore(env.DB,id,leaseToken);
+      const result=await runReEncryptionStep(store,checkpoint,env.DATA_ENCRYPTION_KEYS,env.DATA_ENCRYPTION_KEY);
+      const finishedAt=new Date().toISOString();
+      if(result.status==="CONFLICT") {
+        await env.DB.prepare(`UPDATE security_migration_jobs SET conflict_count=conflict_count+1,
+          lease_token=NULL,lease_expires_at=NULL,updated_at=?1 WHERE id=?2 AND lease_token=?3`)
+          .bind(finishedAt,id,leaseToken).run();
+        return json({status:"CONFLICT",recordId:result.recordId,checkpoint:result.checkpoint},409);
+      }
+      if(result.status==="COMPLETED") {
+        const results=await env.DB.batch([
+          env.DB.prepare(`UPDATE security_migration_jobs SET status='COMPLETED',completed_at=?1,
+            lease_token=NULL,lease_expires_at=NULL,updated_at=?1,row_version=row_version+1
+            WHERE id=?2 AND status='RUNNING' AND lease_token=?3`).bind(finishedAt,id,leaseToken),
+          env.DB.prepare(`INSERT INTO audit_events
+            (id,actor_id,entity_type,entity_id,action,after_json,occurred_at)
+            SELECT ?1,'administrator','SECURITY_MIGRATION',?2,'KEY_ROTATION_COMPLETED',?3,?4
+            WHERE EXISTS (SELECT 1 FROM security_migration_jobs WHERE id=?2 AND status='COMPLETED')`)
+            .bind(crypto.randomUUID(),id,JSON.stringify(result.checkpoint),finishedAt)
+        ]);
+        if(!(results[0]?.meta.changes??0)) return json({error:"Migration completion lost its lease."},409);
+      } else {
+        await env.DB.prepare("UPDATE security_migration_jobs SET lease_token=NULL,lease_expires_at=NULL,updated_at=?1 WHERE id=?2 AND lease_token=?3")
+          .bind(finishedAt,id,leaseToken).run();
+      }
+      return json({status:result.status,checkpoint:result.checkpoint,
+        ...(result.status==="PROGRESSED"?{pageScanned:result.pageScanned,pageMigrated:result.pageMigrated}:{})});
+    } catch {
+      const failedAt=new Date().toISOString();
+      await env.DB.batch([
+        env.DB.prepare(`UPDATE security_migration_jobs SET status='FAILED',lease_token=NULL,lease_expires_at=NULL,
+          updated_at=?1 WHERE id=?2 AND lease_token=?3`).bind(failedAt,id,leaseToken),
+        env.DB.prepare(`INSERT INTO audit_events
+          (id,actor_id,entity_type,entity_id,action,reason,occurred_at)
+          SELECT ?1,'administrator','SECURITY_MIGRATION',?2,'KEY_ROTATION_FAILED',
+            'A migration page failed validation or storage verification; inspect securely before retrying.',?3
+          WHERE EXISTS (SELECT 1 FROM security_migration_jobs WHERE id=?2 AND status='FAILED')`)
+          .bind(crypto.randomUUID(),id,failedAt)
+      ]);
+      return json({error:"Migration step failed safely. No further pages will run; inspect the job and data before starting a new migration."},409);
+    }
+  }
+
   if (url.pathname === "/api/employees" && request.method === "GET") {
     const department = url.searchParams.get("department");
     const status = url.searchParams.get("status") ?? "ACTIVE";
