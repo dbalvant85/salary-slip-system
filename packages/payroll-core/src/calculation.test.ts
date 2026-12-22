@@ -4,7 +4,7 @@ import {
   calculateSalary,
   professionalTaxForMonth,
   roundIncrementedBasic,
-} from "./calculation.js";
+} from "./calculation.ts";
 
 test("calculates DA, HRA, gross, DCPS, deductions, net, RTGS and cheque", () => {
   const result = calculateSalary({
