@@ -37,3 +37,9 @@ Excel import is browser-side workbook parsing followed by API-side validation. P
 - Role-wise Gross summaries are reconciled against employee Gross totals.
 - Save a DRAFT version. The API recalculates from current server data, snapshots employee salary lines and effective rates, persists role summaries and reconciliation records, and assigns an independent version number.
 - DRAFT is not a Monthly Review approval, Final Lock, PDF export, or archived final bill. Those workflows remain separate and must not be represented as complete.
+
+## Approval Checklist (in progress)
+- After saving a DRAFT, the UI loads the persisted bill snapshot and its server reconciliation records.
+- Six financial checklist items can be confirmed only after server-side checks pass.
+- PDF page 1 and page 2 review items are intentionally disabled until exact-template PDF generation and SHA-256 integrity verification are implemented.
+- Final Lock remains disabled in the UI and the API rejects it without both verified PDF page hashes and all eight checklist items. This is deliberate fail-closed behavior, not a completed production lock-and-archive workflow.
