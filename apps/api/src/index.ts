@@ -3,7 +3,7 @@ import { encryptSensitiveValue, encryptSensitiveValueWithKeyring, hashAdministra
 import { runReEncryptionStep, type ReEncryptionCheckpoint } from "./re-encryption-runner.js";
 import { D1ReEncryptionStore } from "./d1-re-encryption-store.js";
 import { previewEmployeeImport } from "./employee-import.js";
-import { buildMonthlySalaryPreview } from "../../../packages/payroll-core/src/monthly-preview.ts";
+import { buildMonthlySalaryPreview } from "../../../packages/payroll-core/src/monthly-preview.js";
 export interface Env {
   DB: D1Database;
   ADMIN_SETUP_TOKEN: string;
