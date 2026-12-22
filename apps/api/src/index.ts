@@ -576,6 +576,7 @@ export default {
     const billId=decodeURIComponent(url.pathname.slice("/api/payroll/bills/".length,-"/review".length));
     if(!billId)return json({error:"Bill ID is required."},400);
     const bill=await env.DB.prepare(`SELECT r.id,r.salary_month,r.version_number,r.status,r.gross_total,r.deductions_total,r.net_total,
+      r.page2_note_snapshot,
       d.code AS department_code,d.name_mr AS department_name
       FROM salary_bill_runs r JOIN departments d ON d.id=r.department_id WHERE r.id=?1`).bind(billId).first<any>();
     if(!bill)return json({error:"Salary bill not found."},404);
