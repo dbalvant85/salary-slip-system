@@ -21,6 +21,7 @@ export interface SalaryInput {
   ndstAmount?: number;
   incomeTaxAmount?: number;
   otherDeductionsAmount?: number;
+  groupInsuranceAmount?: number;
   ptaxAmount?: number;
   salaryPayable?: boolean;
 }
@@ -40,6 +41,7 @@ export interface SalaryResult {
   ptaxAmount: number;
   incomeTaxAmount: number;
   otherDeductionsAmount: number;
+  groupInsuranceAmount: number;
   totalDeductions: number;
   netSalary: number;
   rtgsAmount: number;
@@ -88,7 +90,8 @@ export function calculateSalary(input: SalaryInput): SalaryResult {
     : 0;
   const ptaxAmount = input.ptaxAmount ?? 0;
   const incomeTaxAmount = input.incomeTaxAmount ?? 0;
-  const otherDeductionsAmount = input.otherDeductionsAmount ?? 0;\n  const groupInsuranceAmount = input.groupInsuranceAmount ?? 0;
+  const otherDeductionsAmount = input.otherDeductionsAmount ?? 0;
+  const groupInsuranceAmount = input.groupInsuranceAmount ?? 0;
 
   const amounts: Record<string, number> = {
     approvedDifferenceAmount, otherAllowancesAmount, gpfAmount, ndstAmount,
