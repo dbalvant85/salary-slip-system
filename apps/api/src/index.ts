@@ -576,7 +576,9 @@ export default {
       salary_payable FROM salary_bill_lines WHERE bill_run_id=?1 ORDER BY employee_order_snapshot`).bind(billId).all<any>();
     const recon=await env.DB.prepare("SELECT reconciliation_code,expected_amount,actual_amount,difference_amount,passed FROM salary_bill_reconciliation WHERE bill_run_id=?1 ORDER BY reconciliation_code").bind(billId).all<any>();
     const checklist=await env.DB.prepare("SELECT item_code,item_label_mr,is_passed,checked_at,details_json FROM bill_approval_checklist WHERE bill_run_id=?1 ORDER BY item_code").bind(billId).all<any>();
-    return json({bill,lines:lines.results??[],reconciliation:recon.results??[],checklist:checklist.results??[]});
+    const roles=await env.DB.prepare("SELECT role_group_code,role_group_label_mr,gross_total,employee_count FROM kirda_role_summary WHERE bill_run_id=?1 ORDER BY role_group_code").bind(billId).all<any>();
+    const rateSnapshot=await env.DB.prepare("SELECT da_percent_bp,hra_percent_bp,ta_amount,group_insurance_amount FROM monthly_rate_snapshots WHERE bill_run_id=?1").bind(billId).first<any>();
+    return json({bill,lines:lines.results??[],roleSummaries:roles.results??[],rateSnapshot:rateSnapshot??null,reconciliation:recon.results??[],checklist:checklist.results??[]});
   }
   if(url.pathname.startsWith("/api/payroll/bills/") && url.pathname.endsWith("/checklist") && request.method==="POST"){
     const billId=decodeURIComponent(url.pathname.slice("/api/payroll/bills/".length,-"/checklist".length));
