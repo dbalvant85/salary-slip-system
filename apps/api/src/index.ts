@@ -616,6 +616,7 @@ export default {
         grossAmount:x.gross_amount,gpfAmount:x.gpf_amount,ndstAmount:x.ndst_amount,dcpsNpsAmount:x.dcps_nps_amount,
         ptaxAmount:x.ptax_amount,incomeTaxAmount:x.income_tax_amount,otherDeductionsAmount:x.other_deductions_amount,
         groupInsuranceAmount:x.group_insurance_amount,totalDeductions:x.total_deductions,netSalary:x.net_salary,
+        rtgsAmount:x.net_salary,chequeAmount:x.ndst_amount,
         salaryPayable:x.salary_payable===1,bankAccountNumber:await decode(x.bank_account_encrypted_snapshot),
         gpfAccountNumber:await decode(x.gpf_account_encrypted_snapshot)
       })));
