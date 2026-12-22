@@ -1,0 +1,27 @@
+name: Web UI Build
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/web/**"
+  pull_request:
+    branches: [main]
+    paths:
+      - "apps/web/**"
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/web/package.json
+      - run: npm install
+      - run: npm run build
