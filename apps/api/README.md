@@ -158,3 +158,10 @@ A matching checksum proves that the bytes have not changed since the manifest wa
 ## Bulk account-data re-encryption safety boundary
 
 The prepareReEncryptionBatch helper prepares at most 100 proposed row updates at a time. It decrypts each source record, encrypts it with the active key, and verifies the new ciphertext before returning updates. A corrupt source record, duplicate id, or invalid batch causes the entire preparation call to fail closed. Already-current records are skipped. This helper does not itself write to D1; a production migration runner must apply each prepared update with compare-and-swap conditions, audit the operator and before/after key ids, checkpoint progress, and verify all rows before any retired key is removed.
+
+
+## Isolated backup-restore verification contract
+
+`verifyBackupRestore` is a second-stage verifier layered on top of the SHA-256 manifest check. It requires an adapter that restores the artifact into a newly-created isolated SQLite/D1-compatible database, then runs SQLite `integrity_check`, `foreign_key_check`, schema-version validation, required-table checks and optional expected row-count checks. The isolated database is closed and deleted in a `finally` path on both success and failure.
+
+This verifier is deliberately not wired to production D1 and cannot promote, overwrite or restore the live database. The repository currently defines and tests the safety contract with synthetic adapters; a real Wrangler/D1 isolated restore adapter and deployment-specific restore runbook remain required before claiming end-to-end restore verification. Do not use this contract as evidence that a production backup has been restored successfully.
