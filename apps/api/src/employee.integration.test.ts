@@ -77,3 +77,81 @@ test("D1 integration: duplicate order insertion and stale roster changes are rej
     assert.deepEqual(roster.results?.map(row=>[row.id,row.employee_order]),[["emp-a",1],["emp-b",2]]);
   } finally { await mf.dispose(); }
 });
+
+
+test("D1 integration: pay, bank and pension history are effective-dated and account values stay encrypted", async () => {
+  const { mf, db, bindings } = await setup();
+  try {
+    const created = await call(bindings, "/api/employees", "POST", employee("emp-history", 1));
+    assert.equal(created.status,201);
+
+    const pay1 = await call(bindings,"/api/employees/emp-history/history/pay","POST",{
+      baseVersion:1,effectiveFrom:"2026-07-01",reason:"Initial approved pay",
+      payCommission:"7TH_CPC",basicPay:42000,gradePay:null,payLevel:"S-15",payScale:"41800-132300"
+    });
+    assert.equal(pay1.status,201);
+    const bank = await call(bindings,"/api/employees/emp-history/history/bank","POST",{
+      baseVersion:2,effectiveFrom:"2026-07-01",reason:"Initial approved bank details",
+      bankName:"Sample Bank",branchName:"Sample Branch",accountNumber:"123456789012",ifsc:"ABCD0123456"
+    });
+    assert.equal(bank.status,201);
+    const pension = await call(bindings,"/api/employees/emp-history/history/pension","POST",{
+      baseVersion:3,effectiveFrom:"2026-07-01",reason:"Initial pension setup",
+      pensionType:"NPS",pran:"123456789012"
+    });
+    assert.equal(pension.status,201);
+
+    const pay2 = await call(bindings,"/api/employees/emp-history/history/pay","POST",{
+      baseVersion:4,effectiveFrom:"2027-01-01",reason:"Approved pay revision",
+      payCommission:"7TH_CPC",basicPay:43500,gradePay:null,payLevel:"S-15",payScale:"41800-132300"
+    });
+    assert.equal(pay2.status,201);
+
+    const payRows = await db.prepare("SELECT effective_from,effective_to,basic_pay FROM employee_pay_history WHERE employee_id='emp-history' ORDER BY effective_from").all<{effective_from:string;effective_to:string|null;basic_pay:number}>();
+    assert.deepEqual(payRows.results?.map(x=>[x.effective_from,x.effective_to,x.basic_pay]),[
+      ["2026-07-01","2026-12-31",42000],["2027-01-01",null,43500]
+    ]);
+    const bankRow = await db.prepare("SELECT account_number_encrypted FROM employee_bank_history WHERE employee_id='emp-history'").first<{account_number_encrypted:string}>();
+    assert.ok(bankRow?.account_number_encrypted.startsWith("v1:"));
+    assert.equal(bankRow?.account_number_encrypted.includes("123456789012"),false);
+    const pensionRow = await db.prepare("SELECT pran_encrypted FROM employee_pension_history WHERE employee_id='emp-history'").first<{pran_encrypted:string}>();
+    assert.ok(pensionRow?.pran_encrypted?.startsWith("v1:"));
+    assert.equal(pensionRow?.pran_encrypted?.includes("123456789012"),false);
+
+    const profileResponse = await call(bindings,"/api/employees/emp-history/profile");
+    const profile = await profileResponse.json() as any;
+    assert.equal(profile.employee.row_version,5);
+    assert.equal(profile.payHistory.length,2);
+    assert.equal(profile.bankHistory[0].account_on_file,1);
+    assert.equal("account_number_encrypted" in profile.bankHistory[0],false);
+    assert.equal(profile.pensionHistory[0].has_pran,1);
+    assert.equal("pran_encrypted" in profile.pensionHistory[0],false);
+
+    const stale = await call(bindings,"/api/employees/emp-history/history/pay","POST",{
+      baseVersion:4,effectiveFrom:"2028-01-01",reason:"Stale version attempt",
+      payCommission:"7TH_CPC",basicPay:45000,gradePay:null,payLevel:"S-15",payScale:"41800-132300"
+    });
+    assert.equal(stale.status,409);
+    const audit = await db.prepare("SELECT COUNT(*) AS n FROM audit_events WHERE entity_type LIKE 'EMPLOYEE_%_HISTORY'").first<{n:number}>();
+    assert.equal(audit?.n,4);
+  } finally { await mf.dispose(); }
+});
+
+test("D1 integration: history rejects invalid effective dates and overlapping past changes", async () => {
+  const { mf, db, bindings } = await setup();
+  try {
+    await call(bindings,"/api/employees","POST",employee("emp-effective",1));
+    const first = await call(bindings,"/api/employees/emp-effective/history/pay","POST",{
+      baseVersion:1,effectiveFrom:"2026-07-01",reason:"Initial pay",
+      payCommission:"6TH_CPC",basicPay:30000,gradePay:4300,payLevel:null,payScale:"9300-34800"
+    });
+    assert.equal(first.status,201);
+    const invalid = await call(bindings,"/api/employees/emp-effective/history/pay","POST",{
+      baseVersion:2,effectiveFrom:"2026-06-01",reason:"Backdated edit",
+      payCommission:"6TH_CPC",basicPay:31000,gradePay:4300,payLevel:null,payScale:"9300-34800"
+    });
+    assert.equal(invalid.status,409);
+    const count = await db.prepare("SELECT COUNT(*) AS n FROM employee_pay_history WHERE employee_id='emp-effective'").first<{n:number}>();
+    assert.equal(count?.n,1);
+  } finally { await mf.dispose(); }
+});
