@@ -128,6 +128,83 @@ export default {
       return json({error:"History write failed; no changes were accepted. Check duplicate effective dates and retry with a fresh profile version."},409);
     }
   }
+  const transferMatch = url.pathname.match(/^\/api\/employees\/([A-Za-z0-9-]+)\/department-transfer$/);
+  if (transferMatch && request.method === "POST") {
+    const id = transferMatch[1];
+    let body: {baseVersion:number;sourceDepartmentCode:"PRIMARY"|"SECONDARY";targetDepartmentCode:"PRIMARY"|"SECONDARY";sourceDepartmentVersion:number;targetDepartmentVersion:number;targetEmployeeOrder:number;effectiveDate:string;reason:string};
+    try { body = await request.json() as typeof body; } catch { return json({error:"Invalid JSON"},400); }
+    if (!body || !Number.isSafeInteger(body.baseVersion) || body.baseVersion<1 ||
+        !["PRIMARY","SECONDARY"].includes(body.sourceDepartmentCode) ||
+        !["PRIMARY","SECONDARY"].includes(body.targetDepartmentCode) ||
+        body.sourceDepartmentCode===body.targetDepartmentCode ||
+        !Number.isSafeInteger(body.sourceDepartmentVersion) || body.sourceDepartmentVersion<1 ||
+        !Number.isSafeInteger(body.targetDepartmentVersion) || body.targetDepartmentVersion<1 ||
+        !Number.isSafeInteger(body.targetEmployeeOrder) || body.targetEmployeeOrder<1 ||
+        !validDate(body.effectiveDate) || typeof body.reason!=="string" || body.reason.trim().length<3) {
+      return json({error:"Valid employee/department versions, different departments, target order, effective date and reason are required."},400);
+    }
+    const employee = await env.DB.prepare("SELECT id,department_id,employee_order,row_version,status FROM employees WHERE id=?1").bind(id)
+      .first<{id:string;department_id:string;employee_order:number;row_version:number;status:string}>();
+    if (!employee) return json({error:"Employee not found."},404);
+    if (employee.status!=="ACTIVE") return json({error:"Only active employees can be transferred."},409);
+    if (employee.row_version!==body.baseVersion) return json({error:"Employee version conflict.",currentVersion:employee.row_version},409);
+    const depts = await env.DB.prepare("SELECT id,code,row_version FROM departments WHERE code IN (?1,?2) AND is_active=1")
+      .bind(body.sourceDepartmentCode,body.targetDepartmentCode).all<{id:string;code:string;row_version:number}>();
+    const source=depts.results?.find(d=>d.code===body.sourceDepartmentCode), target=depts.results?.find(d=>d.code===body.targetDepartmentCode);
+    if (!source || !target || employee.department_id!==source.id) return json({error:"Source department does not match the employee's current department."},409);
+    if(source.row_version!==body.sourceDepartmentVersion || target.row_version!==body.targetDepartmentVersion)
+      return json({error:"Department roster version conflict.",sourceVersion:source.row_version,targetVersion:target.row_version},409);
+    const [sourceRoster,targetRoster]=await Promise.all([
+      env.DB.prepare("SELECT id,employee_order FROM employees WHERE department_id=?1 ORDER BY employee_order").bind(source.id).all<{id:string;employee_order:number}>(),
+      env.DB.prepare("SELECT id,employee_order FROM employees WHERE department_id=?1 ORDER BY employee_order").bind(target.id).all<{id:string;employee_order:number}>()
+    ]);
+    const sourceRows=sourceRoster.results??[], targetRows=targetRoster.results??[];
+    if(body.targetEmployeeOrder>targetRows.length+1) return json({error:"Target employee order is outside the allowed range."},400);
+    const maxOrder=Math.max(0,...sourceRows.map(x=>x.employee_order),...targetRows.map(x=>x.employee_order));
+    const offset=maxOrder+sourceRows.length+targetRows.length+10;
+    if(!Number.isSafeInteger(offset*2)) return json({error:"Roster order is outside the supported range."},409);
+    const now=new Date().toISOString(), nextSource=source.row_version+1,nextTarget=target.row_version+1;
+    const statements:D1PreparedStatement[]=[
+      env.DB.prepare("UPDATE departments SET row_version=row_version+1 WHERE id=?1 AND row_version=?2").bind(source.id,body.sourceDepartmentVersion),
+      env.DB.prepare("UPDATE departments SET row_version=row_version+1 WHERE id=?1 AND row_version=?2").bind(target.id,body.targetDepartmentVersion),
+      env.DB.prepare("UPDATE employees SET employee_order=employee_order+?1 WHERE department_id=?2 AND EXISTS (SELECT 1 FROM departments WHERE id=?2 AND row_version=?3)").bind(offset,source.id,nextSource),
+      env.DB.prepare("UPDATE employees SET employee_order=employee_order+?1 WHERE department_id=?2 AND EXISTS (SELECT 1 FROM departments WHERE id=?2 AND row_version=?3)").bind(offset,target.id,nextTarget)
+    ];
+    const remainingSource=sourceRows.filter(x=>x.id!==id);
+    remainingSource.forEach((row,index)=>statements.push(
+      env.DB.prepare("UPDATE employees SET employee_order=?1 WHERE id=?2 AND department_id=?3 AND employee_order>?4").bind(index+1,row.id,source.id,maxOrder)
+    ));
+    statements.push(env.DB.prepare("UPDATE employees SET department_id=?1,employee_order=?2,row_version=row_version+1,updated_at=?3 WHERE id=?4 AND department_id=?5 AND row_version=?6 AND status='ACTIVE'")
+      .bind(target.id,body.targetEmployeeOrder,now,id,source.id,body.baseVersion));
+    const targetFinal=[...targetRows.map(x=>x.id)];
+    targetFinal.splice(body.targetEmployeeOrder-1,0,id);
+    targetFinal.forEach((employeeId,index)=>{
+      if(employeeId!==id) statements.push(env.DB.prepare("UPDATE employees SET employee_order=?1 WHERE id=?2 AND department_id=?3 AND employee_order>?4")
+        .bind(index+1,employeeId,target.id,maxOrder));
+    });
+    const historyId=crypto.randomUUID();
+    statements.push(env.DB.prepare(`INSERT INTO employee_department_history
+      (id,employee_id,from_department_id,to_department_id,effective_date,transfer_reason,approved_by,approved_at)
+      SELECT ?1,?2,?3,?4,?5,?6,'administrator',?7
+      WHERE EXISTS (SELECT 1 FROM employees WHERE id=?2 AND department_id=?4 AND row_version=?8)`)
+      .bind(historyId,id,source.id,target.id,body.effectiveDate,body.reason.trim(),now,body.baseVersion+1));
+    statements.push(env.DB.prepare(`INSERT INTO audit_events
+      (id,actor_id,entity_type,entity_id,action,before_json,after_json,reason,occurred_at)
+      SELECT ?1,'administrator','EMPLOYEE',?2,'DEPARTMENT_TRANSFER',?3,?4,?5,?6
+      WHERE EXISTS (SELECT 1 FROM employees WHERE id=?2 AND department_id=?7 AND row_version=?8)`)
+      .bind(crypto.randomUUID(),id,JSON.stringify({departmentCode:body.sourceDepartmentCode,employeeOrder:employee.employee_order}),
+        JSON.stringify({departmentCode:body.targetDepartmentCode,employeeOrder:body.targetEmployeeOrder,effectiveDate:body.effectiveDate}),
+        body.reason.trim(),now,target.id,body.baseVersion+1));
+    try {
+      const results=await env.DB.batch(statements);
+      if(!(results[0]?.meta?.changes??0) || !(results[1]?.meta?.changes??0) || !(results[4+remainingSource.length]?.meta?.changes??0))
+        return json({error:"Transfer version conflict; reload both department rosters and employee profile."},409);
+      return json({transferred:true,id,from:body.sourceDepartmentCode,to:body.targetDepartmentCode,
+        employeeRowVersion:body.baseVersion+1,sourceDepartmentVersion:nextSource,targetDepartmentVersion:nextTarget,historyId});
+    } catch {
+      return json({error:"Department transfer failed; no changes were accepted. Check effective date and reload both rosters."},409);
+    }
+  }
   const reorderMatch = url.pathname.match(/^\/api\/departments\/(PRIMARY|SECONDARY)\/employees\/reorder$/);
   if (reorderMatch && request.method === "POST") {
     let body: {baseVersion:number; employeeIds:string[]};
