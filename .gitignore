@@ -1,0 +1,36 @@
+# Secrets and environment files
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+credentials/
+service-account*.json
+
+# Local databases and backups
+*.db
+*.sqlite
+*.sqlite3
+*.bak
+*.backup
+backups/
+database-dumps/
+employee-data/
+payroll-data/
+
+# Real payroll exports (never commit)
+*.pdf
+*.xlsx
+*.xls
+*.csv
+
+# Build and editor output
+node_modules/
+dist/
+build/
+.gradle/
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
