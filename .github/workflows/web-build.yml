@@ -10,6 +10,10 @@ on:
     paths:
       - "apps/web/**"
       - ".github/workflows/web-build.yml"
+concurrency:
+  group: web-build-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 jobs:
