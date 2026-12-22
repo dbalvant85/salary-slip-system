@@ -132,10 +132,10 @@ npx wrangler secret put DATA_ENCRYPTION_KEY
 
 The generated value is entered interactively into Wrangler. The old `ADMIN_API_TOKEN` setting is not used. Configure `ADMIN_SETUP_TOKEN` only for one-time setup, then remove it. Do not send either secret in chat or commit it to GitHub.
 
-- Each value uses a fresh 96-bit nonce and is stored as a versioned `v1:nonce:ciphertext` envelope.
+- Legacy records use `v1:nonce:ciphertext`. When `DATA_ENCRYPTION_KEYS` is configured, new records use `v2:key-id:nonce:ciphertext`; each value uses a fresh 96-bit nonce.
 - The key must decode from Base64 to exactly 32 bytes. If it is missing or invalid, account-history writes fail closed with no database write.
 - Employee profile responses expose only account-on-file flags; encrypted account values are never returned.
-- Back up the encryption key securely and separately from database backups. Losing it makes encrypted account values unrecoverable. Key rotation/multi-key decryption is not yet implemented.
+- Back up every active and retained encryption key securely and separately from database backups. Losing a key makes records encrypted with that key unrecoverable.\n- Keyring mode uses the Worker secret `DATA_ENCRYPTION_KEYS`, a JSON object with `activeKeyId` and a `keys` map. New writes use the active key; v2 reads select the key id embedded in each envelope.\n- Retain old keys until every record encrypted with them has been safely re-encrypted and verified. Legacy v1 records require `DATA_ENCRYPTION_KEY` during migration.\n- Safe rotation rollout: create and back up a new 32-byte key; deploy a keyring containing old and new keys with the new key active; verify new writes and old reads; run a separately reviewed and audited re-encryption job; verify row counts and decrypt samples; only then remove retired keys.\n- The API supports keyring-based new encryption and version-aware decryption utilities. A production bulk re-encryption job and end-to-end restore verification are still pending.
 - This is application-layer encryption for the account fields; transport security, access controls, and production key rotation still need a complete security review.
 
 ### Account-history request fields
