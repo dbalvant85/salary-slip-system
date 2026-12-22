@@ -197,13 +197,15 @@ export default {
       env.DB.prepare("UPDATE employees SET employee_order=?1 WHERE id=?2 AND department_id=?3 AND employee_order>?4").bind(index+1,row.id,source.id,maxOrder)
     ));
     statements.push(env.DB.prepare("UPDATE employees SET department_id=?1,employee_order=?2,row_version=row_version+1,updated_at=?3 WHERE id=?4 AND department_id=?5 AND row_version=?6 AND status='ACTIVE'")
-      .bind(target.id,body.targetEmployeeOrder,now,id,source.id,body.baseVersion));
+      .bind(target.id,offset*2,now,id,source.id,body.baseVersion));
     const targetFinal=[...targetRows.map(x=>x.id)];
     targetFinal.splice(body.targetEmployeeOrder-1,0,id);
     targetFinal.forEach((employeeId,index)=>{
       if(employeeId!==id) statements.push(env.DB.prepare("UPDATE employees SET employee_order=?1 WHERE id=?2 AND department_id=?3 AND employee_order>?4")
         .bind(index+1,employeeId,target.id,maxOrder));
     });
+    statements.push(env.DB.prepare("UPDATE employees SET employee_order=?1 WHERE id=?2 AND department_id=?3 AND employee_order=?4")
+      .bind(body.targetEmployeeOrder,id,target.id,offset*2));
     const historyId=crypto.randomUUID();
     statements.push(env.DB.prepare(`INSERT INTO employee_department_history
       (id,employee_id,from_department_id,to_department_id,effective_date,transfer_reason,approved_by,approved_at)
