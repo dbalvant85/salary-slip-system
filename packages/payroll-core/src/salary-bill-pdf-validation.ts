@@ -79,8 +79,11 @@ function isMoney(value: unknown): value is number {
  * Physical page-fit checks must additionally be performed by the renderer using
  * its measured text and row geometry; this function never guesses page capacity.
  */
-export function validateSalaryBillPdfData(data: SalaryBillPdfData): PdfValidationIssue[] {
+export function validateSalaryBillPdfData(data: SalaryBillPdfData | null | undefined): PdfValidationIssue[] {
   const issues: PdfValidationIssue[] = [];
+  if (!data || typeof data !== "object" || !data.bill || typeof data.bill !== "object") {
+    return [{ code: "BILL_SNAPSHOT_MISSING", message: "Immutable bill snapshot is missing or malformed." }];
+  }
   if (!data?.bill?.id) issues.push({ code: "BILL_ID_MISSING", message: "Bill identity is missing." });
   if (!["PRIMARY", "SECONDARY"].includes(data?.bill?.department_code))
     issues.push({ code: "DEPARTMENT_INVALID", message: "Department template is not recognized." });
@@ -103,6 +106,14 @@ export function validateSalaryBillPdfData(data: SalaryBillPdfData): PdfValidatio
       if (!isMoney(line[field]))
         issues.push({ code: "MONEY_INVALID", message: "A salary or deduction amount is invalid: " + field, employeeOrder: line.employeeOrder });
     }
+    if (typeof line.salaryPayable !== "boolean")
+      issues.push({ code: "SALARY_PAYABLE_INVALID", message: "Salary payable status is missing or invalid.", employeeOrder: line.employeeOrder });
+    if (line.bankAccountNumber !== null && typeof line.bankAccountNumber !== "string")
+      issues.push({ code: "BANK_ACCOUNT_INVALID", message: "Bank account snapshot is invalid.", employeeOrder: line.employeeOrder });
+    if (line.gpfAccountNumber !== null && typeof line.gpfAccountNumber !== "string")
+      issues.push({ code: "GPF_ACCOUNT_INVALID", message: "GPF account snapshot is invalid.", employeeOrder: line.employeeOrder });
+    if (line.chequeAmount !== line.ndstAmount)
+      issues.push({ code: "CHEQUE_LINE_MISMATCH", message: "CHEQUE amount must match the employee NDST amount.", employeeOrder: line.employeeOrder });
     if (line.salaryPayable === false && (line.grossAmount !== 0 || line.totalDeductions !== 0 || line.netSalary !== 0))
       issues.push({ code: "NO_PAY_AMOUNT_NONZERO", message: "A non-payable employee has non-zero salary values.", employeeOrder: line.employeeOrder });
     if (isMoney(line.grossAmount)) gross += line.grossAmount;
@@ -123,6 +134,8 @@ export function validateSalaryBillPdfData(data: SalaryBillPdfData): PdfValidatio
     issues.push({ code: "NET_TOTAL_MISMATCH", message: "Employee Net Salary does not match the bill snapshot." });
   if (rtgs !== net)
     issues.push({ code: "RTGS_TOTAL_MISMATCH", message: "RTGS total does not match Net Salary." });
+  if (cheque !== data.lines.reduce((sum, line) => sum + (isMoney(line.ndstAmount) ? line.ndstAmount : 0), 0))
+    issues.push({ code: "CHEQUE_TOTAL_MISMATCH", message: "CHEQUE total does not reconcile to NDST amounts." });
 
   if (!Array.isArray(data.roleSummaries))
     issues.push({ code: "ROLE_SUMMARY_MISSING", message: "Kirda Khatawani role summary is missing." });
@@ -147,6 +160,8 @@ export function validateSalaryBillPdfData(data: SalaryBillPdfData): PdfValidatio
     issues.push({ code: "PAGE2_NOTE_TOO_LONG", message: "Page 2 note exceeds the saved 2,000-character limit." });
   if (!data.rateSnapshot)
     issues.push({ code: "RATE_SNAPSHOT_MISSING", message: "Saved monthly DA/HRA rate snapshot is missing." });
+  else if (![data.rateSnapshot.da_percent_bp, data.rateSnapshot.hra_percent_bp, data.rateSnapshot.ta_amount, data.rateSnapshot.group_insurance_amount].every(isMoney))
+    issues.push({ code: "RATE_SNAPSHOT_INVALID", message: "Saved monthly rate snapshot contains an invalid value." });
   return issues;
 }
 
