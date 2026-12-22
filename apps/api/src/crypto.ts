@@ -41,14 +41,16 @@ export async function hashAdministratorPin(pin: string, salt?: Uint8Array): Prom
   if (!/^\\d{6,12}$/.test(pin)) throw new Error("Administrator PIN must contain 6–12 digits.");
   const saltBytes = salt ?? crypto.getRandomValues(new Uint8Array(16));
   const key = await crypto.subtle.importKey("raw",new TextEncoder().encode(pin),"PBKDF2",false,["deriveBits"]);
-  const bits = await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:saltBytes,iterations:AUTH_ITERATIONS},key,256);
+  const saltBuffer = new Uint8Array(saltBytes).buffer as ArrayBuffer;
+  const bits = await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:saltBuffer,iterations:AUTH_ITERATIONS},key,256);
   return {salt:toBase64Url(saltBytes),hash:toBase64Url(new Uint8Array(bits)),iterations:AUTH_ITERATIONS};
 }
 
 export async function verifyAdministratorPin(pin:string,salt:string,expectedHash:string,iterations:number):Promise<boolean> {
   if (!/^\\d{6,12}$/.test(pin) || !Number.isSafeInteger(iterations) || iterations<100_000 || iterations>1_000_000) return false;
   const saltBytes=fromBase64(salt), key=await crypto.subtle.importKey("raw",new TextEncoder().encode(pin),"PBKDF2",false,["deriveBits"]);
-  const bits=await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:saltBytes,iterations},key,256);
+  const saltBuffer=new Uint8Array(saltBytes).buffer as ArrayBuffer;
+  const bits=await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:saltBuffer,iterations},key,256);
   const actual=new Uint8Array(bits), expected=fromBase64(expectedHash);
   if(actual.length!==expected.length)return false;
   let diff=0;for(let i=0;i<actual.length;i++)diff|=actual[i]^expected[i];
