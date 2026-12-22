@@ -165,10 +165,16 @@ export default {
     if(!Number.isSafeInteger(offset*2)) return json({error:"Roster order is outside the supported range."},409);
     const now=new Date().toISOString(), nextSource=source.row_version+1,nextTarget=target.row_version+1;
     const statements:D1PreparedStatement[]=[
-      env.DB.prepare("UPDATE departments SET row_version=row_version+1 WHERE id=?1 AND row_version=?2").bind(source.id,body.sourceDepartmentVersion),
-      env.DB.prepare("UPDATE departments SET row_version=row_version+1 WHERE id=?1 AND row_version=?2").bind(target.id,body.targetDepartmentVersion),
-      env.DB.prepare("UPDATE employees SET employee_order=employee_order+?1 WHERE department_id=?2 AND EXISTS (SELECT 1 FROM departments WHERE id=?2 AND row_version=?3)").bind(offset,source.id,nextSource),
-      env.DB.prepare("UPDATE employees SET employee_order=employee_order+?1 WHERE department_id=?2 AND EXISTS (SELECT 1 FROM departments WHERE id=?2 AND row_version=?3)").bind(offset,target.id,nextTarget)
+      env.DB.prepare(`UPDATE departments SET row_version=row_version+1
+        WHERE id IN (?1,?2) AND (
+          (id=?1 AND row_version=?3) OR (id=?2 AND row_version=?4)
+        ) AND (SELECT COUNT(*) FROM departments WHERE id IN (?1,?2) AND
+          ((id=?1 AND row_version=?3) OR (id=?2 AND row_version=?4)))=2`)
+        .bind(source.id,target.id,body.sourceDepartmentVersion,body.targetDepartmentVersion),
+      env.DB.prepare("UPDATE employees SET employee_order=employee_order+?1 WHERE department_id=?2 AND EXISTS (SELECT 1 FROM departments WHERE id=?2 AND row_version=?3) AND EXISTS (SELECT 1 FROM departments WHERE id=?4 AND row_version=?5)")
+        .bind(offset,source.id,nextSource,target.id,nextTarget),
+      env.DB.prepare("UPDATE employees SET employee_order=employee_order+?1 WHERE department_id=?2 AND EXISTS (SELECT 1 FROM departments WHERE id=?3 AND row_version=?4) AND EXISTS (SELECT 1 FROM departments WHERE id=?5 AND row_version=?6)")
+        .bind(offset,target.id,source.id,nextSource,target.id,nextTarget)
     ];
     const remainingSource=sourceRows.filter(x=>x.id!==id);
     remainingSource.forEach((row,index)=>statements.push(
@@ -197,7 +203,7 @@ export default {
         body.reason.trim(),now,target.id,body.baseVersion+1));
     try {
       const results=await env.DB.batch(statements);
-      if(!(results[0]?.meta?.changes??0) || !(results[1]?.meta?.changes??0) || !(results[4+remainingSource.length]?.meta?.changes??0))
+      if(!(results[0]?.meta?.changes??0) || !(results[1]?.meta?.changes??0) || !(results[3+remainingSource.length]?.meta?.changes??0))
         return json({error:"Transfer version conflict; reload both department rosters and employee profile."},409);
       return json({transferred:true,id,from:body.sourceDepartmentCode,to:body.targetDepartmentCode,
         employeeRowVersion:body.baseVersion+1,sourceDepartmentVersion:nextSource,targetDepartmentVersion:nextTarget,historyId});
