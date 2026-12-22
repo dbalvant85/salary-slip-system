@@ -124,3 +124,21 @@ export interface BillReviewData {
 }
 export const getBillReview=(token:string,billRunId:string)=>api<BillReviewData>(`/api/payroll/bills/${encodeURIComponent(billRunId)}/review`,token);
 export const confirmBillChecklistItem=(token:string,billRunId:string,itemCode:string)=>api<{checked:boolean;itemCode:string;serverValidated:boolean}>(`/api/payroll/bills/${encodeURIComponent(billRunId)}/checklist`,token,{method:"POST",body:JSON.stringify({itemCode,confirmed:true})});
+
+export interface SalaryBillPdfData {
+ bill:{
+  id:string;salary_month:string;version_number:number;status:string;gross_total:number;deductions_total:number;net_total:number;
+  department_code:Department;department_name:string;page2_note_snapshot:string|null;
+ };
+ lines:Array<{
+  employeeOrder:number;employeeNameMr:string;designation:string;basicPay:number;gradePay:number;daAmount:number;hraAmount:number;
+  taAmount:number;approvedDifferenceAmount:number;otherAllowancesAmount:number;grossAmount:number;gpfAmount:number;ndstAmount:number;
+  dcpsNpsAmount:number;ptaxAmount:number;incomeTaxAmount:number;otherDeductionsAmount:number;groupInsuranceAmount:number;
+  totalDeductions:number;netSalary:number;rtgsAmount:number;chequeAmount:number;salaryPayable:boolean;
+  bankAccountNumber:string|null;gpfAccountNumber:string|null;
+ }>;
+ roleSummaries:Array<{role_group_code:string;role_group_label_mr:string;gross_total:number;employee_count:number}>;
+ rateSnapshot:{da_percent_bp:number;hra_percent_bp:number;ta_amount:number;group_insurance_amount:number}|null;
+}
+export const getSalaryBillPdfData=(token:string,billRunId:string)=>
+ api<SalaryBillPdfData>(`/api/payroll/bills/${encodeURIComponent(billRunId)}/pdf-data`,token);
