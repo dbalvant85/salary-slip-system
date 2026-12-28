@@ -1,32 +1,50 @@
 package edu.shripurwade.salaryslip
 
 import android.os.Bundle
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.nio.charset.StandardCharsets
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+import android.util.Base64
 
 private val Navy = Color(0xFF101D3A)
 private val Gold = Color(0xFFD8B45A)
@@ -34,118 +52,182 @@ private val Ink = Color(0xFF17233F)
 private val Muted = Color(0xFF9AA8C2)
 
 class MainActivity : ComponentActivity() {
+    private val prefs by lazy { getSharedPreferences("salary_slip_secure_prefs", MODE_PRIVATE) }
+    private val tokenVault by lazy { TokenVault() }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val savedToken = runCatching { tokenVault.read(prefs.getString("session_token", null)) }.getOrNull()
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(
-                primary = Gold,
-                background = Navy,
-                surface = Ink,
-                onPrimary = Navy,
-                onBackground = Color.White,
-                onSurface = Color.White
+                primary = Gold, background = Navy, surface = Ink,
+                onPrimary = Navy, onBackground = Color.White, onSurface = Color.White
             )) {
-                BackupHomeScreen()
-            }
-        }
-    }
-}
+                var apiBase by remember { mutableStateOf(prefs.getString("api_base_url", "") ?: "") }
+                var pin by remember { mutableStateOf("") }
+                var token by remember { mutableStateOf(savedToken) }
+                var busy by remember { mutableStateOf(false) }
+                var message by remember { mutableStateOf(if (savedToken != null) "या डिव्हाइसवर encrypted session token उपलब्ध आहे. API वापरताना session validity तपासली जाईल." else "Administrator PIN वापरून लॉगिन करा.") }
 
-@Composable
-private fun BackupHomeScreen() {
-    Surface(
-        modifier = Modifier.fillMaxSize(),
-        color = Navy
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
-        ) {
-            Spacer(Modifier.height(12.dp))
-            Text(
-                text = "SALARY SLIP",
-                color = Gold,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 2.sp
-            )
-            Text(
-                text = "Secure Backup",
-                color = Color.White,
-                fontSize = 30.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = "शाळा वेतन प्रणाली • सुरक्षित बॅकअप",
-                color = Muted,
-                fontSize = 15.sp
-            )
+                Surface(Modifier.fillMaxSize(), color = Navy) {
+                    Column(
+                        Modifier.fillMaxSize().padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Spacer(Modifier.height(8.dp))
+                        Text("SALARY SLIP", color = Gold, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                        Text("Secure Backup", color = Color.White, fontSize = 29.sp, fontWeight = FontWeight.Bold)
+                        Text("शाळा वेतन प्रणाली • सुरक्षित बॅकअप", color = Muted, fontSize = 14.sp)
 
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(containerColor = Ink)
-            ) {
-                Column(Modifier.padding(18.dp)) {
-                    Text("Backup status", color = Gold, fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.height(8.dp))
-                    Text("Not configured", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(5.dp))
-                    Text(
-                        "Google Drive जोडणी आणि encrypted backup पुढील टप्प्यात configure केले जातील.",
-                        color = Muted,
-                        fontSize = 13.sp
-                    )
+                        Card(
+                            Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(20.dp),
+                            colors = CardDefaults.cardColors(containerColor = Ink)
+                        ) {
+                            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text(if (token == null) "Administrator Login" else "Administrator Session", color = Gold, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                                OutlinedTextField(
+                                    value = apiBase,
+                                    onValueChange = { apiBase = it },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    label = { Text("API Server URL") },
+                                    placeholder = { Text("https://your-api.example.com") },
+                                    singleLine = true
+                                )
+                                Text("तुमच्या deployed API चा HTTPS URL द्या. URL या डिव्हाइसवरच साठवला जाईल.", color = Muted, fontSize = 11.sp)
+                                if (token == null) {
+                                    OutlinedTextField(
+                                        value = pin,
+                                        onValueChange = { if (it.length <= 12 && it.all(Char::isDigit)) pin = it },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        label = { Text("Administrator PIN") },
+                                        singleLine = true,
+                                        visualTransformation = PasswordVisualTransformation(),
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword)
+                                    )
+                                    Button(
+                                        onClick = {
+                                            busy = true
+                                            message = "लॉगिन तपासत आहे..."
+                                            lifecycleScope.launch {
+                                                val result = withContext(Dispatchers.IO) { login(apiBase, pin) }
+                                                busy = false
+                                                result.onSuccess { session ->
+                                                    prefs.edit().putString("api_base_url", apiBase.trim().trimEnd('/')).apply()
+                                                    runCatching { tokenVault.write(session.first) }
+                                                        .onSuccess {
+                                                            prefs.edit().putString("session_token", tokenVault.readEncoded()).apply()
+                                                            token = session.first
+                                                            pin = ""
+                                                            message = "लॉगिन यशस्वी. Session expiry: ${session.second}"
+                                                        }
+                                                        .onFailure { message = "Session सुरक्षित साठवता आले नाही: ${it.message}" }
+                                                }.onFailure { message = it.message ?: "लॉगिन अयशस्वी." }
+                                            }
+                                        },
+                                        enabled = !busy && apiBase.startsWith("https://") && pin.length in 6..12,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)
+                                    ) { Text(if (busy) "कृपया थांबा..." else "Secure Login", fontWeight = FontWeight.Bold) }
+                                } else {
+                                    Button(
+                                        onClick = {
+                                            busy = true
+                                            lifecycleScope.launch {
+                                                val result = withContext(Dispatchers.IO) { logout(apiBase, token!!) }
+                                                tokenVault.clear()
+                                                prefs.edit().remove("session_token").apply()
+                                                token = null
+                                                busy = false
+                                                message = if (result.isSuccess) "Logout यशस्वी." else "स्थानिक session हटवले. Server logout प्रतिसाद मिळाला नाही."
+                                            }
+                                        },
+                                        enabled = !busy,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)
+                                    ) { Text("Logout", fontWeight = FontWeight.Bold) }
+                                }
+                            }
+                        }
+                        Text(message, color = Muted, fontSize = 12.sp)
+                        Text("पुढील टप्प्यात Google Drive OAuth आणि encrypted backup जोडले जातील.", color = Muted, fontSize = 12.sp)
+                        Spacer(Modifier.weight(1f))
+                        Text("Package ID: edu.shripurwade.salaryslip", color = Muted, fontSize = 11.sp)
+                        Text("PIN किंवा session token logs/GitHub मध्ये साठवले जात नाहीत.", color = Muted, fontSize = 11.sp)
+                    }
                 }
             }
-
-            ActionCard(
-                title = "Connect Google Drive",
-                subtitle = "Administrator च्या नोंदणीकृत Gmail खात्याद्वारे"
-            )
-            ActionCard(
-                title = "Backup Now",
-                subtitle = "Full system backup — अद्याप configure केलेले नाही"
-            )
-            ActionCard(
-                title = "Backup History",
-                subtitle = "सुरक्षित बॅकअप नोंदी येथे दिसतील"
-            )
-            ActionCard(
-                title = "Restore Backup",
-                subtitle = "Integrity check आणि Admin confirmation आवश्यक"
-            )
-
-            Spacer(Modifier.weight(1f))
-            Text(
-                "Package ID: edu.shripurwade.salaryslip",
-                color = Muted,
-                fontSize = 11.sp
-            )
-            Text(
-                "हा प्रारंभिक UI पाया आहे; अद्याप Drive upload/restore कार्यरत नाही.",
-                color = Muted,
-                fontSize = 11.sp
-            )
         }
+    }
+
+    private fun login(base: String, pin: String): Result<Pair<String, String>> = runCatching {
+        require(base.startsWith("https://")) { "सुरक्षित HTTPS API URL आवश्यक आहे." }
+        val conn = (URL(base.trim().trimEnd('/') + "/api/auth/login").openConnection() as HttpURLConnection)
+        conn.requestMethod = "POST"
+        conn.connectTimeout = 15000
+        conn.readTimeout = 15000
+        conn.doOutput = true
+        conn.setRequestProperty("Content-Type", "application/json")
+        conn.outputStream.use { it.write(JSONObject().put("pin", pin).toString().toByteArray(StandardCharsets.UTF_8)) }
+        val code = conn.responseCode
+        val body = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() } ?: "{}"
+        conn.disconnect()
+        val json = JSONObject(body)
+        if (code !in 200..299) throw IllegalStateException(json.optString("error", "Login failed (HTTP $code)"))
+        val accessToken = json.getString("token")
+        accessToken to json.optString("expiresAt", "unknown")
+    }
+
+    private fun logout(base: String, token: String): Result<Unit> = runCatching {
+        if (!base.startsWith("https://")) throw IllegalStateException("HTTPS API URL आवश्यक आहे.")
+        val conn = (URL(base.trim().trimEnd('/') + "/api/auth/logout").openConnection() as HttpURLConnection)
+        conn.requestMethod = "POST"
+        conn.connectTimeout = 10000
+        conn.readTimeout = 10000
+        conn.setRequestProperty("Authorization", "Bearer $token")
+        conn.setRequestProperty("Content-Type", "application/json")
+        val code = conn.responseCode
+        conn.disconnect()
+        if (code !in 200..299) throw IllegalStateException("Server logout failed (HTTP $code)")
     }
 }
 
-@Composable
-private fun ActionCard(title: String, subtitle: String) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = Ink)
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            Text(title, color = Gold, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-            Text(subtitle, color = Muted, fontSize = 12.sp)
-        }
+private class TokenVault {
+    private val alias = "salary_slip_session_aes_gcm"
+    private var lastEncoded: String? = null
+
+    private fun key(): SecretKey {
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (store.getKey(alias, null) as? SecretKey)?.let { return it }
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        generator.init(
+            KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setRandomizedEncryptionRequired(true)
+                .build()
+        )
+        return generator.generateKey()
     }
+
+    fun write(token: String) {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, key())
+        val encrypted = cipher.doFinal(token.toByteArray(StandardCharsets.UTF_8))
+        lastEncoded = Base64.encodeToString(cipher.iv + encrypted, Base64.NO_WRAP)
+    }
+
+    fun read(encoded: String?): String? {
+        if (encoded.isNullOrBlank()) return null
+        val bytes = Base64.decode(encoded, Base64.NO_WRAP)
+        require(bytes.size > 12) { "Invalid encrypted session" }
+        val iv = bytes.copyOfRange(0, 12)
+        val ciphertext = bytes.copyOfRange(12, bytes.size)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, iv))
+        return String(cipher.doFinal(ciphertext), StandardCharsets.UTF_8)
+    }
+
+    fun readEncoded(): String = requireNotNull(lastEncoded)
+    fun clear() { lastEncoded = null }
 }
