@@ -166,6 +166,13 @@ class MainActivity : ComponentActivity() {
                                     TextButton(onClick = { setupMode = !setupMode; pin = ""; confirmPin = ""; setupToken = ""; message = if (setupMode) "पहिल्यांदा Administrator PIN तयार करा." else "Administrator PIN वापरून लॉगिन करा." }, enabled = !busy) {
                                         Text(if (setupMode) "आधीच PIN सेट केला आहे? Login" else "पहिल्यांदा Setup करा", color = Gold)
                                     }
+                                    if (message.isNotBlank()) {
+                                        Text(
+                                            message,
+                                            color = if (message.contains("अयशस्वी") || message.contains("failed", ignoreCase = true) || message.contains("ERROR") || message.contains("HTTP")) Color(0xFFFF8A80) else Muted,
+                                            fontSize = 12.sp
+                                        )
+                                    }
                                 } else {
                                     Button(
                                         onClick = {
@@ -205,11 +212,22 @@ class MainActivity : ComponentActivity() {
         conn.requestMethod = "POST"; conn.connectTimeout = 15000; conn.readTimeout = 15000; conn.doOutput = true
         conn.setRequestProperty("Content-Type", "application/json")
         conn.outputStream.use { it.write(JSONObject().put("setupToken", setupToken).put("pin", pin).toString().toByteArray(StandardCharsets.UTF_8)) }
-        val code = conn.responseCode
-        val body = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() } ?: "{}"
-        conn.disconnect()
-        val json = JSONObject(body)
-        if (code !in 200..299) throw IllegalStateException(json.optString("error", "Administrator setup failed (HTTP $code)"))
+        try {
+            val code = conn.responseCode
+            val body = (if (code in 200..299) conn.inputStream else conn.errorStream)
+                ?.bufferedReader()?.use { it.readText() } ?: "(server returned an empty response)"
+            if (code !in 200..299) {
+                val serverMessage = runCatching { JSONObject(body).optString("error").takeIf { it.isNotBlank() } }.getOrNull()
+                    ?: body.take(500)
+                throw IllegalStateException("SETUP ERROR — HTTP $code: $serverMessage")
+            }
+            val json = JSONObject(body)
+            if (json.optBoolean("configured") != true) {
+                throw IllegalStateException("SETUP ERROR — HTTP $code: Server response did not confirm administrator creation. Response: ${body.take(500)}")
+            }
+        } finally {
+            conn.disconnect()
+        }
     }
 
     private fun login(base: String, pin: String): Result<Pair<String, String>> = runCatching {
@@ -225,7 +243,7 @@ class MainActivity : ComponentActivity() {
         val body = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() } ?: "{}"
         conn.disconnect()
         val json = JSONObject(body)
-        if (code !in 200..299) throw IllegalStateException(json.optString("error", "Login failed (HTTP $code)"))
+        if (code !in 200..299) throw IllegalStateException("LOGIN ERROR — HTTP $code: ${json.optString("error", body.take(300))}")
         val accessToken = json.getString("token")
         accessToken to json.optString("expiresAt", "unknown")
     }
