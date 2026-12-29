@@ -338,7 +338,7 @@ class MainActivity : ComponentActivity() {
             val code=conn.responseCode
             val body=(if(code in 200..299)conn.inputStream else conn.errorStream)?.bufferedReader()?.use{it.readText()}?:"{}"
             val json=JSONObject(body)
-            if(code !in 200..299 || !json.optBoolean("ok")) throw IllegalStateException("DATABASE AUDIT — HTTP $code: "+json.optString("error",body.take(300)))
+            if(code !in 200..299 || !json.optBoolean("ok")) throw IllegalStateException("DATABASE AUDIT — HTTP $code: "+json.optString("error",body.take(300))+if(json.optString("detail").isNotBlank())"\\nDETAIL: "+json.optString("detail").take(250) else "")
             val rows=json.optJSONArray("tables") ?: org.json.JSONArray()
             val lines=mutableListOf<String>()
             for(i in 0 until rows.length()){
