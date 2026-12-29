@@ -422,23 +422,24 @@ export default {
     }
   }
   if(url.pathname==="/api/backup/full/manifest" && request.method==="GET"){
-    const backupTables=new Set([
+    // D1 intentionally blocks reads from SQLite system catalog tables (SQLITE_AUTH).
+    // Keep the inventory explicit and count only application tables.
+    const backupTables=[
       "departments","employees","employee_pay_history","employee_bank_history","employee_pension_history",
       "rate_sets","monthly_employee_inputs","salary_bill_runs","salary_bill_lines","difference_bill_runs",
       "difference_bill_lines","audit_events","sync_mutations","employee_allowance_rules","employee_deduction_rules",
       "employee_exemptions","monthly_bill_notes","bill_approval_checklist","kirda_role_summary","bill_lock_events",
       "archived_documents","backup_history","administrator_settings","monthly_rate_snapshots","salary_bill_reconciliation"
-    ]);
+    ];
     try{
-      const listed=await env.DB.prepare("SELECT name FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all<{name:string}>();
       const tables:Array<{name:string;records:number;includedInBackup:boolean}>=[];
-      for(const row of listed.results??[]){
-        const safeName=row.name.replace(/"/g,'""');
-        const count=await env.DB.prepare('SELECT COUNT(*) AS records FROM "'+safeName+'"').first<{records:number}>();
-        tables.push({name:row.name,records:count?.records??0,includedInBackup:backupTables.has(row.name)});
+      for(const name of backupTables){
+        const count=await env.DB.prepare('SELECT COUNT(*) AS records FROM "'+name+'"').first<{records:number}>();
+        tables.push({name,records:count?.records??0,includedInBackup:true});
       }
-      return json({ok:true,schemaVersion:17,tableCount:tables.length,recordCount:tables.reduce((n,t)=>n+t.records,0),
-        backupTableCount:tables.filter(t=>t.includedInBackup).length,backupRecordCount:tables.filter(t=>t.includedInBackup).reduce((n,t)=>n+t.records,0),tables});
+      return json({ok:true,schemaVersion:17,tableCount:tables.length,
+        recordCount:tables.reduce((n,t)=>n+t.records,0),backupTableCount:tables.length,
+        backupRecordCount:tables.reduce((n,t)=>n+t.records,0),tables});
     }catch(error){
       const detail=error instanceof Error?error.message:"Unknown database inventory error";
       return json({ok:false,error:"Database inventory could not be read.",detail:detail.slice(0,200)},503);
