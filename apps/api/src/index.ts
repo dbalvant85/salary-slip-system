@@ -126,10 +126,13 @@ export default {
       }, 401);
     }
     if (typeof body.pin !== "string" || !/^\d{6,12}$/.test(body.pin)) return json({error:"PIN must contain 6–12 digits."},400);
-    const existing=await env.DB.prepare("SELECT id FROM administrator_credentials WHERE id='administrator'").first();
-    if(existing)return json({error:"Administrator setup has already been completed."},409);
-    const hashed=await hashAdministratorPin(body.pin),now=new Date().toISOString();
+    let setupStage = "checking_existing_administrator";
     try {
+      const existing=await env.DB.prepare("SELECT id FROM administrator_credentials WHERE id='administrator'").first();
+      if(existing)return json({error:"Administrator setup has already been completed."},409);
+      setupStage = "hashing_administrator_pin";
+      const hashed=await hashAdministratorPin(body.pin),now=new Date().toISOString();
+      setupStage = "writing_administrator_records";
       await env.DB.batch([
         env.DB.prepare("INSERT INTO administrator_credentials (id,pin_salt,pin_hash,hash_iterations,created_at,updated_at) VALUES ('administrator',?1,?2,?3,?4,?4)").bind(hashed.salt,hashed.hash,hashed.iterations,now),
         env.DB.prepare("INSERT INTO administrator_auth_state (id,failed_attempts,locked_until,updated_at) VALUES ('administrator',0,NULL,?1)").bind(now),
@@ -139,8 +142,12 @@ export default {
       if (!verified?.configured) return json({error:"Setup write completed but verification could not find the administrator record in this D1 database."},500);
       return json({configured:true,verified:true,message:"Administrator PIN configured and verified. Sign in to continue."},201);
     } catch (error) {
-      const detail = error instanceof Error ? error.message : "Unknown D1 error";
-      return json({error:"Administrator setup could not be completed.",detail:detail.slice(0,300)},409);
+      const detail = error instanceof Error ? error.message : "Unknown setup error";
+      return json({
+        error:"Administrator setup could not be completed.",
+        stage:setupStage,
+        detail:detail.slice(0,300)
+      },500);
     }
   }
   if (url.pathname === "/api/auth/login" && request.method === "POST") {
