@@ -1,5 +1,5 @@
--- Migration 0015: persist the separate Group Insurance deduction in locked bill snapshots.
--- Existing rows default to zero; historical bill totals are not recalculated.
-ALTER TABLE salary_bill_lines
-  ADD COLUMN group_insurance_amount INTEGER NOT NULL DEFAULT 0
-  CHECK (group_insurance_amount >= 0);
+-- Migration 0015: compatibility checkpoint for group insurance bill snapshots.
+-- The group_insurance_amount column is already part of migration 0001's salary_bill_lines
+-- definition. Re-adding it here fails on databases initialized from the current schema.
+-- Intentionally no-op: preserve all existing rows and values; Wrangler will record this
+-- migration as applied and continue with subsequent migrations.
