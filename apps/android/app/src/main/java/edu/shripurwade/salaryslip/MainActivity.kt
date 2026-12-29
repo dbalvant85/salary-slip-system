@@ -226,6 +226,20 @@ class MainActivity : ComponentActivity() {
                                     Button(
                                         onClick = {
                                             busy = true
+                                            message = "पूर्ण Salary Slip डेटाबेस encrypted करून Google Drive वर backup करत आहे..."
+                                            lifecycleScope.launch {
+                                                val result = withContext(Dispatchers.IO) { createFullDatabaseBackup(apiBase, token!!) }
+                                                busy = false
+                                                result.onSuccess { message = it }.onFailure { message = it.message ?: "Full database backup अयशस्वी." }
+                                            }
+                                        },
+                                        enabled = !busy,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)
+                                    ) { Text(if (busy) "Backup तयार होत आहे..." else "पूर्ण Database Backup Now", fontWeight = FontWeight.Bold) }
+                                    Button(
+                                        onClick = {
+                                            busy = true
                                             lifecycleScope.launch {
                                                 val result = withContext(Dispatchers.IO) { logout(apiBase, token!!) }
                                                 tokenVault.clear()
@@ -297,6 +311,30 @@ class MainActivity : ComponentActivity() {
         if (code !in 200..299) throw IllegalStateException("LOGIN ERROR — HTTP $code: ${json.optString("error", body.take(300))}")
         val accessToken = json.getString("token")
         accessToken to json.optString("expiresAt", "unknown")
+    }
+
+    private fun createFullDatabaseBackup(base: String, token: String): Result<String> = runCatching {
+        require(base.startsWith("https://")) { "सुरक्षित HTTPS API URL आवश्यक आहे." }
+        val conn=(URL(base.trim().trimEnd('/')+"/api/backup/full/create").openConnection() as HttpURLConnection)
+        conn.requestMethod="POST"
+        conn.connectTimeout=20000
+        conn.readTimeout=120000
+        conn.doOutput=true
+        conn.setRequestProperty("Authorization","Bearer "+token)
+        conn.setRequestProperty("Content-Type","application/json")
+        conn.outputStream.use { it.write(JSONObject().put("backupKind","DAILY").toString().toByteArray(StandardCharsets.UTF_8)) }
+        try {
+            val code=conn.responseCode
+            val body=(if(code in 200..299)conn.inputStream else conn.errorStream)?.bufferedReader()?.use{it.readText()}?:"{}"
+            val json=JSONObject(body)
+            if(code !in 200..299 || !json.optBoolean("created") || !json.optBoolean("verified")) {
+                val stage=json.optString("stage","unknown")
+                val detail=json.optString("detail","")
+                val error=json.optString("error","Full database backup failed.")
+                throw IllegalStateException("BACKUP ERROR — HTTP $code [$stage]: $error"+if(detail.isNotBlank())"\\n$detail" else "")
+            }
+            "पूर्ण Database Backup यशस्वी!\\nफाईल: ${json.optString("fileName")}\\nTables: ${json.optInt("tableCount")} • Records: ${json.optInt("recordCount")}\\nUpload + Download + Decryption Verification: SUCCESS"
+        } finally { conn.disconnect() }
     }
 
     private fun startGoogleDriveOAuth(base: String, token: String): Result<String> = runCatching {
