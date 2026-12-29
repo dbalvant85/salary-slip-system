@@ -90,9 +90,24 @@ export default {
   if (request.method === "GET" && url.pathname === "/api/auth/status") {
     try {
       const credential = await env.DB.prepare("SELECT 1 AS configured FROM administrator_credentials WHERE id='administrator' LIMIT 1").first<{configured:number}>();
-      return json({ ok: true, administratorConfigured: Boolean(credential?.configured) });
-    } catch {
-      return json({ ok: false, administratorConfigured: false, error: "Administrator status check failed. Verify D1 schema and binding." }, 503);
+      return json({
+        ok: true,
+        service: "salary-slip-api",
+        databaseReachable: true,
+        setupTokenConfigured: Boolean(env.ADMIN_SETUP_TOKEN),
+        administratorConfigured: Boolean(credential?.configured)
+      });
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : "Unknown database error";
+      return json({
+        ok: false,
+        service: "salary-slip-api",
+        databaseReachable: false,
+        setupTokenConfigured: Boolean(env.ADMIN_SETUP_TOKEN),
+        administratorConfigured: false,
+        error: "Administrator status check failed.",
+        detail: detail.slice(0, 240)
+      }, 503);
     }
   }
   if (url.pathname === "/api/auth/setup" && request.method === "POST") {
