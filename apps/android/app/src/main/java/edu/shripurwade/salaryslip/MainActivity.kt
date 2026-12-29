@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
@@ -75,7 +77,7 @@ class MainActivity : ComponentActivity() {
 
                 Surface(Modifier.fillMaxSize(), color = Navy) {
                     Column(
-                        Modifier.fillMaxSize().padding(20.dp),
+                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         Spacer(Modifier.height(8.dp))
@@ -217,9 +219,11 @@ class MainActivity : ComponentActivity() {
             val body = (if (code in 200..299) conn.inputStream else conn.errorStream)
                 ?.bufferedReader()?.use { it.readText() } ?: "(server returned an empty response)"
             if (code !in 200..299) {
-                val serverMessage = runCatching { JSONObject(body).optString("error").takeIf { it.isNotBlank() } }.getOrNull()
-                    ?: body.take(500)
-                throw IllegalStateException("SETUP ERROR — HTTP $code: $serverMessage")
+                val responseJson = runCatching { JSONObject(body) }.getOrNull()
+                val serverMessage = responseJson?.optString("error")?.takeIf { it.isNotBlank() } ?: body.take(300)
+                val serverDetail = responseJson?.optString("detail")?.takeIf { it.isNotBlank() }
+                val diagnostic = if (serverDetail != null) "$serverMessage\\nDatabase detail: $serverDetail" else serverMessage
+                throw IllegalStateException("SETUP ERROR — HTTP $code: $diagnostic")
             }
             val json = JSONObject(body)
             if (json.optBoolean("configured") != true) {
