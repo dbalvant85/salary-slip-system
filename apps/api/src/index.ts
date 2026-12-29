@@ -1,5 +1,5 @@
 import { validDate, validateEmployee } from "./validation.js";
-import { encryptSensitiveValue, encryptSensitiveValueWithKeyring, decryptSensitiveValueWithKeyring, hashAdministratorPin, verifyAdministratorPin, randomToken, hashSessionToken, randomOtp, hashRecoveryOtp } from "./crypto.js";
+import { encryptSensitiveValue, decryptSensitiveValue, encryptSensitiveValueWithKeyring, decryptSensitiveValueWithKeyring, hashAdministratorPin, verifyAdministratorPin, randomToken, hashSessionToken, randomOtp, hashRecoveryOtp } from "./crypto.js";
 import { runReEncryptionStep, type ReEncryptionCheckpoint } from "./re-encryption-runner.js";
 import { D1ReEncryptionStore } from "./d1-re-encryption-store.js";
 import { previewEmployeeImport } from "./employee-import.js";
@@ -90,6 +90,31 @@ export default {
  async fetch(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
   if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "salary-slip-api" });
+  if (url.pathname === "/api/backup/drive/oauth/callback" && request.method === "GET") {
+    const code=url.searchParams.get("code")||"",state=url.searchParams.get("state")||"",providerError=url.searchParams.get("error");
+    const headers={"content-type":"text/plain; charset=utf-8","cache-control":"no-store"};
+    if(providerError)return new Response("Google Drive authorization was not completed. You may close this page.",{status:400,headers});
+    if(!code||!state||!env.GOOGLE_DRIVE_CLIENT_ID||!env.GOOGLE_DRIVE_CLIENT_SECRET||!env.DATA_ENCRYPTION_KEY)
+      return new Response("OAuth callback configuration is incomplete. Contact the administrator.",{status:503,headers});
+    const stateHash=await hashSessionToken(state),now=new Date().toISOString();
+    const saved=await env.DB.prepare("SELECT state_hash FROM google_drive_oauth_states WHERE state_hash=?1 AND used_at IS NULL AND expires_at>?2").bind(stateHash,now).first<{state_hash:string}>();
+    if(!saved)return new Response("OAuth state is invalid, expired, or already used. Start the connection again.",{status:400,headers});
+    const tokenResponse=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({code,client_id:env.GOOGLE_DRIVE_CLIENT_ID,client_secret:env.GOOGLE_DRIVE_CLIENT_SECRET,redirect_uri:url.origin+"/api/backup/drive/oauth/callback",grant_type:"authorization_code"})});
+    if(!tokenResponse.ok)return new Response("Google authorization code exchange failed. Start the connection again.",{status:502,headers});
+    const tokenData=await tokenResponse.json() as {refresh_token?:string;access_token?:string};
+    if(!tokenData.refresh_token)return new Response("Google did not return a refresh token. Revoke the app grant in Google Account permissions and reconnect with consent.",{status:502,headers});
+    const accessResponse=await fetch("https://www.googleapis.com/drive/v3/about?fields=user(displayName,emailAddress)",{headers:{authorization:"Bearer "+tokenData.access_token}});
+    if(!accessResponse.ok)return new Response("Google Drive account verification failed.",{status:502,headers});
+    const account=await accessResponse.json() as {user?:{displayName?:string;emailAddress?:string}};
+    if(env.ADMIN_RECOVERY_EMAIL&&(account.user?.emailAddress||"").toLowerCase()!==env.ADMIN_RECOVERY_EMAIL.toLowerCase())
+      return new Response("Connected Google account does not match the registered administrator email.",{status:403,headers});
+    const encrypted=await encryptSensitiveValue(tokenData.refresh_token,env.DATA_ENCRYPTION_KEY);
+    await env.DB.batch([
+      env.DB.prepare("UPDATE google_drive_oauth_states SET used_at=?1 WHERE state_hash=?2 AND used_at IS NULL").bind(now,stateHash),
+      env.DB.prepare("INSERT INTO google_drive_credentials (id,encrypted_refresh_token,account_email,account_name,created_at,updated_at) VALUES ('administrator',?1,?2,?3,?4,?4) ON CONFLICT(id) DO UPDATE SET encrypted_refresh_token=excluded.encrypted_refresh_token,account_email=excluded.account_email,account_name=excluded.account_name,updated_at=excluded.updated_at").bind(encrypted,account.user?.emailAddress??null,account.user?.displayName??null,now)
+    ]);
+    return new Response("Google Drive connected successfully to "+(account.user?.emailAddress||"your Google account")+". You may close this page and return to Salary Slip System.",{headers});
+  }
   if (request.method === "GET" && url.pathname === "/api/auth/status") {
     try {
       const credential = await env.DB.prepare("SELECT 1 AS configured FROM administrator_credentials WHERE id='administrator' LIMIT 1").first<{configured:number}>();
@@ -275,25 +300,33 @@ export default {
       return json({pinChanged:true,otherSessionsRevoked:true});
     }catch{return json({error:"PIN change failed. No change was accepted."},409);}
   }
+  if (url.pathname === "/api/backup/drive/oauth/start" && request.method === "POST") {
+    if(!env.GOOGLE_DRIVE_CLIENT_ID||!env.GOOGLE_DRIVE_CLIENT_SECRET)return json({error:"Google OAuth Client ID and Client Secret are not configured in Cloudflare."},503);
+    const state=randomToken(),stateHash=await hashSessionToken(state),now=new Date(),expiresAt=new Date(now.getTime()+600000).toISOString();
+    await env.DB.prepare("DELETE FROM google_drive_oauth_states WHERE expires_at<?1 OR used_at IS NOT NULL").bind(now.toISOString()).run();
+    await env.DB.prepare("INSERT INTO google_drive_oauth_states (state_hash,created_at,expires_at) VALUES (?1,?2,?3)").bind(stateHash,now.toISOString(),expiresAt).run();
+    const redirectUri=url.origin+"/api/backup/drive/oauth/callback",authUrl=new URL("https://accounts.google.com/o/oauth2/v2/auth");
+    authUrl.search=new URLSearchParams({client_id:env.GOOGLE_DRIVE_CLIENT_ID,redirect_uri:redirectUri,response_type:"code",scope:"https://www.googleapis.com/auth/drive.file",access_type:"offline",prompt:"consent",include_granted_scopes:"true",state}).toString();
+    return json({authorizationUrl:authUrl.toString(),redirectUri,expiresAt});
+  }
   if (url.pathname === "/api/backup/drive/status" && request.method === "GET") {
-    const configured = Boolean(env.GOOGLE_DRIVE_CLIENT_ID && env.GOOGLE_DRIVE_CLIENT_SECRET && env.GOOGLE_DRIVE_REFRESH_TOKEN);
-    return json({ configured, connected: false, provider: "Google Drive", message: configured
-      ? "Google Drive credentials are configured. Run connection test."
-      : "Google Drive OAuth credentials are not configured yet." });
+    const stored=await env.DB.prepare("SELECT account_email,account_name FROM google_drive_credentials WHERE id='administrator'").first<{account_email:string|null;account_name:string|null}>();
+    const configured=Boolean(env.GOOGLE_DRIVE_CLIENT_ID&&env.GOOGLE_DRIVE_CLIENT_SECRET&&env.DATA_ENCRYPTION_KEY);
+    return json({configured,connected:Boolean(stored),provider:"Google Drive",accountEmail:stored?.account_email??null,accountName:stored?.account_name??null,message:stored?"Google Drive is connected.":"Google Drive is not connected yet."});
   }
   if (url.pathname === "/api/backup/drive/test" && request.method === "POST") {
-    const { GOOGLE_DRIVE_CLIENT_ID, GOOGLE_DRIVE_CLIENT_SECRET, GOOGLE_DRIVE_REFRESH_TOKEN } = env;
-    if (!GOOGLE_DRIVE_CLIENT_ID || !GOOGLE_DRIVE_CLIENT_SECRET || !GOOGLE_DRIVE_REFRESH_TOKEN) {
-      return json({ connected: false, error: "Google Drive OAuth credentials are not configured." }, 503);
-    }
+    const { GOOGLE_DRIVE_CLIENT_ID, GOOGLE_DRIVE_CLIENT_SECRET, DATA_ENCRYPTION_KEY } = env;
+    const stored=await env.DB.prepare("SELECT encrypted_refresh_token FROM google_drive_credentials WHERE id='administrator'").first<{encrypted_refresh_token:string}>();
+    if(!GOOGLE_DRIVE_CLIENT_ID||!GOOGLE_DRIVE_CLIENT_SECRET||!DATA_ENCRYPTION_KEY||!stored)return json({connected:false,error:"Google Drive OAuth connection is not configured yet."},503);
     try {
+      const refreshToken=await decryptSensitiveValue(stored.encrypted_refresh_token,DATA_ENCRYPTION_KEY);
       const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
         method: "POST",
         headers: { "content-type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams({
           client_id: GOOGLE_DRIVE_CLIENT_ID,
           client_secret: GOOGLE_DRIVE_CLIENT_SECRET,
-          refresh_token: GOOGLE_DRIVE_REFRESH_TOKEN,
+          refresh_token: refreshToken,
           grant_type: "refresh_token"
         })
       });
