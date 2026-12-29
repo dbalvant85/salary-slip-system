@@ -112,7 +112,19 @@ export default {
   }
   if (url.pathname === "/api/auth/setup" && request.method === "POST") {
     let body:any; try { body=await request.json(); } catch { return json({error:"Invalid JSON"},400); }
-    if (!env.ADMIN_SETUP_TOKEN || body?.setupToken !== env.ADMIN_SETUP_TOKEN) return json({error:"Setup authorization failed."},401);
+    const suppliedSetupToken = typeof body?.setupToken === "string" ? body.setupToken : "";
+    const configuredSetupToken = env.ADMIN_SETUP_TOKEN || "";
+    if (!configuredSetupToken || suppliedSetupToken !== configuredSetupToken) {
+      return json({
+        error: "Setup authorization failed.",
+        diagnostics: {
+          workerTokenConfigured: Boolean(configuredSetupToken),
+          requestTokenPresent: suppliedSetupToken.length > 0,
+          exactMatch: suppliedSetupToken === configuredSetupToken && Boolean(configuredSetupToken),
+          requestHasOuterWhitespace: suppliedSetupToken !== suppliedSetupToken.trim()
+        }
+      }, 401);
+    }
     if (typeof body.pin !== "string" || !/^\d{6,12}$/.test(body.pin)) return json({error:"PIN must contain 6–12 digits."},400);
     const existing=await env.DB.prepare("SELECT id FROM administrator_credentials WHERE id='administrator'").first();
     if(existing)return json({error:"Administrator setup has already been completed."},409);
