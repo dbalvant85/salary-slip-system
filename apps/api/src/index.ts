@@ -421,6 +421,29 @@ export default {
       return json({uploaded:false,verified:false,stage,error:"Encrypted Drive test upload अयशस्वी.",detail:detail.slice(0,220)},502);
     }
   }
+  if(url.pathname==="/api/backup/full/manifest" && request.method==="GET"){
+    const backupTables=new Set([
+      "departments","employees","employee_pay_history","employee_bank_history","employee_pension_history",
+      "rate_sets","monthly_employee_inputs","salary_bill_runs","salary_bill_lines","difference_bill_runs",
+      "difference_bill_lines","audit_events","sync_mutations","employee_allowance_rules","employee_deduction_rules",
+      "employee_exemptions","monthly_bill_notes","bill_approval_checklist","kirda_role_summary","bill_lock_events",
+      "archived_documents","backup_history","administrator_settings","monthly_rate_snapshots","salary_bill_reconciliation"
+    ]);
+    try{
+      const listed=await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all<{name:string}>();
+      const tables:Array<{name:string;records:number;includedInBackup:boolean}>=[];
+      for(const row of listed.results??[]){
+        const safeName=row.name.replace(/"/g,'""');
+        const count=await env.DB.prepare('SELECT COUNT(*) AS records FROM "'+safeName+'"').first<{records:number}>();
+        tables.push({name:row.name,records:count?.records??0,includedInBackup:backupTables.has(row.name)});
+      }
+      return json({ok:true,schemaVersion:17,tableCount:tables.length,recordCount:tables.reduce((n,t)=>n+t.records,0),
+        backupTableCount:tables.filter(t=>t.includedInBackup).length,backupRecordCount:tables.filter(t=>t.includedInBackup).reduce((n,t)=>n+t.records,0),tables});
+    }catch(error){
+      const detail=error instanceof Error?error.message:"Unknown database inventory error";
+      return json({ok:false,error:"Database inventory could not be read.",detail:detail.slice(0,200)},503);
+    }
+  }
   if(url.pathname==="/api/backup/full/create" && request.method==="POST"){
     const {GOOGLE_DRIVE_CLIENT_ID,GOOGLE_DRIVE_CLIENT_SECRET,DATA_ENCRYPTION_KEY}=env;
     if(!GOOGLE_DRIVE_CLIENT_ID||!GOOGLE_DRIVE_CLIENT_SECRET||!DATA_ENCRYPTION_KEY)
