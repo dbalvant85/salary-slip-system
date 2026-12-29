@@ -14,6 +14,9 @@ export interface Env {
   GMAIL_OAUTH_REFRESH_TOKEN?: string;
   ADMIN_RECOVERY_EMAIL?: string;
   OTP_HMAC_KEY?: string;
+  GOOGLE_DRIVE_CLIENT_ID?: string;
+  GOOGLE_DRIVE_CLIENT_SECRET?: string;
+  GOOGLE_DRIVE_REFRESH_TOKEN?: string;
 }
 type EmployeeStatus = "ACTIVE" | "RETIRED" | "RELEASED";
 type EmployeeClass = "CLASS_3" | "CLASS_4";
@@ -271,6 +274,49 @@ export default {
       if(!(results[0]?.meta?.changes??0))return json({error:"PIN changed by another request. Sign in again."},409);
       return json({pinChanged:true,otherSessionsRevoked:true});
     }catch{return json({error:"PIN change failed. No change was accepted."},409);}
+  }
+  if (url.pathname === "/api/backup/drive/status" && request.method === "GET") {
+    const configured = Boolean(env.GOOGLE_DRIVE_CLIENT_ID && env.GOOGLE_DRIVE_CLIENT_SECRET && env.GOOGLE_DRIVE_REFRESH_TOKEN);
+    return json({ configured, connected: false, provider: "Google Drive", message: configured
+      ? "Google Drive credentials are configured. Run connection test."
+      : "Google Drive OAuth credentials are not configured yet." });
+  }
+  if (url.pathname === "/api/backup/drive/test" && request.method === "POST") {
+    const { GOOGLE_DRIVE_CLIENT_ID, GOOGLE_DRIVE_CLIENT_SECRET, GOOGLE_DRIVE_REFRESH_TOKEN } = env;
+    if (!GOOGLE_DRIVE_CLIENT_ID || !GOOGLE_DRIVE_CLIENT_SECRET || !GOOGLE_DRIVE_REFRESH_TOKEN) {
+      return json({ connected: false, error: "Google Drive OAuth credentials are not configured." }, 503);
+    }
+    try {
+      const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          client_id: GOOGLE_DRIVE_CLIENT_ID,
+          client_secret: GOOGLE_DRIVE_CLIENT_SECRET,
+          refresh_token: GOOGLE_DRIVE_REFRESH_TOKEN,
+          grant_type: "refresh_token"
+        })
+      });
+      if (!tokenResponse.ok) {
+        const detail = await tokenResponse.text();
+        return json({ connected: false, error: "Google OAuth token refresh failed.", detail: detail.slice(0, 240) }, 502);
+      }
+      const tokenData = await tokenResponse.json() as { access_token?: string };
+      if (!tokenData.access_token) return json({ connected: false, error: "Google did not return an access token." }, 502);
+      const driveResponse = await fetch("https://www.googleapis.com/drive/v3/about?fields=user(displayName,emailAddress),storageQuota", {
+        headers: { authorization: "Bearer " + tokenData.access_token }
+      });
+      if (!driveResponse.ok) {
+        const detail = await driveResponse.text();
+        return json({ connected: false, error: "Google Drive API connection failed.", detail: detail.slice(0, 240) }, 502);
+      }
+      const driveInfo = await driveResponse.json() as { user?: { displayName?: string; emailAddress?: string } };
+      return json({ connected: true, provider: "Google Drive", accountName: driveInfo.user?.displayName ?? null,
+        accountEmail: driveInfo.user?.emailAddress ?? null, message: "Google Drive connection verified." });
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : "Unknown connection error";
+      return json({ connected: false, error: "Google Drive connection test failed.", detail: detail.slice(0, 240) }, 502);
+    }
   }
   if(url.pathname==="/api/auth/logout" && request.method==="POST"){
     await env.DB.prepare("UPDATE administrator_sessions SET revoked_at=?1 WHERE id=?2").bind(now,session.id).run();
