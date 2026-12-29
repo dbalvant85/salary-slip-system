@@ -1,6 +1,7 @@
 package edu.shripurwade.salaryslip
 
 import android.os.Bundle
+import android.content.Intent
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import androidx.activity.ComponentActivity
@@ -179,6 +180,22 @@ class MainActivity : ComponentActivity() {
                                     Button(
                                         onClick = {
                                             busy = true
+                                            lifecycleScope.launch {
+                                                val result = withContext(Dispatchers.IO) { startGoogleDriveOAuth(apiBase, token!!) }
+                                                busy = false
+                                                result.onSuccess { authorizationUrl ->
+                                                    startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(authorizationUrl)))
+                                                    message = "Google account निवडून Drive access परवानगी द्या. पूर्ण झाल्यावर App मध्ये परत या."
+                                                }.onFailure { message = it.message ?: "Google Drive authorization सुरू करता आले नाही." }
+                                            }
+                                        },
+                                        enabled = !busy,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)
+                                    ) { Text(if (busy) "कृपया थांबा..." else "Connect Google Drive", fontWeight = FontWeight.Bold) }
+                                    Button(
+                                        onClick = {
+                                            busy = true
                                             message = "Google Drive connection तपासत आहे..."
                                             lifecycleScope.launch {
                                                 val result = withContext(Dispatchers.IO) { testGoogleDrive(apiBase, token!!) }
@@ -267,6 +284,25 @@ class MainActivity : ComponentActivity() {
         if (code !in 200..299) throw IllegalStateException("LOGIN ERROR — HTTP $code: ${json.optString("error", body.take(300))}")
         val accessToken = json.getString("token")
         accessToken to json.optString("expiresAt", "unknown")
+    }
+
+    private fun startGoogleDriveOAuth(base: String, token: String): Result<String> = runCatching {
+        require(base.startsWith("https://")) { "सुरक्षित HTTPS API URL आवश्यक आहे." }
+        val conn=(URL(base.trim().trimEnd('/')+"/api/backup/drive/oauth/start").openConnection() as HttpURLConnection)
+        conn.requestMethod="POST"
+        conn.connectTimeout=15000
+        conn.readTimeout=20000
+        conn.doOutput=true
+        conn.setRequestProperty("Authorization","Bearer "+token)
+        conn.setRequestProperty("Content-Type","application/json")
+        conn.outputStream.use { it.write("{}".toByteArray(StandardCharsets.UTF_8)) }
+        try {
+            val code=conn.responseCode
+            val body=(if(code in 200..299)conn.inputStream else conn.errorStream)?.bufferedReader()?.use{it.readText()}?:"{}"
+            val json=JSONObject(body)
+            if(code !in 200..299)throw IllegalStateException(json.optString("error","Google OAuth start failed."))
+            json.getString("authorizationUrl")
+        } finally { conn.disconnect() }
     }
 
     private fun testGoogleDrive(base: String, token: String): Result<String> = runCatching {
