@@ -26,7 +26,9 @@ export async function encryptSensitiveValue(plaintext: string, encodedKey: strin
   return "v1:" + toBase64Url(nonce) + ":" + toBase64Url(new Uint8Array(ciphertext));
 }
 
-const AUTH_ITERATIONS = 210_000;
+// Cloudflare Workers WebCrypto supports at most 100,000 PBKDF2 iterations.
+// Use the maximum supported count for SHA-256 PIN derivation.
+const AUTH_ITERATIONS = 100_000;
 
 export function randomToken(): string {
   return toBase64Url(crypto.getRandomValues(new Uint8Array(32)));
