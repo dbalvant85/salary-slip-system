@@ -31,6 +31,11 @@ jobs:
         run: |
           test -n "$CLOUDFLARE_API_TOKEN" || (echo "Missing CLOUDFLARE_API_TOKEN" && exit 1)
           test -n "$CLOUDFLARE_ACCOUNT_ID" || (echo "Missing CLOUDFLARE_ACCOUNT_ID" && exit 1)
+      - name: Install API dependencies and run automated tests
+        run: |
+          npm install --no-package-lock
+          npm test
+          npm run typecheck
       - name: Apply D1 migrations
         run: npx --yes wrangler@4 d1 migrations apply salary-slip-db --remote
         env:
