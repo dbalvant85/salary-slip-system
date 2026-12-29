@@ -421,6 +421,88 @@ export default {
       return json({uploaded:false,verified:false,stage,error:"Encrypted Drive test upload अयशस्वी.",detail:detail.slice(0,220)},502);
     }
   }
+  if(url.pathname==="/api/backup/full/create" && request.method==="POST"){
+    const {GOOGLE_DRIVE_CLIENT_ID,GOOGLE_DRIVE_CLIENT_SECRET,DATA_ENCRYPTION_KEY}=env;
+    if(!GOOGLE_DRIVE_CLIENT_ID||!GOOGLE_DRIVE_CLIENT_SECRET||!DATA_ENCRYPTION_KEY)
+      return json({created:false,error:"Google Drive किंवा encryption configuration अपूर्ण आहे."},503);
+    let stage="request_validation";
+    try{
+      let body:any={};try{body=await request.json();}catch{return json({created:false,error:"Invalid JSON"},400);}
+      const kind=["DAILY","FINAL_LOCK","EMPLOYEE_MASTER_CHANGE","PRE_RESTORE"].includes(body?.backupKind)?body.backupKind:"DAILY";
+      stage="drive_credential_lookup";
+      const stored=await env.DB.prepare("SELECT encrypted_refresh_token,account_email FROM google_drive_credentials WHERE id='administrator'")
+        .first<{encrypted_refresh_token:string;account_email:string|null}>();
+      if(!stored)return json({created:false,stage,error:"Google Drive खाते जोडलेले नाही."},503);
+      stage="google_token_refresh";
+      const refreshToken=await decryptSensitiveValue(stored.encrypted_refresh_token,DATA_ENCRYPTION_KEY);
+      const tokenResponse=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},
+        body:new URLSearchParams({client_id:GOOGLE_DRIVE_CLIENT_ID,client_secret:GOOGLE_DRIVE_CLIENT_SECRET,refresh_token:refreshToken,grant_type:"refresh_token"})});
+      if(!tokenResponse.ok)return json({created:false,stage,error:"Google access token मिळवता आला नाही."},502);
+      const tokenData=await tokenResponse.json() as {access_token?:string};
+      if(!tokenData.access_token)return json({created:false,stage,error:"Google access token उपलब्ध नाही."},502);
+      stage="database_snapshot";
+      const tableNames=[
+        "departments","employees","employee_pay_history","employee_bank_history","employee_pension_history",
+        "rate_sets","monthly_employee_inputs","salary_bill_runs","salary_bill_lines","difference_bill_runs",
+        "difference_bill_lines","audit_events","sync_mutations","employee_allowance_rules","employee_deduction_rules",
+        "employee_exemptions","monthly_bill_notes","bill_approval_checklist","kirda_role_summary","bill_lock_events",
+        "archived_documents","backup_history","administrator_settings","monthly_rate_snapshots","salary_bill_reconciliation"
+      ];
+      const tables:Record<string,unknown[]>={};
+      for(const table of tableNames){
+        const result=await env.DB.prepare("SELECT * FROM "+table).all();
+        tables[table]=result.results??[];
+      }
+      const createdAt=new Date().toISOString(),backupId=crypto.randomUUID();
+      const payload=JSON.stringify({format:"SALARY_SLIP_FULL_DATABASE_BACKUP",version:1,backupId,backupKind:kind,createdAt,
+        schemaVersion:17,source:"salary-slip-api",tables});
+      stage="payload_encryption";
+      const normalizedKey=DATA_ENCRYPTION_KEY.trim().replace(/-/g,"+").replace(/_/g,"/");
+      const keyBytes=Uint8Array.from(atob(normalizedKey+"=".repeat((4-normalizedKey.length%4)%4)),c=>c.charCodeAt(0));
+      if(keyBytes.length!==32)return json({created:false,stage,error:"Encryption key 32-byte Base64 स्वरूपात नाही."},503);
+      const key=await crypto.subtle.importKey("raw",keyBytes,{name:"AES-GCM"},false,["encrypt","decrypt"]);
+      const nonce=crypto.getRandomValues(new Uint8Array(12)),plain=new TextEncoder().encode(payload);
+      const cipher=new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv:nonce},key,plain));
+      const toB64=(bytes:Uint8Array)=>{let bin="";for(const b of bytes)bin+=String.fromCharCode(b);return btoa(bin).replaceAll("+","-").replaceAll("/","_").replaceAll("=","");};
+      const envelope=JSON.stringify({format:"SALARY_SLIP_FULL_DATABASE_BACKUP",version:1,algorithm:"AES-256-GCM",nonce:toB64(nonce),ciphertext:toB64(cipher)});
+      const digest=new Uint8Array(await crypto.subtle.digest("SHA-256",plain));
+      const sha256=Array.from(digest,b=>b.toString(16).padStart(2,"0")).join("");
+      stage="drive_upload";
+      const fileName="SalarySlip_"+kind+"_"+createdAt.replace(/[:.]/g,"-")+".ssbackup";
+      const boundary="salaryslip_"+crypto.randomUUID().replace(/-/g,""),crlf=String.fromCharCode(13,10);
+      const metadata=JSON.stringify({name:fileName,mimeType:"application/octet-stream",description:"Encrypted Salary Slip System full database backup"});
+      const multipart="--"+boundary+crlf+"Content-Type: application/json; charset=UTF-8"+crlf+crlf+metadata+
+        crlf+"--"+boundary+crlf+"Content-Type: application/octet-stream"+crlf+crlf+envelope+crlf+"--"+boundary+"--"+crlf;
+      const upload=await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,size",{method:"POST",
+        headers:{authorization:"Bearer "+tokenData.access_token,"content-type":"multipart/related; boundary="+boundary},body:multipart});
+      if(!upload.ok)return json({created:false,stage,error:"Encrypted database backup Drive वर upload झाला नाही.",detail:(await upload.text()).slice(0,200)},502);
+      const file=await upload.json() as {id?:string;name?:string;size?:string};
+      if(!file.id)return json({created:false,stage,error:"Drive file ID मिळाला नाही."},502);
+      stage="drive_download_verification";
+      const download=await fetch("https://www.googleapis.com/drive/v3/files/"+encodeURIComponent(file.id)+"?alt=media",{headers:{authorization:"Bearer "+tokenData.access_token}});
+      if(!download.ok)return json({created:false,stage,fileName,error:"Upload झाले; download verification अयशस्वी."},502);
+      const downloaded=await download.json() as {format?:string;nonce?:string;ciphertext?:string};
+      if(downloaded.format!=="SALARY_SLIP_FULL_DATABASE_BACKUP"||!downloaded.nonce||!downloaded.ciphertext)
+        return json({created:false,stage,fileName,error:"Downloaded backup envelope अवैध आहे."},502);
+      stage="decryption_and_integrity_verification";
+      const fromB64=(value:string)=>{const normalized=value.replace(/-/g,"+").replace(/_/g,"/");const bin=atob(normalized+"=".repeat((4-normalized.length%4)%4));return Uint8Array.from(bin,c=>c.charCodeAt(0));};
+      const recovered=await crypto.subtle.decrypt({name:"AES-GCM",iv:fromB64(downloaded.nonce)},key,fromB64(downloaded.ciphertext));
+      const recoveredBytes=new Uint8Array(recovered),recoveredDigest=new Uint8Array(await crypto.subtle.digest("SHA-256",recoveredBytes));
+      const recoveredHash=Array.from(recoveredDigest,b=>b.toString(16).padStart(2,"0")).join("");
+      if(recoveredHash!==sha256||new TextDecoder().decode(recoveredBytes)!==payload)throw new Error("Backup integrity verification mismatch.");
+      stage="backup_history_commit";
+      await env.DB.prepare("INSERT INTO backup_history (id,backup_kind,storage_provider,storage_path,sha256,encryption_algorithm,created_at,verified_at,status) VALUES (?1,?2,'GOOGLE_DRIVE',?3,?4,'AES-256-GCM',?5,?5,'VERIFIED')")
+        .bind(backupId,kind,file.id,sha256,createdAt).run();
+      await env.DB.prepare("INSERT INTO audit_events (id,actor_id,entity_type,entity_id,action,after_json,occurred_at) VALUES (?1,'administrator','DATABASE_BACKUP',?2,'BACKUP_CREATED',?3,?4)")
+        .bind(crypto.randomUUID(),backupId,JSON.stringify({backupKind:kind,fileName,sha256,verified:true}),createdAt).run();
+      return json({created:true,verified:true,backupId,backupKind:kind,fileName,fileId:file.id,sha256,accountEmail:stored.account_email,
+        tableCount:tableNames.length,recordCount:Object.values(tables).reduce((n,rows)=>n+rows.length,0),message:"पूर्ण डेटाबेस Backup encrypted करून Drive वर upload आणि decrypt करून verify केला."},201);
+    }catch(error){const detail=error instanceof Error?error.message:"Unknown backup error";return json({created:false,stage,error:"Full database backup अयशस्वी.",detail:detail.slice(0,240)},502);}
+  }
+  if(url.pathname==="/api/backup/full/history" && request.method==="GET"){
+    const rows=await env.DB.prepare("SELECT id,backup_kind,storage_provider,storage_path,sha256,encryption_algorithm,created_at,verified_at,status FROM backup_history ORDER BY created_at DESC LIMIT 100").all();
+    return json({items:rows.results??[]});
+  }
   if(url.pathname==="/api/auth/logout" && request.method==="POST"){
     await env.DB.prepare("UPDATE administrator_sessions SET revoked_at=?1 WHERE id=?2").bind(now,session.id).run();
     await env.DB.prepare("INSERT INTO audit_events (id,actor_id,entity_type,entity_id,action,occurred_at) VALUES (?1,'administrator','ADMIN_SECURITY',?2,'LOGOUT',?3)").bind(crypto.randomUUID(),session.id,now).run();
