@@ -372,7 +372,7 @@ export default {
       const plainBytes=new TextEncoder().encode(testPayload);
       const cipherBuffer=await crypto.subtle.encrypt({name:"AES-GCM",iv:nonce},key,plainBytes);
       const cipherBytes=new Uint8Array(cipherBuffer);
-      const toB64=(bytes:Uint8Array)=>{let bin="";for(const b of bytes)bin+=String.fromCharCode(b);return btoa(bin).replace(/\\+/g,"-").replace(/\\//g,"_").replace(/=+$/g,"");};
+      const toB64=(bytes:Uint8Array)=>{let bin="";for(const b of bytes)bin+=String.fromCharCode(b);return btoa(bin).replaceAll("+","-").replaceAll("/","_").replaceAll("=","");};
       const envelope=JSON.stringify({format:"SALARY_SLIP_ENCRYPTED_TEST",version:1,algorithm:"AES-256-GCM",nonce:toB64(nonce),ciphertext:toB64(cipherBytes)});
       const boundary="salaryslip_"+crypto.randomUUID().replace(/-/g,"");
       const metadata=JSON.stringify({name:"SalarySlip_Encrypted_Drive_Test_"+new Date().toISOString().replace(/[:.]/g,"-")+".ssbackup",
