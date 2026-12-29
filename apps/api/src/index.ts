@@ -352,53 +352,72 @@ export default {
   if (url.pathname === "/api/backup/drive/test-upload" && request.method === "POST") {
     const { GOOGLE_DRIVE_CLIENT_ID, GOOGLE_DRIVE_CLIENT_SECRET, DATA_ENCRYPTION_KEY } = env;
     if (!GOOGLE_DRIVE_CLIENT_ID || !GOOGLE_DRIVE_CLIENT_SECRET || !DATA_ENCRYPTION_KEY)
-      return json({ uploaded:false, verified:false, error:"Google Drive OAuth किंवा encryption configuration अपूर्ण आहे." },503);
-    const stored=await env.DB.prepare("SELECT encrypted_refresh_token,account_email FROM google_drive_credentials WHERE id='administrator'")
-      .first<{encrypted_refresh_token:string;account_email:string|null}>();
-    if(!stored)return json({uploaded:false,verified:false,error:"Google Drive खाते जोडलेले नाही."},503);
+      return json({ uploaded:false, verified:false, stage:"configuration", error:"Google Drive OAuth किंवा encryption configuration अपूर्ण आहे." },503);
+    let stage = "database_lookup";
     try {
+      const stored=await env.DB.prepare("SELECT encrypted_refresh_token,account_email FROM google_drive_credentials WHERE id='administrator'")
+        .first<{encrypted_refresh_token:string;account_email:string|null}>();
+      if(!stored)return json({uploaded:false,verified:false,stage,error:"Google Drive खाते जोडलेले नाही."},503);
+
+      stage = "google_token_refresh";
+      const refreshToken = await decryptSensitiveValue(stored.encrypted_refresh_token,DATA_ENCRYPTION_KEY);
       const tokenResponse=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},
         body:new URLSearchParams({client_id:GOOGLE_DRIVE_CLIENT_ID,client_secret:GOOGLE_DRIVE_CLIENT_SECRET,
-          refresh_token:await decryptSensitiveValue(stored.encrypted_refresh_token,DATA_ENCRYPTION_KEY),grant_type:"refresh_token"})});
-      if(!tokenResponse.ok)return json({uploaded:false,verified:false,error:"Google access token मिळवता आला नाही."},502);
+          refresh_token:refreshToken,grant_type:"refresh_token"})});
+      if(!tokenResponse.ok) {
+        const detail = await tokenResponse.text();
+        return json({uploaded:false,verified:false,stage,error:"Google access token मिळवता आला नाही.",detail:detail.slice(0,220)},502);
+      }
       const tokenData=await tokenResponse.json() as {access_token?:string};
-      if(!tokenData.access_token)return json({uploaded:false,verified:false,error:"Google ने access token दिला नाही."},502);
-      const testPayload=JSON.stringify({format:"SALARY_SLIP_ENCRYPTED_TEST",version:1,purpose:"Drive upload and download verification only",
-        createdAt:new Date().toISOString(),containsRealPayrollData:false,verificationText:"Salary Slip System Drive backup test"});
-      const keyBytes=Uint8Array.from(atob(DATA_ENCRYPTION_KEY.replaceAll("-","+").replaceAll("_","/")),c=>c.charCodeAt(0));
-      if(keyBytes.length!==32)return json({uploaded:false,verified:false,error:"DATA_ENCRYPTION_KEY हा Base64 32-byte key असणे आवश्यक आहे."},503);
+      if(!tokenData.access_token)return json({uploaded:false,verified:false,stage,error:"Google ने access token दिला नाही."},502);
+
+      stage = "encryption_key_decode";
+      const normalizedKey = DATA_ENCRYPTION_KEY.trim().replace(/-/g,"+").replace(/_/g,"/");
+      const paddedKey = normalizedKey + "=".repeat((4-normalizedKey.length%4)%4);
+      const keyBytes=Uint8Array.from(atob(paddedKey),c=>c.charCodeAt(0));
+      if(keyBytes.length!==32)return json({uploaded:false,verified:false,stage,error:"DATA_ENCRYPTION_KEY हा Base64 32-byte key असणे आवश्यक आहे."},503);
+
+      stage = "aes_gcm_encrypt";
       const key=await crypto.subtle.importKey("raw",keyBytes,{name:"AES-GCM"},false,["encrypt","decrypt"]);
       const nonce=crypto.getRandomValues(new Uint8Array(12));
+      const testPayload=JSON.stringify({format:"SALARY_SLIP_ENCRYPTED_TEST",version:1,purpose:"Drive upload and download verification only",
+        createdAt:new Date().toISOString(),containsRealPayrollData:false,verificationText:"Salary Slip System Drive backup test"});
       const plainBytes=new TextEncoder().encode(testPayload);
       const cipherBuffer=await crypto.subtle.encrypt({name:"AES-GCM",iv:nonce},key,plainBytes);
       const cipherBytes=new Uint8Array(cipherBuffer);
-      const toB64=(bytes:Uint8Array)=>{let bin="";for(const b of bytes)bin+=String.fromCharCode(b);return btoa(bin).replaceAll("+","-").replaceAll("/","_").replaceAll("=","");};
+      const toB64=(bytes:Uint8Array)=>{let bin="";for(const b of bytes)bin+=String.fromCharCode(b);return btoa(bin).replace(/\\+/g,"-").replace(/\\//g,"_").replace(/=+$/g,"");};
       const envelope=JSON.stringify({format:"SALARY_SLIP_ENCRYPTED_TEST",version:1,algorithm:"AES-256-GCM",nonce:toB64(nonce),ciphertext:toB64(cipherBytes)});
       const boundary="salaryslip_"+crypto.randomUUID().replace(/-/g,"");
       const metadata=JSON.stringify({name:"SalarySlip_Encrypted_Drive_Test_"+new Date().toISOString().replace(/[:.]/g,"-")+".ssbackup",
         mimeType:"application/octet-stream",description:"Encrypted connectivity test. Contains no employee or salary data."});
-      const multipart="--"+boundary+"\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n"+metadata+
-        "\r\n--"+boundary+"\r\nContent-Type: application/octet-stream\r\n\r\n"+envelope+"\r\n--"+boundary+"--";
+      const multipart="--"+boundary+"\\r\\nContent-Type: application/json; charset=UTF-8\\r\\n\\r\\n"+metadata+
+        "\\r\\n--"+boundary+"\\r\\nContent-Type: application/octet-stream\\r\\n\\r\\n"+envelope+"\\r\\n--"+boundary+"--";
+
+      stage = "drive_upload";
       const upload=await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,size",{method:"POST",
         headers:{authorization:"Bearer "+tokenData.access_token,"content-type":"multipart/related; boundary="+boundary},body:multipart});
-      if(!upload.ok){const detail=await upload.text();return json({uploaded:false,verified:false,error:"Encrypted test file Drive वर upload झाले नाही.",detail:detail.slice(0,200)},502);}
+      if(!upload.ok){const detail=await upload.text();return json({uploaded:false,verified:false,stage,error:"Encrypted test file Drive वर upload झाले नाही.",detail:detail.slice(0,220)},502);}
       const file=await upload.json() as {id?:string;name?:string;size?:string};
-      if(!file.id)return json({uploaded:false,verified:false,error:"Drive ने upload file ID परत दिला नाही."},502);
+      if(!file.id)return json({uploaded:false,verified:false,stage,error:"Drive ने upload file ID परत दिला नाही."},502);
+
+      stage = "drive_download";
       const download=await fetch("https://www.googleapis.com/drive/v3/files/"+encodeURIComponent(file.id)+"?alt=media",
         {headers:{authorization:"Bearer "+tokenData.access_token}});
-      if(!download.ok)return json({uploaded:true,verified:false,fileName:file.name??null,error:"Drive upload झाले; पण download verification अयशस्वी."},502);
+      if(!download.ok){const detail=await download.text();return json({uploaded:true,verified:false,stage,fileName:file.name??null,error:"Drive upload झाले; पण download verification अयशस्वी.",detail:detail.slice(0,220)},502);}
       const downloaded=await download.json() as {format?:string;version?:number;nonce?:string;ciphertext?:string};
       if(downloaded.format!=="SALARY_SLIP_ENCRYPTED_TEST"||downloaded.version!==1||!downloaded.nonce||!downloaded.ciphertext)
-        return json({uploaded:true,verified:false,fileName:file.name??null,error:"Downloaded test file format जुळत नाही."},502);
-      const fromB64=(value:string)=>{const normalized=value.replaceAll("-","+").replaceAll("_","/");const bin=atob(normalized+"=".repeat((4-normalized.length%4)%4));return Uint8Array.from(bin,c=>c.charCodeAt(0));};
+        return json({uploaded:true,verified:false,stage,fileName:file.name??null,error:"Downloaded test file format जुळत नाही."},502);
+
+      stage = "aes_gcm_decrypt_verify";
+      const fromB64=(value:string)=>{const normalized=value.replace(/-/g,"+").replace(/_/g,"/");const padded=normalized+"=".repeat((4-normalized.length%4)%4);const bin=atob(padded);return Uint8Array.from(bin,c=>c.charCodeAt(0));};
       const recovered=await crypto.subtle.decrypt({name:"AES-GCM",iv:fromB64(downloaded.nonce)},key,fromB64(downloaded.ciphertext));
       const verified=new TextDecoder().decode(recovered)===testPayload;
-      if(!verified)return json({uploaded:true,verified:false,fileName:file.name??null,error:"Downloaded file encryption verification अयशस्वी."},502);
-      return json({uploaded:true,verified:true,fileName:file.name??null,fileSize:file.size??null,accountEmail:stored.account_email,
+      if(!verified)return json({uploaded:true,verified:false,stage,fileName:file.name??null,error:"Downloaded file encryption verification अयशस्वी."},502);
+      return json({uploaded:true,verified:true,stage:"complete",fileName:file.name??null,fileSize:file.size??null,accountEmail:stored.account_email,
         message:"Encrypted test backup Drive वर upload आणि download करून यशस्वीपणे verify झाला."},201);
     } catch(error) {
       const detail=error instanceof Error?error.message:"Unknown Drive test upload error";
-      return json({uploaded:false,verified:false,error:"Encrypted Drive test upload अयशस्वी.",detail:detail.slice(0,220)},502);
+      return json({uploaded:false,verified:false,stage,error:"Encrypted Drive test upload अयशस्वी.",detail:detail.slice(0,220)},502);
     }
   }
   if(url.pathname==="/api/auth/logout" && request.method==="POST"){
