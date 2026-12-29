@@ -64,7 +64,7 @@ async function sendRecoveryOtp(env: Env, otp: string): Promise<boolean> {
       "",
       "This code expires in 10 minutes and can be used once.",
       "If you did not request this code, ignore this email. Do not share the code."
-    ].join("\\r\\n");
+    ].join("\r\n");
     const mime = [
       "To: " + ADMIN_RECOVERY_EMAIL,
       "From: " + ADMIN_RECOVERY_EMAIL,
@@ -74,7 +74,7 @@ async function sendRecoveryOtp(env: Env, otp: string): Promise<boolean> {
       "Content-Transfer-Encoding: 8bit",
       "",
       body
-    ].join("\\r\\n");
+    ].join("\r\n");
     const sendResponse = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
       method: "POST",
       headers: { authorization: "Bearer " + tokenData.access_token, "content-type": "application/json" },
@@ -377,8 +377,8 @@ export default {
       const boundary="salaryslip_"+crypto.randomUUID().replace(/-/g,"");
       const metadata=JSON.stringify({name:"SalarySlip_Encrypted_Drive_Test_"+new Date().toISOString().replace(/[:.]/g,"-")+".ssbackup",
         mimeType:"application/octet-stream",description:"Encrypted connectivity test. Contains no employee or salary data."});
-      const multipart="--"+boundary+"\\r\\nContent-Type: application/json; charset=UTF-8\\r\\n\\r\\n"+metadata+
-        "\\r\\n--"+boundary+"\\r\\nContent-Type: application/octet-stream\\r\\n\\r\\n"+envelope+"\\r\\n--"+boundary+"--";
+      const multipart="--"+boundary+"\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n"+metadata+
+        "\r\n--"+boundary+"\r\nContent-Type: application/octet-stream\r\n\r\n"+envelope+"\r\n--"+boundary+"--";
       const upload=await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,size",{method:"POST",
         headers:{authorization:"Bearer "+tokenData.access_token,"content-type":"multipart/related; boundary="+boundary},body:multipart});
       if(!upload.ok){const detail=await upload.text();return json({uploaded:false,verified:false,error:"Encrypted test file Drive वर upload झाले नाही.",detail:detail.slice(0,200)},502);}
