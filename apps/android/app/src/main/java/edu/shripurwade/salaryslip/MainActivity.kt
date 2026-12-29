@@ -193,23 +193,25 @@ class MainActivity : ComponentActivity() {
                                         modifier = Modifier.fillMaxWidth(),
                                         colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)
                                     ) { Text(if (busy) "कृपया थांबा..." else "Connect Google Drive", fontWeight = FontWeight.Bold) }
+                                    Text("STEP 1 — आधी Google Drive खाते जोडा", color = Gold, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                                     Button(
                                         onClick = {
                                             busy = true
-                                            message = "Google Drive connection तपासत आहे..."
+                                            message = "Google OAuth authorization सुरू होत आहे..."
                                             lifecycleScope.launch {
-                                                val result = withContext(Dispatchers.IO) { testGoogleDrive(apiBase, token!!) }
+                                                val result = withContext(Dispatchers.IO) { startGoogleDriveOAuth(apiBase, token!!) }
                                                 busy = false
-                                                message = result.fold(
-                                                    onSuccess = { it },
-                                                    onFailure = { it.message ?: "Google Drive connection तपासता आले नाही." }
-                                                )
+                                                result.onSuccess { authorizationUrl ->
+                                                    message = "Google account निवडा आणि Drive permission द्या. पूर्ण झाल्यावर browser मधील success message पाहून App मध्ये परत या."
+                                                    startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(authorizationUrl)))
+                                                }.onFailure { message = it.message ?: "Google Drive authorization सुरू करता आले नाही." }
                                             }
                                         },
                                         enabled = !busy,
                                         modifier = Modifier.fillMaxWidth(),
                                         colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)
-                                    ) { Text(if (busy) "कृपया थांबा..." else "Test Google Drive Connection", fontWeight = FontWeight.Bold) }
+                                    ) { Text(if (busy) "कृपया थांबा..." else "1. CONNECT GOOGLE DRIVE", fontWeight = FontWeight.Bold) }
+                                    Text("STEP 2 — खाते जोडल्यानंतरच connection तपासा", color = Muted, fontSize = 12.sp)
                                     Button(
                                         onClick = {
                                             busy = true
@@ -230,7 +232,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         Text(message, color = Muted, fontSize = 12.sp)
-                        Text("पुढील टप्प्यात Google Drive OAuth आणि encrypted backup जोडले जातील.", color = Muted, fontSize = 12.sp)
+                        Text("Google Drive OAuth connection आणि encrypted backup status येथे दाखवला जाईल.", color = Muted, fontSize = 12.sp)
                         Spacer(Modifier.weight(1f))
                         Text("Package ID: edu.shripurwade.salaryslip", color = Muted, fontSize = 11.sp)
                         Text("PIN किंवा session token logs/GitHub मध्ये साठवले जात नाहीत.", color = Muted, fontSize = 11.sp)
