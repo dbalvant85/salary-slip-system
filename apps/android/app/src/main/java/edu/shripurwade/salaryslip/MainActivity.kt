@@ -297,7 +297,7 @@ class MainActivity : ComponentActivity() {
                 val responseJson = runCatching { JSONObject(body) }.getOrNull()
                 val serverMessage = responseJson?.optString("error")?.takeIf { it.isNotBlank() } ?: body.take(300)
                 val serverDetail = responseJson?.optString("detail")?.takeIf { it.isNotBlank() }
-                val diagnostic = if (serverDetail != null) "$serverMessage\\nDatabase detail: $serverDetail" else serverMessage
+                val diagnostic = if (serverDetail != null) "$serverMessage\nDatabase detail: $serverDetail" else serverMessage
                 throw IllegalStateException("SETUP ERROR — HTTP $code: $diagnostic")
             }
             val json = JSONObject(body)
@@ -345,7 +345,7 @@ class MainActivity : ComponentActivity() {
                 val row=rows.getJSONObject(i)
                 lines.add(row.optString("name")+" : "+row.optInt("records")+" records"+if(row.optBoolean("includedInBackup"))" ✓ backup" else " ⚠ backup मध्ये नाही")
             }
-            "Database Audit यशस्वी\\nTables: ${json.optInt("tableCount")} • Total Records: ${json.optInt("recordCount")}\\nBackup Tables: ${json.optInt("backupTableCount")} • Backup Records: ${json.optInt("backupRecordCount")}\\n\\n"+lines.joinToString("\\n")
+            "Database Audit यशस्वी\nTables: ${json.optInt("tableCount")} • Total Records: ${json.optInt("recordCount")}\nBackup Tables: ${json.optInt("backupTableCount")} • Backup Records: ${json.optInt("backupRecordCount")}\n\n"+lines.joinToString("\n")
         } finally { conn.disconnect() }
     }
 
@@ -367,9 +367,9 @@ class MainActivity : ComponentActivity() {
                 val stage=json.optString("stage","unknown")
                 val detail=json.optString("detail","")
                 val error=json.optString("error","Full database backup failed.")
-                throw IllegalStateException("BACKUP ERROR — HTTP $code [$stage]: $error"+if(detail.isNotBlank())"\\n$detail" else "")
+                throw IllegalStateException("BACKUP ERROR — HTTP $code [$stage]: $error"+if(detail.isNotBlank())"\n$detail" else "")
             }
-            "पूर्ण Database Backup यशस्वी!\\nफाईल: ${json.optString("fileName")}\\nTables: ${json.optInt("tableCount")} • Records: ${json.optInt("recordCount")}\\nUpload + Download + Decryption Verification: SUCCESS"
+            "पूर्ण Database Backup यशस्वी!\nफाईल: ${json.optString("fileName")}\nTables: ${json.optInt("tableCount")} • Records: ${json.optInt("recordCount")}\nUpload + Download + Decryption Verification: SUCCESS"
         } finally { conn.disconnect() }
     }
 
