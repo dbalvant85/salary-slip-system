@@ -179,6 +179,23 @@ class MainActivity : ComponentActivity() {
                                     Button(
                                         onClick = {
                                             busy = true
+                                            message = "Google Drive connection तपासत आहे..."
+                                            lifecycleScope.launch {
+                                                val result = withContext(Dispatchers.IO) { testGoogleDrive(apiBase, token!!) }
+                                                busy = false
+                                                message = result.fold(
+                                                    onSuccess = { it },
+                                                    onFailure = { it.message ?: "Google Drive connection तपासता आले नाही." }
+                                                )
+                                            }
+                                        },
+                                        enabled = !busy,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)
+                                    ) { Text(if (busy) "कृपया थांबा..." else "Test Google Drive Connection", fontWeight = FontWeight.Bold) }
+                                    Button(
+                                        onClick = {
+                                            busy = true
                                             lifecycleScope.launch {
                                                 val result = withContext(Dispatchers.IO) { logout(apiBase, token!!) }
                                                 tokenVault.clear()
@@ -250,6 +267,30 @@ class MainActivity : ComponentActivity() {
         if (code !in 200..299) throw IllegalStateException("LOGIN ERROR — HTTP $code: ${json.optString("error", body.take(300))}")
         val accessToken = json.getString("token")
         accessToken to json.optString("expiresAt", "unknown")
+    }
+
+    private fun testGoogleDrive(base: String, token: String): Result<String> = runCatching {
+        require(base.startsWith("https://")) { "सुरक्षित HTTPS API URL आवश्यक आहे." }
+        val conn = (URL(base.trim().trimEnd('/') + "/api/backup/drive/test").openConnection() as HttpURLConnection)
+        conn.requestMethod = "POST"
+        conn.connectTimeout = 15000
+        conn.readTimeout = 20000
+        conn.doOutput = true
+        conn.setRequestProperty("Authorization", "Bearer $token")
+        conn.setRequestProperty("Content-Type", "application/json")
+        conn.outputStream.use { it.write("{}".toByteArray(StandardCharsets.UTF_8)) }
+        try {
+            val code = conn.responseCode
+            val body = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() } ?: "{}"
+            val json = JSONObject(body)
+            if (code !in 200..299 || !json.optBoolean("connected")) {
+                val detail = json.optString("detail").takeIf { it.isNotBlank() }
+                throw IllegalStateException(json.optString("error", "Google Drive connection failed.") + (detail?.let { "\\n$it" } ?: ""))
+            }
+            "Google Drive connection यशस्वी. Account: " + json.optString("accountEmail", "verified")
+        } finally {
+            conn.disconnect()
+        }
     }
 
     private fun logout(base: String, token: String): Result<Unit> = runCatching {
