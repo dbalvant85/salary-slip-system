@@ -365,7 +365,7 @@ export default {
       if(!tokenData.access_token)return json({uploaded:false,verified:false,error:"Google ने access token दिला नाही."},502);
       const testPayload=JSON.stringify({format:"SALARY_SLIP_ENCRYPTED_TEST",version:1,purpose:"Drive upload and download verification only",
         createdAt:new Date().toISOString(),containsRealPayrollData:false,verificationText:"Salary Slip System Drive backup test"});
-      const keyBytes=Uint8Array.from(atob(DATA_ENCRYPTION_KEY.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0));
+      const keyBytes=Uint8Array.from(atob(DATA_ENCRYPTION_KEY.replaceAll("-","+").replaceAll("_","/")),c=>c.charCodeAt(0));
       if(keyBytes.length!==32)return json({uploaded:false,verified:false,error:"DATA_ENCRYPTION_KEY हा Base64 32-byte key असणे आवश्यक आहे."},503);
       const key=await crypto.subtle.importKey("raw",keyBytes,{name:"AES-GCM"},false,["encrypt","decrypt"]);
       const nonce=crypto.getRandomValues(new Uint8Array(12));
@@ -390,7 +390,7 @@ export default {
       const downloaded=await download.json() as {format?:string;version?:number;nonce?:string;ciphertext?:string};
       if(downloaded.format!=="SALARY_SLIP_ENCRYPTED_TEST"||downloaded.version!==1||!downloaded.nonce||!downloaded.ciphertext)
         return json({uploaded:true,verified:false,fileName:file.name??null,error:"Downloaded test file format जुळत नाही."},502);
-      const fromB64=(value:string)=>{const normalized=value.replace(/-/g,"+").replace(/_/g,"/");const bin=atob(normalized+"=".repeat((4-normalized.length%4)%4));return Uint8Array.from(bin,c=>c.charCodeAt(0));};
+      const fromB64=(value:string)=>{const normalized=value.replaceAll("-","+").replaceAll("_","/");const bin=atob(normalized+"=".repeat((4-normalized.length%4)%4));return Uint8Array.from(bin,c=>c.charCodeAt(0));};
       const recovered=await crypto.subtle.decrypt({name:"AES-GCM",iv:fromB64(downloaded.nonce)},key,fromB64(downloaded.ciphertext));
       const verified=new TextDecoder().decode(recovered)===testPayload;
       if(!verified)return json({uploaded:true,verified:false,fileName:file.name??null,error:"Downloaded file encryption verification अयशस्वी."},502);
