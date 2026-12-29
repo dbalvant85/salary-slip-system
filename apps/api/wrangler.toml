@@ -1,0 +1,9 @@
+name = "salary-slip-api"
+main = "src/index.ts"
+compatibility_date = "2026-12-22"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "salary-slip-db"
+database_id = "c75813b6-6dae-4bfc-b322-c63278d9e096"
+migrations_dir = "../../database/migrations"
