@@ -334,7 +334,7 @@ class MainActivity : ComponentActivity() {
             val json = JSONObject(body)
             if (code !in 200..299 || !json.optBoolean("connected")) {
                 val detail = json.optString("detail").takeIf { it.isNotBlank() }
-                throw IllegalStateException(json.optString("error", "Google Drive connection failed.") + (detail?.let { "\\n$it" } ?: ""))
+                throw IllegalStateException(json.optString("error", "Google Drive connection failed.") + (detail?.let { "\n$it" } ?: ""))
             }
             "Google Drive connection यशस्वी. Account: " + json.optString("accountEmail", "verified")
         } finally {
@@ -358,10 +358,10 @@ class MainActivity : ComponentActivity() {
             val json = JSONObject(body)
             if (code !in 200..299 || !json.optBoolean("uploaded") || !json.optBoolean("verified")) {
                 val detail = json.optString("detail").takeIf { it.isNotBlank() }
-                throw IllegalStateException(json.optString("error", "Encrypted Drive test failed.") + (detail?.let { "\\n$it" } ?: ""))
+                throw IllegalStateException(json.optString("error", "Encrypted Drive test failed.") + (detail?.let { "\n$it" } ?: ""))
             }
             "Encrypted test backup Upload + Download + Decryption verification यशस्वी. Account: " +
-                json.optString("accountEmail", "Google Drive") + "\\nFile: " + json.optString("fileName", "verified test file")
+                json.optString("accountEmail", "Google Drive") +  "\nFile: " + json.optString("fileName", "verified test file")
         } finally {
             conn.disconnect()
         }
