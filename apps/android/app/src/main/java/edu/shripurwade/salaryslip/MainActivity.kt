@@ -22,6 +22,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -65,6 +66,9 @@ class MainActivity : ComponentActivity() {
             )) {
                 var apiBase by remember { mutableStateOf(prefs.getString("api_base_url", "") ?: "") }
                 var pin by remember { mutableStateOf("") }
+                var confirmPin by remember { mutableStateOf("") }
+                var setupToken by remember { mutableStateOf("") }
+                var setupMode by remember { mutableStateOf(savedToken == null) }
                 var token by remember { mutableStateOf(savedToken) }
                 var busy by remember { mutableStateOf(false) }
                 var message by remember { mutableStateOf(if (savedToken != null) "या डिव्हाइसवर encrypted session token उपलब्ध आहे. API वापरताना session validity तपासली जाईल." else "Administrator PIN वापरून लॉगिन करा.") }
@@ -96,6 +100,11 @@ class MainActivity : ComponentActivity() {
                                 )
                                 Text("तुमच्या deployed API चा HTTPS URL द्या. URL या डिव्हाइसवरच साठवला जाईल.", color = Muted, fontSize = 11.sp)
                                 if (token == null) {
+                                    if (setupMode) {
+                                        OutlinedTextField(value = setupToken, onValueChange = { setupToken = it },
+                                            modifier = Modifier.fillMaxWidth(), label = { Text("One-time Setup Token") },
+                                            singleLine = true, visualTransformation = PasswordVisualTransformation())
+                                    }
                                     OutlinedTextField(
                                         value = pin,
                                         onValueChange = { if (it.length <= 12 && it.all(Char::isDigit)) pin = it },
