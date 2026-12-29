@@ -430,7 +430,7 @@ export default {
       "archived_documents","backup_history","administrator_settings","monthly_rate_snapshots","salary_bill_reconciliation"
     ]);
     try{
-      const listed=await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all<{name:string}>();
+      const listed=await env.DB.prepare("SELECT name FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all<{name:string}>();
       const tables:Array<{name:string;records:number;includedInBackup:boolean}>=[];
       for(const row of listed.results??[]){
         const safeName=row.name.replace(/"/g,'""');
