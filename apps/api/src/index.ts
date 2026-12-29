@@ -390,8 +390,9 @@ export default {
       const boundary="salaryslip_"+crypto.randomUUID().replace(/-/g,"");
       const metadata=JSON.stringify({name:"SalarySlip_Encrypted_Drive_Test_"+new Date().toISOString().replace(/[:.]/g,"-")+".ssbackup",
         mimeType:"application/octet-stream",description:"Encrypted connectivity test. Contains no employee or salary data."});
-      const multipart="--"+boundary+"\\r\\nContent-Type: application/json; charset=UTF-8\\r\\n\\r\\n"+metadata+
-        "\\r\\n--"+boundary+"\\r\\nContent-Type: application/octet-stream\\r\\n\\r\\n"+envelope+"\\r\\n--"+boundary+"--";
+      const crlf=String.fromCharCode(13,10);
+      const multipart="--"+boundary+crlf+"Content-Type: application/json; charset=UTF-8"+crlf+crlf+metadata+
+        crlf+"--"+boundary+crlf+"Content-Type: application/octet-stream"+crlf+crlf+envelope+crlf+"--"+boundary+"--"+crlf;
 
       stage = "drive_upload";
       const upload=await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,size",{method:"POST",
