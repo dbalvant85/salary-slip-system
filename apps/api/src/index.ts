@@ -106,8 +106,6 @@ export default {
     const accessResponse=await fetch("https://www.googleapis.com/drive/v3/about?fields=user(displayName,emailAddress)",{headers:{authorization:"Bearer "+tokenData.access_token}});
     if(!accessResponse.ok)return new Response("Google Drive account verification failed.",{status:502,headers});
     const account=await accessResponse.json() as {user?:{displayName?:string;emailAddress?:string}};
-    if(env.ADMIN_RECOVERY_EMAIL&&(account.user?.emailAddress||"").toLowerCase()!==env.ADMIN_RECOVERY_EMAIL.toLowerCase())
-      return new Response("Connected Google account does not match the registered administrator email.",{status:403,headers});
     const encrypted=await encryptSensitiveValue(tokenData.refresh_token,env.DATA_ENCRYPTION_KEY);
     await env.DB.batch([
       env.DB.prepare("UPDATE google_drive_oauth_states SET used_at=?1 WHERE state_hash=?2 AND used_at IS NULL").bind(now,stateHash),
@@ -306,7 +304,7 @@ export default {
     await env.DB.prepare("DELETE FROM google_drive_oauth_states WHERE expires_at<?1 OR used_at IS NOT NULL").bind(now.toISOString()).run();
     await env.DB.prepare("INSERT INTO google_drive_oauth_states (state_hash,created_at,expires_at) VALUES (?1,?2,?3)").bind(stateHash,now.toISOString(),expiresAt).run();
     const redirectUri=url.origin+"/api/backup/drive/oauth/callback",authUrl=new URL("https://accounts.google.com/o/oauth2/v2/auth");
-    authUrl.search=new URLSearchParams({client_id:env.GOOGLE_DRIVE_CLIENT_ID,redirect_uri:redirectUri,response_type:"code",scope:"https://www.googleapis.com/auth/drive.file",access_type:"offline",prompt:"consent",include_granted_scopes:"true",state}).toString();
+    authUrl.search=new URLSearchParams({client_id:env.GOOGLE_DRIVE_CLIENT_ID,redirect_uri:redirectUri,response_type:"code",scope:"https://www.googleapis.com/auth/drive.file",access_type:"offline",prompt:"select_account consent",include_granted_scopes:"true",state}).toString();
     return json({authorizationUrl:authUrl.toString(),redirectUri,expiresAt});
   }
   if (url.pathname === "/api/backup/drive/status" && request.method === "GET") {
