@@ -105,30 +105,58 @@ class MainActivity : ComponentActivity() {
                                         visualTransformation = PasswordVisualTransformation(),
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword)
                                     )
+                                    if (setupMode) {
+                                        OutlinedTextField(value = confirmPin, onValueChange = { if (it.length <= 12 && it.all(Char::isDigit)) confirmPin = it },
+                                            modifier = Modifier.fillMaxWidth(), label = { Text("Confirm Administrator PIN") },
+                                            singleLine = true, visualTransformation = PasswordVisualTransformation(),
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword))
+                                    }
                                     Button(
                                         onClick = {
                                             busy = true
-                                            message = "लॉगिन तपासत आहे..."
                                             lifecycleScope.launch {
-                                                val result = withContext(Dispatchers.IO) { login(apiBase, pin) }
-                                                busy = false
-                                                result.onSuccess { session ->
-                                                    prefs.edit().putString("api_base_url", apiBase.trim().trimEnd('/')).apply()
-                                                    runCatching { tokenVault.write(session.first) }
-                                                        .onSuccess {
+                                                if (setupMode) {
+                                                    val setupResult = withContext(Dispatchers.IO) { setupAdministrator(apiBase, setupToken, pin) }
+                                                    if (setupResult.isFailure) {
+                                                        busy = false
+                                                        message = setupResult.exceptionOrNull()?.message ?: "Administrator setup अयशस्वी."
+                                                    } else {
+                                                        setupToken = ""
+                                                        confirmPin = ""
+                                                        setupMode = false
+                                                        val loginResult = withContext(Dispatchers.IO) { login(apiBase, pin) }
+                                                        busy = false
+                                                        loginResult.onSuccess { session ->
+                                                            prefs.edit().putString("api_base_url", apiBase.trim().trimEnd('/')).apply()
+                                                            runCatching { tokenVault.write(session.first) }.onSuccess {
+                                                                prefs.edit().putString("session_token", tokenVault.readEncoded()).apply()
+                                                                token = session.first; pin = ""
+                                                                message = "Administrator setup आणि login यशस्वी. Session expiry: ${session.second}"
+                                                            }.onFailure { message = "Setup पूर्ण; session सुरक्षित साठवता आले नाही: ${it.message}" }
+                                                        }.onFailure { pin = ""; message = "Setup पूर्ण झाले. आता Login करा: ${it.message}" }
+                                                    }
+                                                } else {
+                                                    message = "लॉगिन तपासत आहे..."
+                                                    val result = withContext(Dispatchers.IO) { login(apiBase, pin) }
+                                                    busy = false
+                                                    result.onSuccess { session ->
+                                                        prefs.edit().putString("api_base_url", apiBase.trim().trimEnd('/')).apply()
+                                                        runCatching { tokenVault.write(session.first) }.onSuccess {
                                                             prefs.edit().putString("session_token", tokenVault.readEncoded()).apply()
-                                                            token = session.first
-                                                            pin = ""
+                                                            token = session.first; pin = ""
                                                             message = "लॉगिन यशस्वी. Session expiry: ${session.second}"
-                                                        }
-                                                        .onFailure { message = "Session सुरक्षित साठवता आले नाही: ${it.message}" }
-                                                }.onFailure { message = it.message ?: "लॉगिन अयशस्वी." }
+                                                        }.onFailure { message = "Session सुरक्षित साठवता आले नाही: ${it.message}" }
+                                                    }.onFailure { message = it.message ?: "लॉगिन अयशस्वी." }
+                                                }
                                             }
                                         },
-                                        enabled = !busy && apiBase.startsWith("https://") && pin.length in 6..12,
+                                        enabled = !busy && apiBase.startsWith("https://") && pin.length in 6..12 && (!setupMode || (setupToken.isNotBlank() && confirmPin == pin)),
                                         modifier = Modifier.fillMaxWidth(),
                                         colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)
-                                    ) { Text(if (busy) "कृपया थांबा..." else "Secure Login", fontWeight = FontWeight.Bold) }
+                                    ) { Text(if (busy) "कृपया थांबा..." else if (setupMode) "Create Administrator PIN" else "Secure Login", fontWeight = FontWeight.Bold) }
+                                    TextButton(onClick = { setupMode = !setupMode; pin = ""; confirmPin = ""; setupToken = ""; message = if (setupMode) "पहिल्यांदा Administrator PIN तयार करा." else "Administrator PIN वापरून लॉगिन करा." }, enabled = !busy) {
+                                        Text(if (setupMode) "आधीच PIN सेट केला आहे? Login" else "पहिल्यांदा Setup करा", color = Gold)
+                                    }
                                 } else {
                                     Button(
                                         onClick = {
@@ -158,6 +186,21 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    private fun setupAdministrator(base: String, setupToken: String, pin: String): Result<Unit> = runCatching {
+        require(base.startsWith("https://")) { "सुरक्षित HTTPS API URL आवश्यक आहे." }
+        require(setupToken.isNotBlank()) { "One-time Setup Token भरा." }
+        require(pin.matches(Regex("^\\d{6,12}$"))) { "PIN 6–12 अंकांचा असावा." }
+        val conn = (URL(base.trim().trimEnd('/') + "/api/auth/setup").openConnection() as HttpURLConnection)
+        conn.requestMethod = "POST"; conn.connectTimeout = 15000; conn.readTimeout = 15000; conn.doOutput = true
+        conn.setRequestProperty("Content-Type", "application/json")
+        conn.outputStream.use { it.write(JSONObject().put("setupToken", setupToken).put("pin", pin).toString().toByteArray(StandardCharsets.UTF_8)) }
+        val code = conn.responseCode
+        val body = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() } ?: "{}"
+        conn.disconnect()
+        val json = JSONObject(body)
+        if (code !in 200..299) throw IllegalStateException(json.optString("error", "Administrator setup failed (HTTP $code)"))
     }
 
     private fun login(base: String, pin: String): Result<Pair<String, String>> = runCatching {
