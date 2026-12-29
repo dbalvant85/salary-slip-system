@@ -29,8 +29,15 @@ type EmployeeCreate = {
   retirementDate?: string | null; retirementReason?: string | null;
 };
 type EmployeeUpdate = Omit<EmployeeCreate, "id" | "status" | "retirementDate" | "retirementReason"> & { baseVersion: number };
+const corsHeaders = {
+  "access-control-allow-origin": "*",
+  "access-control-allow-methods": "GET, POST, OPTIONS",
+  "access-control-allow-headers": "Authorization, Content-Type",
+  "access-control-max-age": "86400",
+  "vary": "Origin"
+};
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
-  status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" }
+  status, headers: { ...corsHeaders, "content-type": "application/json; charset=utf-8", "cache-control": "no-store" }
 });
 
 function base64UrlUtf8(value: string): string {
@@ -89,6 +96,7 @@ async function sendRecoveryOtp(env: Env, otp: string): Promise<boolean> {
 export default {
  async fetch(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders });
   if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "salary-slip-api" });
   if (url.pathname === "/api/backup/drive/oauth/callback" && request.method === "GET") {
     const code=url.searchParams.get("code")||"",state=url.searchParams.get("state")||"",providerError=url.searchParams.get("error");
