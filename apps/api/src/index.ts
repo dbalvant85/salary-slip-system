@@ -87,6 +87,14 @@ export default {
  async fetch(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
   if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "salary-slip-api" });
+  if (request.method === "GET" && url.pathname === "/api/auth/status") {
+    try {
+      const credential = await env.DB.prepare("SELECT 1 AS configured FROM administrator_credentials WHERE id='administrator' LIMIT 1").first<{configured:number}>();
+      return json({ ok: true, administratorConfigured: Boolean(credential?.configured) });
+    } catch {
+      return json({ ok: false, administratorConfigured: false, error: "Administrator status check failed. Verify D1 schema and binding." }, 503);
+    }
+  }
   if (url.pathname === "/api/auth/setup" && request.method === "POST") {
     let body:any; try { body=await request.json(); } catch { return json({error:"Invalid JSON"},400); }
     if (!env.ADMIN_SETUP_TOKEN || body?.setupToken !== env.ADMIN_SETUP_TOKEN) return json({error:"Setup authorization failed."},401);
@@ -100,8 +108,13 @@ export default {
         env.DB.prepare("INSERT INTO administrator_auth_state (id,failed_attempts,locked_until,updated_at) VALUES ('administrator',0,NULL,?1)").bind(now),
         env.DB.prepare("INSERT INTO audit_events (id,actor_id,entity_type,entity_id,action,after_json,occurred_at) VALUES (?1,'administrator','ADMIN_SECURITY','administrator','PIN_INITIALIZED',?2,?3)").bind(crypto.randomUUID(),JSON.stringify({method:"PBKDF2-SHA256"}),now)
       ]);
-      return json({configured:true,message:"Administrator PIN configured. Sign in to continue."},201);
-    } catch { return json({error:"Administrator setup could not be completed."},409); }
+      const verified = await env.DB.prepare("SELECT 1 AS configured FROM administrator_credentials WHERE id='administrator' LIMIT 1").first<{configured:number}>();
+      if (!verified?.configured) return json({error:"Setup write completed but verification could not find the administrator record in this D1 database."},500);
+      return json({configured:true,verified:true,message:"Administrator PIN configured and verified. Sign in to continue."},201);
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : "Unknown D1 error";
+      return json({error:"Administrator setup could not be completed.",detail:detail.slice(0,300)},409);
+    }
   }
   if (url.pathname === "/api/auth/login" && request.method === "POST") {
     let body:any; try { body=await request.json(); } catch { return json({error:"Invalid JSON"},400); }
