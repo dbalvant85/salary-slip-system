@@ -226,6 +226,20 @@ class MainActivity : ComponentActivity() {
                                     Button(
                                         onClick = {
                                             busy = true
+                                            message = "D1 Database मधील सर्व Tables आणि Records मोजत आहे..."
+                                            lifecycleScope.launch {
+                                                val result = withContext(Dispatchers.IO) { inspectDatabaseManifest(apiBase, token!!) }
+                                                busy = false
+                                                result.onSuccess { message = it }.onFailure { message = it.message ?: "Database audit अयशस्वी." }
+                                            }
+                                        },
+                                        enabled = !busy,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)
+                                    ) { Text(if (busy) "तपासणी सुरू..." else "Database Tables & Records तपासा", fontWeight = FontWeight.Bold) }
+                                    Button(
+                                        onClick = {
+                                            busy = true
                                             message = "पूर्ण Salary Slip डेटाबेस encrypted करून Google Drive वर backup करत आहे..."
                                             lifecycleScope.launch {
                                                 val result = withContext(Dispatchers.IO) { createFullDatabaseBackup(apiBase, token!!) }
@@ -311,6 +325,28 @@ class MainActivity : ComponentActivity() {
         if (code !in 200..299) throw IllegalStateException("LOGIN ERROR — HTTP $code: ${json.optString("error", body.take(300))}")
         val accessToken = json.getString("token")
         accessToken to json.optString("expiresAt", "unknown")
+    }
+
+    private fun inspectDatabaseManifest(base: String, token: String): Result<String> = runCatching {
+        require(base.startsWith("https://")) { "सुरक्षित HTTPS API URL आवश्यक आहे." }
+        val conn=(URL(base.trim().trimEnd('/')+"/api/backup/full/manifest").openConnection() as HttpURLConnection)
+        conn.requestMethod="GET"
+        conn.connectTimeout=15000
+        conn.readTimeout=60000
+        conn.setRequestProperty("Authorization","Bearer "+token)
+        try {
+            val code=conn.responseCode
+            val body=(if(code in 200..299)conn.inputStream else conn.errorStream)?.bufferedReader()?.use{it.readText()}?:"{}"
+            val json=JSONObject(body)
+            if(code !in 200..299 || !json.optBoolean("ok")) throw IllegalStateException("DATABASE AUDIT — HTTP $code: "+json.optString("error",body.take(300)))
+            val rows=json.optJSONArray("tables") ?: org.json.JSONArray()
+            val lines=mutableListOf<String>()
+            for(i in 0 until rows.length()){
+                val row=rows.getJSONObject(i)
+                lines.add(row.optString("name")+" : "+row.optInt("records")+" records"+if(row.optBoolean("includedInBackup"))" ✓ backup" else " ⚠ backup मध्ये नाही")
+            }
+            "Database Audit यशस्वी\\nTables: ${json.optInt("tableCount")} • Total Records: ${json.optInt("recordCount")}\\nBackup Tables: ${json.optInt("backupTableCount")} • Backup Records: ${json.optInt("backupRecordCount")}\\n\\n"+lines.joinToString("\\n")
+        } finally { conn.disconnect() }
     }
 
     private fun createFullDatabaseBackup(base: String, token: String): Result<String> = runCatching {
