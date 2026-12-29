@@ -994,6 +994,117 @@ export default {
     return json({locked:true,billRunId:billId,status:"FINAL_LOCKED",lockedAt:now});
   }
 
+  // Flexible Employee Staging API. Payroll employees remain in the existing employees table.
+  if (url.pathname === "/api/employees/staging" && request.method === "GET") {
+    const result = await env.DB.prepare(`
+      SELECT employee_id,sevarth_id,department_id,employee_order,full_name_mr,designation_code,
+        employee_class,gender,mobile,date_of_birth,appointment_date,retirement_date,
+        profile_status,source,row_version,created_at,updated_at
+      FROM employee_profile_staging ORDER BY department_id,employee_order,full_name_mr
+    `).all();
+    return json({ employees: result.results ?? [] });
+  }
+  if (url.pathname === "/api/employees/staging/preview" && request.method === "POST") {
+    let body:any; try { body=await request.json(); } catch { return json({error:"Invalid JSON"},400); }
+    if (!Array.isArray(body?.employees) || body.employees.length < 1 || body.employees.length > 500)
+      return json({error:"employees must contain 1–500 rows."},400);
+    const existing = await env.DB.prepare("SELECT employee_id,sevarth_id FROM employee_profile_staging").all<any>();
+    const existingIds = new Set((existing.results??[]).map((x:any)=>String(x.employee_id)));
+    const existingSevarth = new Set((existing.results??[]).filter((x:any)=>x.sevarth_id).map((x:any)=>String(x.sevarth_id).trim().toUpperCase()));
+    const seenIds=new Set<string>(),seenSevarth=new Set<string>();
+    const rows=body.employees.map((raw:any,index:number)=>{
+      const employee=raw&&typeof raw==="object"&&!Array.isArray(raw)?raw:{};
+      const errors:string[]=[];
+      const id=typeof employee.employeeId==="string"?employee.employeeId.trim():"";
+      const sevarth=typeof employee.sevarthId==="string"?employee.sevarthId.trim().toUpperCase():"";
+      if(!id)errors.push("Local Employee ID is required.");
+      if(id&&seenIds.has(id))errors.push("Duplicate Local Employee ID in this import.");
+      if(id)seenIds.add(id);
+      if(id&&existingIds.has(id))errors.push("Local Employee ID already exists in staging.");
+      if(sevarth&&!/^[A-Z0-9-]{3,40}$/.test(sevarth))errors.push("Sevarth ID format is invalid.");
+      if(sevarth&&seenSevarth.has(sevarth))errors.push("Duplicate Sevarth ID in this import.");
+      if(sevarth)seenSevarth.add(sevarth);
+      if(sevarth&&existingSevarth.has(sevarth))errors.push("Sevarth ID already exists in staging.");
+      if(employee.departmentCode!=null&&!["PRIMARY","SECONDARY"].includes(employee.departmentCode))errors.push("Department must be PRIMARY or SECONDARY when supplied.");
+      if(employee.mobile!=null&&employee.mobile!==""&&!/^\d{10}$/.test(String(employee.mobile)))errors.push("Mobile number must contain 10 digits.");
+      return {rowNumber:index+1,employee,errors};
+    });
+    const validRows=rows.filter((x:any)=>x.errors.length===0).length;
+    return json({preview:{valid:validRows===rows.length,totalRows:rows.length,validRows,invalidRows:rows.length-validRows,rows},
+      canCommit:validRows===rows.length,message:"Preview only. No employee records were written."});
+  }
+  if (url.pathname === "/api/employees/staging/commit" && request.method === "POST") {
+    let body:any; try { body=await request.json(); } catch { return json({error:"Invalid JSON"},400); }
+    if(body?.confirm!==true||!Array.isArray(body.employees)||body.employees.length<1||body.employees.length>500)
+      return json({error:"Explicit confirmation and 1–500 employee rows are required."},400);
+    const existing=await env.DB.prepare("SELECT employee_id,sevarth_id FROM employee_profile_staging").all<any>();
+    const existingIds=new Set((existing.results??[]).map((x:any)=>String(x.employee_id)));
+    const existingSevarth=new Set((existing.results??[]).filter((x:any)=>x.sevarth_id).map((x:any)=>String(x.sevarth_id).trim().toUpperCase()));
+    const ids=new Set<string>(),sevarths=new Set<string>(),errors:Array<{rowNumber:number;errors:string[]}>=[],rows:any[]=[];
+    for(let i=0;i<body.employees.length;i++){
+      const x=body.employees[i]??{},id=typeof x.employeeId==="string"?x.employeeId.trim():"",sevarth=typeof x.sevarthId==="string"?x.sevarthId.trim().toUpperCase():"",e:string[]=[];
+      if(!id)e.push("Local Employee ID is required.");
+      if(id&&(ids.has(id)||existingIds.has(id)))e.push("Local Employee ID is duplicate or already exists.");
+      if(id)ids.add(id);
+      if(sevarth&&!/^[A-Z0-9-]{3,40}$/.test(sevarth))e.push("Sevarth ID format is invalid.");
+      if(sevarth&&(sevarths.has(sevarth)||existingSevarth.has(sevarth)))e.push("Sevarth ID is duplicate or already exists.");
+      if(sevarth)sevarths.add(sevarth);
+      if(x.departmentCode!=null&&!["PRIMARY","SECONDARY"].includes(x.departmentCode))e.push("Department must be PRIMARY or SECONDARY when supplied.");
+      if(x.mobile!=null&&x.mobile!==""&&!/^\d{10}$/.test(String(x.mobile)))e.push("Mobile number must contain 10 digits.");
+      if(e.length)errors.push({rowNumber:i+1,errors:e}); else rows.push(x);
+    }
+    if(errors.length)return json({error:"Import validation failed. No records were written.",errors},409);
+    const now=new Date().toISOString(),statements:D1PreparedStatement[]=[];
+    for(const x of rows){
+      const dep=x.departmentCode?await env.DB.prepare("SELECT id FROM departments WHERE code=?1 AND is_active=1").bind(x.departmentCode).first<{id:string}>():null;
+      if(x.departmentCode&&!dep)return json({error:"Department is not configured: "+x.departmentCode},409);
+      statements.push(env.DB.prepare(`INSERT INTO employee_profile_staging
+        (employee_id,sevarth_id,department_id,employee_order,full_name_mr,designation_code,employee_class,gender,mobile,
+         date_of_birth,appointment_date,retirement_date,profile_status,source,row_version,created_at,updated_at)
+        VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,'PENDING','HTML_LOCAL_MASTER',1,?13,?13)`)
+        .bind(String(x.employeeId).trim(),x.sevarthId?String(x.sevarthId).trim().toUpperCase():null,dep?.id??null,
+          Number.isSafeInteger(x.employeeOrder)&&x.employeeOrder>0?x.employeeOrder:null,
+          x.fullNameMr||null,x.designationCode||null,x.employeeClass||null,x.gender||null,x.mobile||null,
+          x.dateOfBirth||null,x.appointmentDate||null,x.retirementDate||null,now));
+      statements.push(env.DB.prepare("INSERT INTO audit_events(id,actor_id,entity_type,entity_id,action,after_json,occurred_at) VALUES(?1,'administrator','EMPLOYEE_PROFILE',?2,'STAGING_IMPORT',?3,?4)")
+        .bind(crypto.randomUUID(),String(x.employeeId).trim(),JSON.stringify({source:"HTML_LOCAL_MASTER",sevarthIdPresent:Boolean(x.sevarthId)}),now));
+    }
+    try{
+      const result=await env.DB.batch(statements);
+      return json({imported:true,totalRows:rows.length,auditEvents:rows.length,message:"Partial employee profiles imported safely. Payroll employee records were not modified."},201);
+    }catch(error){
+      const detail=error instanceof Error?error.message:"Database write failed.";
+      return json({imported:false,error:"Staging import failed; no partial import was accepted.",detail:detail.slice(0,180)},409);
+    }
+  }
+  if (url.pathname.startsWith("/api/employees/staging/") && request.method === "PATCH") {
+    const employeeId=decodeURIComponent(url.pathname.slice("/api/employees/staging/".length));
+    if(!employeeId||employeeId.includes("/"))return json({error:"Invalid Local Employee ID."},400);
+    let body:any;try{body=await request.json();}catch{return json({error:"Invalid JSON"},400);}
+    if(!Number.isSafeInteger(body?.baseVersion)||body.baseVersion<1)return json({error:"baseVersion is required."},400);
+    const current=await env.DB.prepare("SELECT row_version FROM employee_profile_staging WHERE employee_id=?1").bind(employeeId).first<{row_version:number}>();
+    if(!current)return json({error:"Staging employee not found."},404);
+    if(current.row_version!==body.baseVersion)return json({error:"Version conflict. Reload employee profile.",currentVersion:current.row_version},409);
+    const allowed=["sevarthId","fullNameMr","departmentCode","employeeOrder","designationCode","employeeClass","gender","mobile","dateOfBirth","appointmentDate","retirementDate"];
+    if(!allowed.some(k=>Object.prototype.hasOwnProperty.call(body,k)))return json({error:"No editable profile fields supplied."},400);
+    const fields:any={sevarth_id:"sevarthId",full_name_mr:"fullNameMr",employee_order:"employeeOrder",designation_code:"designationCode",employee_class:"employeeClass",gender:"gender",mobile:"mobile",date_of_birth:"dateOfBirth",appointment_date:"appointmentDate",retirement_date:"retirementDate"};
+    const sets:string[]=[],values:any[]=[];
+    for(const [column,key] of Object.entries(fields))if(Object.prototype.hasOwnProperty.call(body,key)){sets.push(column+"=?");values.push(body[key]||null);}
+    if(Object.prototype.hasOwnProperty.call(body,"departmentCode")){
+      const dep=body.departmentCode?await env.DB.prepare("SELECT id FROM departments WHERE code=?1 AND is_active=1").bind(body.departmentCode).first<{id:string}>():null;
+      if(body.departmentCode&&!dep)return json({error:"Department is not configured."},400);
+      sets.push("department_id=?");values.push(dep?.id??null);
+    }
+    const now=new Date().toISOString();sets.push("row_version=row_version+1","updated_at=?");values.push(now,employeeId,body.baseVersion);
+    try{
+      const result=await env.DB.prepare("UPDATE employee_profile_staging SET "+sets.join(",")+" WHERE employee_id=? AND row_version=?").bind(...values).run();
+      if(!result.meta.changes)return json({error:"Profile changed concurrently. Reload and retry."},409);
+      await env.DB.prepare("INSERT INTO audit_events(id,actor_id,entity_type,entity_id,action,after_json,occurred_at) VALUES(?1,'administrator','EMPLOYEE_PROFILE',?2,'STAGING_PROFILE_UPDATE',?3,?4)")
+        .bind(crypto.randomUUID(),employeeId,JSON.stringify({updatedFields:Object.keys(body).filter(k=>allowed.includes(k))}),now).run();
+      return json({updated:true,employeeId,rowVersion:body.baseVersion+1});
+    }catch(error){return json({error:"Profile update failed.",detail:(error instanceof Error?error.message:"Unknown error").slice(0,160)},409);}
+  }
+
   if (url.pathname === "/api/departments" && request.method === "GET") {
     const result = await env.DB.prepare("SELECT code,name_mr,is_active,row_version FROM departments ORDER BY CASE code WHEN 'PRIMARY' THEN 1 ELSE 2 END").all();
     return json({ departments: result.results ?? [] });
