@@ -212,6 +212,20 @@ class MainActivity : ComponentActivity() {
                                     Button(
                                         onClick = {
                                             busy = true
+                                            message = "Encrypted test backup Drive वर upload आणि verify करत आहे..."
+                                            lifecycleScope.launch {
+                                                val result = withContext(Dispatchers.IO) { uploadAndVerifyDriveTest(apiBase, token!!) }
+                                                busy = false
+                                                result.onSuccess { message = it }.onFailure { message = it.message ?: "Encrypted Drive test अयशस्वी." }
+                                            }
+                                        },
+                                        enabled = !busy,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)
+                                    ) { Text(if (busy) "कृपया थांबा..." else "Encrypted Test Backup Upload + Verify", fontWeight = FontWeight.Bold) }
+                                    Button(
+                                        onClick = {
+                                            busy = true
                                             lifecycleScope.launch {
                                                 val result = withContext(Dispatchers.IO) { logout(apiBase, token!!) }
                                                 tokenVault.clear()
@@ -323,6 +337,31 @@ class MainActivity : ComponentActivity() {
                 throw IllegalStateException(json.optString("error", "Google Drive connection failed.") + (detail?.let { "\\n$it" } ?: ""))
             }
             "Google Drive connection यशस्वी. Account: " + json.optString("accountEmail", "verified")
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun uploadAndVerifyDriveTest(base: String, token: String): Result<String> = runCatching {
+        require(base.startsWith("https://")) { "सुरक्षित HTTPS API URL आवश्यक आहे." }
+        val conn = (URL(base.trim().trimEnd('/') + "/api/backup/drive/test-upload").openConnection() as HttpURLConnection)
+        conn.requestMethod = "POST"
+        conn.connectTimeout = 20000
+        conn.readTimeout = 60000
+        conn.doOutput = true
+        conn.setRequestProperty("Authorization", "Bearer $token")
+        conn.setRequestProperty("Content-Type", "application/json")
+        conn.outputStream.use { it.write("{}".toByteArray(StandardCharsets.UTF_8)) }
+        try {
+            val code = conn.responseCode
+            val body = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() } ?: "{}"
+            val json = JSONObject(body)
+            if (code !in 200..299 || !json.optBoolean("uploaded") || !json.optBoolean("verified")) {
+                val detail = json.optString("detail").takeIf { it.isNotBlank() }
+                throw IllegalStateException(json.optString("error", "Encrypted Drive test failed.") + (detail?.let { "\\n$it" } ?: ""))
+            }
+            "Encrypted test backup Upload + Download + Decryption verification यशस्वी. Account: " +
+                json.optString("accountEmail", "Google Drive") + "\\nFile: " + json.optString("fileName", "verified test file")
         } finally {
             conn.disconnect()
         }
