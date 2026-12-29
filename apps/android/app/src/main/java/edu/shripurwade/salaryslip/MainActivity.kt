@@ -142,7 +142,7 @@ class MainActivity : ComponentActivity() {
                                                                 token = session.first; pin = ""
                                                                 message = "Administrator setup आणि login यशस्वी. Session expiry: ${session.second}"
                                                             }.onFailure { message = "Setup पूर्ण; session सुरक्षित साठवता आले नाही: ${it.message}" }
-                                                        }.onFailure { pin = ""; message = "Setup पूर्ण झाले. आता Login करा: ${it.message}" }
+                                                        }.onFailure { pin = ""; message = "SETUP SUCCESSFUL: Server ने PIN setup स्वीकारले. पण login तपासणी अयशस्वी झाली: ${it.message}. आता /api/auth/status तपासणी आवश्यक आहे." }
                                                     }
                                                 } else {
                                                     message = "लॉगिन तपासत आहे..."
