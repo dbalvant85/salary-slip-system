@@ -1,6 +1,13 @@
 name: Deploy Salary Slip API
 
 on:
+  push:
+    branches:
+      - feature/android-backup-foundation
+    paths:
+      - "apps/api/**"
+      - "database/migrations/**"
+      - ".github/workflows/deploy-api.yml"
   workflow_dispatch:
 
 permissions:
