@@ -1,0 +1,34 @@
+name: API Build and Tests
+
+on:
+  push:
+    branches:
+      - feature/pay-bank-import-workflow
+  pull_request:
+    branches:
+      - main
+      - feature/android-backup-foundation
+
+permissions:
+  contents: read
+
+jobs:
+  api-checks:
+    name: API TypeScript and Tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/api
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install API dependencies
+        run: npm install --no-audit --no-fund
+      - name: TypeScript typecheck
+        run: npm run typecheck
+      - name: API unit tests
+        run: npm test
