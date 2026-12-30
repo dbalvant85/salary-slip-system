@@ -847,6 +847,7 @@ export default {
     const version=await env.DB.prepare("SELECT COALESCE(MAX(version_number),0)+1 AS next_version FROM salary_bill_runs WHERE department_id=?1 AND salary_month=?2")
       .bind(dept.id,body.salaryMonth).first<{next_version:number}>();
     const billId=crypto.randomUUID(),now=new Date().toISOString(),v=version?.next_version??1;
+    const page2Note=typeof body.page2Note==="string"&&body.page2Note.trim()?body.page2Note.trim():null;
     const reconciliationChecks:Array<[string,number,number]>=[
       ["ROLE_GROSS_TO_EMPLOYEE_GROSS",preview.totals.gross,roleGross],
       ["GROSS_MINUS_DEDUCTIONS_EQUALS_NET",preview.totals.net,preview.totals.gross-preview.totals.deductions],
@@ -1089,7 +1090,7 @@ export default {
     if(!allowed.some(k=>Object.prototype.hasOwnProperty.call(body,k)))return json({error:"No editable profile fields supplied."},400);
     const fields:any={sevarth_id:"sevarthId",full_name_mr:"fullNameMr",employee_order:"employeeOrder",designation_code:"designationCode",employee_class:"employeeClass",gender:"gender",mobile:"mobile",date_of_birth:"dateOfBirth",appointment_date:"appointmentDate",retirement_date:"retirementDate"};
     const sets:string[]=[],values:any[]=[];
-    for(const [column,key] of Object.entries(fields))if(Object.prototype.hasOwnProperty.call(body,key)){sets.push(column+"=?");values.push(body[key]||null);}
+    for(const [column,key] of Object.entries(fields) as Array<[string,string]>)if(Object.prototype.hasOwnProperty.call(body,key)){sets.push(column+"=?");values.push(body[key]||null);}
     if(Object.prototype.hasOwnProperty.call(body,"departmentCode")){
       const dep=body.departmentCode?await env.DB.prepare("SELECT id FROM departments WHERE code=?1 AND is_active=1").bind(body.departmentCode).first<{id:string}>():null;
       if(body.departmentCode&&!dep)return json({error:"Department is not configured."},400);
