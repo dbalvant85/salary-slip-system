@@ -17,7 +17,10 @@ export interface Employee {
   status: EmployeeStatus;
   rowVersion: number;
 }
-const base = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
+const PREVIEW_PAGES_HOST = "feature-pay-bank-import-work.salary-slip-system.pages.dev";
+const PREVIEW_API_BASE = "https://salary-slip-api-preview.dbalvant85.workers.dev";
+const isPreviewPages = typeof window !== "undefined" && window.location.hostname === PREVIEW_PAGES_HOST;
+const base = (isPreviewPages ? PREVIEW_API_BASE : (import.meta.env.VITE_API_BASE_URL ?? "")).replace(/\/$/, "");
 export class ApiError extends Error {
   constructor(message: string, public status: number, public details?: unknown) { super(message); }
 }
