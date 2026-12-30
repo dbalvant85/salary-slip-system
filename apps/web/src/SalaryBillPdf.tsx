@@ -13,7 +13,7 @@ export default function SalaryBillPdf({token,billRunId}:Props){
  const pages=useRef<HTMLDivElement>(null);
  async function load(){setBusy(true);setError("");setChecked(false);try{setData(await getSalaryBillPdfData(token,billRunId));}catch(e){setError(e instanceof Error?e.message:"PDF माहिती मिळाली नाही.");}finally{setBusy(false);}}
  useEffect(()=>{void load();},[token,billRunId]);
- useEffect(()=>{if(!data)return;let id=0;let cancelled=false;void document.fonts.ready.then(()=>{if(cancelled)return;id=window.setTimeout(()=>{if(cancelled)return;const nodes=Array.from(pages.current?.querySelectorAll<HTMLElement>(".salary-print-page")??[]);const fits=nodes.length===2&&nodes.every(n=>{const verticalOverflow=n.scrollHeight-n.clientHeight;const horizontalOverflow=n.scrollWidth-n.clientWidth;return verticalOverflow<=8&&horizontalOverflow<=8;});setChecked(fits);},350);});return()=>{cancelled=true;if(id)window.clearTimeout(id);};},[data]);
+ useEffect(()=>{if(!data)return;let id=0;let cancelled=false;void document.fonts.ready.then(()=>{if(cancelled)return;id=window.setTimeout(()=>{if(cancelled)return;const nodes=Array.from(pages.current?.querySelectorAll<HTMLElement>(".salary-print-page")??[]);const fits=nodes.length===2&&nodes.every(n=>{const verticalOverflow=n.scrollHeight-n.clientHeight;const page=n.getBoundingClientRect();const horizontalOverflow=Array.from(n.querySelectorAll<HTMLElement>("table")).some(t=>{const r=t.getBoundingClientRect();return r.left<page.left+8||r.right>page.right-8;});return verticalOverflow<=8&&!horizontalOverflow;});setChecked(fits);},500);});return()=>{cancelled=true;if(id)window.clearTimeout(id);};},[data]);
  function print(){
   if(!checked||!data||!pages.current)return;
   const printWindow=window.open("","_blank");
