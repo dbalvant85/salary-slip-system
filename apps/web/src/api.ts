@@ -142,3 +142,20 @@ export interface SalaryBillPdfData {
 }
 export const getSalaryBillPdfData=(token:string,billRunId:string)=>
  api<SalaryBillPdfData>(`/api/payroll/bills/${encodeURIComponent(billRunId)}/pdf-data`,token);
+
+
+export type PayBankImportKind = "pay" | "bank" | "pension";
+export interface PayBankImportPreviewRow {
+  rowNumber:number; employeeId:string|null; sevarthId:string; employeeName:string;
+  rowVersion:number|null; values:Record<string,unknown>; errors:string[];
+}
+export interface PayBankImportPreview {
+  kind:PayBankImportKind; valid:boolean; totalRows:number; validRows:number; invalidRows:number;
+  duplicateSevarthIds:string[]; unmatchedSevarthIds:string[]; rows:PayBankImportPreviewRow[];
+}
+export const previewPayBankImport=(token:string,kind:PayBankImportKind,rows:Record<string,unknown>[]) =>
+  api<{preview:PayBankImportPreview;canCommit:boolean;message:string}>(
+    "/api/employees/pay-bank-import/preview",token,{method:"POST",body:JSON.stringify({kind,rows})});
+export const commitPayBankImport=(token:string,kind:PayBankImportKind,rows:Record<string,unknown>[]) =>
+  api<{created:boolean;kind:PayBankImportKind;imported:number}>(
+    "/api/employees/pay-bank-import/commit",token,{method:"POST",body:JSON.stringify({confirm:true,kind,rows})});
