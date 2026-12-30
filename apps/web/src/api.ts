@@ -37,6 +37,11 @@ export async function api<T>(path: string, token?: string, init: RequestInit = {
   if (!response.ok) throw new ApiError(String(data.error ?? "Request failed"), response.status, data.details);
   return data as T;
 }
+export interface AuthStatus { ok:boolean; databaseReachable:boolean; setupTokenConfigured:boolean; administratorConfigured:boolean }
+export const getAuthStatus = () => api<AuthStatus>("/api/auth/status");
+export const setupAdministrator = (setupToken:string,pin:string) => api<{configured:boolean}>("/api/auth/setup",undefined,{
+  method:"POST",body:JSON.stringify({setupToken,pin})
+});
 export const login = (pin: string) => api<{token:string;expiresAt:string}>("/api/auth/login", undefined, {
   method:"POST", body:JSON.stringify({pin})
 });
