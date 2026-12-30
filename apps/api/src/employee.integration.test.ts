@@ -33,7 +33,8 @@ async function setup() {
   ];
   for (const file of files) {
     const sql = await readFile(new URL(file, import.meta.url), "utf8");
-    await db.exec(sql);
+    const executableSql = sql.split("\n").filter((line) => !line.trim().startsWith("--")).join("\n").trim();
+    if (executableSql.length > 0) await db.exec(executableSql);
   }
   const bindings=env(db);
   const setupResponse=await worker.fetch(new Request("https://salary-slip.test/api/auth/setup",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({setupToken,pin:testPin})}),bindings);
