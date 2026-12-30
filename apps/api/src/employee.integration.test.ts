@@ -33,7 +33,13 @@ async function setup() {
   ];
   for (const file of files) {
     const sql = await readFile(new URL(file, import.meta.url), "utf8");
-    const executableSql = sql.split("\n").filter((line) => !line.trim().startsWith("--") && !line.trim().toUpperCase().startsWith("PRAGMA FOREIGN_KEYS")).join("\n").trim();
+    // D1 exec expects complete statements; keep trigger bodies intact and collapse
+    // physical newlines so multiline CREATE TABLE/INDEX statements are not split.
+    const executableSql = sql
+      .split("\n")
+      .filter((line) => !line.trim().startsWith("--") && !line.trim().toUpperCase().startsWith("PRAGMA FOREIGN_KEYS"))
+      .join(" ")
+      .trim();
     if (executableSql.length > 0) await db.exec(executableSql);
   }
   const bindings=env(db);
@@ -45,7 +51,6 @@ async function setup() {
   bindings.sessionToken=login.token;
   return { mf, db, bindings };
 }
-
 function employee(id: string, order: number, departmentCode = "PRIMARY") {
   return {
     id, sevarthId: "SYN-" + id, departmentCode, employeeOrder: order,
