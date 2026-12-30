@@ -150,6 +150,7 @@ export interface SalaryBillPdfData {
 }
 export const getSalaryBillPdfData=(token:string,billRunId:string)=>
  api<SalaryBillPdfData>(`/api/payroll/bills/${encodeURIComponent(billRunId)}/pdf-data`,token);
+export const verifySalaryBillPdf=(token:string,billRunId:string,pdfBase64:string)=>api<{verified:boolean;pageCount:number;pdfHash:string;page1Hash:string;page2Hash:string}>(`/api/payroll/bills/${encodeURIComponent(billRunId)}/pdf-verify`,token,{method:"POST",body:JSON.stringify({pdfBase64})});
 
 
 export type PayBankImportKind = "pay" | "bank" | "pension";
