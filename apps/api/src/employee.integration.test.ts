@@ -33,7 +33,7 @@ async function setup() {
   ];
   for (const file of files) {
     const sql = await readFile(new URL(file, import.meta.url), "utf8");
-    const executableSql = sql.split("\n").filter((line) => !line.trim().startsWith("--") && !/^\\s*PRAGMA\\s+foreign_keys\\s*=/i.test(line)).join("\n").trim();
+    const executableSql = sql.split("\n").filter((line) => !line.trim().startsWith("--") && !line.trim().toUpperCase().startsWith("PRAGMA FOREIGN_KEYS")).join("\n").trim();
     if (executableSql.length > 0) await db.exec(executableSql);
   }
   const bindings=env(db);
