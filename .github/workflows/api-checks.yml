@@ -32,3 +32,21 @@ jobs:
         run: npm run typecheck
       - name: API unit tests
         run: npm test
+
+  web-build:
+    name: Web TypeScript and Production Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Web dependencies
+        run: npm install --no-audit --no-fund
+      - name: Web production build
+        run: npm run build
