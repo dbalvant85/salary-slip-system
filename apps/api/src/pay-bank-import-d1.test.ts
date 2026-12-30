@@ -9,29 +9,31 @@ async function createTestDatabase() {
     d1Databases: { DB: "pay-bank-import-isolated-test" }
   });
   const db = await miniflare.getD1Database("DB");
-  await db.exec(`
-    CREATE TABLE employees (
+  try {
+    await db.prepare(`CREATE TABLE employees (
       id TEXT PRIMARY KEY,
       row_version INTEGER NOT NULL,
       status TEXT NOT NULL,
       updated_at TEXT
-    );
-    CREATE TABLE employee_pay_history (
+    )`).run();
+    await db.prepare(`CREATE TABLE employee_pay_history (
       id TEXT PRIMARY KEY,
       employee_id TEXT NOT NULL,
       effective_from TEXT NOT NULL,
       effective_to TEXT
-    );
-    CREATE TABLE audit_events (
+    )`).run();
+    await db.prepare(`CREATE TABLE audit_events (
       id TEXT PRIMARY KEY,
       entity_id TEXT NOT NULL,
       action TEXT NOT NULL
-    );
-    INSERT INTO employees(id,row_version,status) VALUES ('emp-1',4,'ACTIVE');
-    INSERT INTO employee_pay_history(id,employee_id,effective_from,effective_to)
-      VALUES ('history-1','emp-1','2025-07-01',NULL);
-  `);
-  return { miniflare, db };
+    )`).run();
+    await db.prepare("INSERT INTO employees(id,row_version,status) VALUES ('emp-1',4,'ACTIVE')").run();
+    await db.prepare("INSERT INTO employee_pay_history(id,employee_id,effective_from,effective_to) VALUES ('history-1','emp-1','2025-07-01',NULL)").run();
+    return { miniflare, db };
+  } catch (error) {
+    await miniflare.dispose();
+    throw error;
+  }
 }
 
 function guard(db: D1Database) {
