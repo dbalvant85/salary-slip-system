@@ -50,7 +50,7 @@ export interface PayBankImportPreview {
 
 const text = (value: unknown): string => typeof value === "string" ? value.trim() : "";
 const positiveInteger = (value: unknown): value is number =>
-  Number.isSafeInteger(value) && (value as number) >= 0;
+  Number.isSafeInteger(value) && (value as number) > 0;
 const validDate = (value: unknown): boolean => {
   if (typeof value !== "string" || !/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return false;
   const date = new Date(value + "T00:00:00.000Z");
@@ -87,7 +87,7 @@ export function previewPayBankImport(
     if (!sevarthId) errors.push("Sevarth ID आवश्यक आहे.");
     if (duplicates.has(sevarthId)) errors.push("या Excel मध्ये Sevarth ID duplicate आहे.");
     if (!employee) errors.push("हा Sevarth ID Employee Master मध्ये सापडला नाही.");
-    else if (employee.status !== "ACTIVE") errors.push("फक्त Active कर्मचाऱ्यांचा Import करता येईल.");
+    else if (employee.status.trim().toUpperCase() !== "ACTIVE") errors.push("फक्त Active कर्मचाऱ्यांचा Import करता येईल.");
     if (!validDate(row.effectiveFrom)) errors.push("Effective Date YYYY-MM-DD स्वरूपात आवश्यक आहे.");
     if (text(row.reason).length < 3) errors.push("बदलाचे कारण किमान 3 अक्षरांचे असावे.");
 
@@ -103,7 +103,7 @@ export function previewPayBankImport(
       if (!positiveInteger(row.basicPay)) errors.push("Basic Pay शून्य किंवा सकारात्मक पूर्णांक असावा.");
       if (commission === "6TH_CPC" && !positiveInteger(row.gradePay)) errors.push("6th CPC साठी Grade Pay आवश्यक आहे.");
       if (commission === "7TH_CPC" && text(row.payLevel) === "") errors.push("7th CPC साठी Pay Level आवश्यक आहे.");
-      if (typeof row.payScale !== "string") errors.push("Pay Scale text स्वरूपात द्या.");
+      if (text(row.payScale) === "") errors.push("Pay Scale आवश्यक आहे.");
     } else if (kind === "bank") {
       if (!text(row.bankName)) errors.push("Bank Name आवश्यक आहे.");
       if (!text(row.branchName)) errors.push("Branch Name आवश्यक आहे.");
