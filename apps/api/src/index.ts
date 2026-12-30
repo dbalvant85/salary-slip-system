@@ -958,7 +958,7 @@ export default {
     const allowed=["EMPLOYEE_COUNT_AND_ORDER","ROLE_GROSS_RECONCILIATION","DEDUCTIONS_AND_NET","RTGS_AND_CHEQUE","NO_PAY_EMPLOYEES","AMOUNTS_VALID","PDF_PAGE_1_REVIEWED","PDF_PAGE_2_REVIEWED"];
     if(!billId||typeof body?.itemCode!=="string"||!allowed.includes(body.itemCode)||body.confirmed!==true)
       return json({error:"A valid checklist item and explicit confirmation are required."},400);
-    const bill=await env.DB.prepare("SELECT id,status FROM salary_bill_runs WHERE id=?1").bind(billId).first<{id:string;status:string}>();
+    const bill=await env.DB.prepare("SELECT id,status,pdf_page1_hash,pdf_page2_hash FROM salary_bill_runs WHERE id=?1").bind(billId).first<{id:string;status:string;pdf_page1_hash:string|null;pdf_page2_hash:string|null}>();
     if(!bill)return json({error:"Salary bill not found."},404);
     if(bill.status!=="DRAFT"&&bill.status!=="IN_REVIEW")return json({error:"Only a draft or in-review bill can be checked."},409);
     const lines=await env.DB.prepare("SELECT employee_order_snapshot,employee_name_mr_snapshot,gross_amount,total_deductions,net_salary,net_salary AS rtgs_amount,ndst_amount AS cheque_amount,ndst_amount,salary_payable FROM salary_bill_lines WHERE bill_run_id=?1 ORDER BY employee_order_snapshot").bind(billId).all<any>();
@@ -972,7 +972,7 @@ export default {
       RTGS_AND_CHEQUE:passedCodes.has("NET_EQUALS_RTGS")&&passedCodes.has("CHEQUE_EQUALS_NDST")&&rows.every(x=>x.rtgs_amount===x.net_salary&&x.cheque_amount===x.ndst_amount),
       NO_PAY_EMPLOYEES:rows.every(x=>x.salary_payable!==0||(x.gross_amount===0&&x.total_deductions===0&&x.net_salary===0)),
       AMOUNTS_VALID:rows.every(x=>[x.gross_amount,x.total_deductions,x.net_salary].every(Number.isSafeInteger)&&x.gross_amount>=0&&x.total_deductions>=0&&x.net_salary>=0),
-      PDF_PAGE_1_REVIEWED:false,PDF_PAGE_2_REVIEWED:false
+      PDF_PAGE_1_REVIEWED:!!bill.pdf_page1_hash,PDF_PAGE_2_REVIEWED:!!bill.pdf_page2_hash
     };
     if(!checks[body.itemCode])return json({error:"ही तपासणी server-side validation मध्ये पास झालेली नाही. संबंधित गणना किंवा PDF आधी दुरुस्त करा."},409);
     const labels:Record<string,string>={EMPLOYEE_COUNT_AND_ORDER:"कर्मचारी संख्या आणि क्रम",ROLE_GROSS_RECONCILIATION:"पदनिहाय Gross ताळमेळ",DEDUCTIONS_AND_NET:"कपात आणि Net Salary",RTGS_AND_CHEQUE:"RTGS आणि CHEQUE",NO_PAY_EMPLOYEES:"वेतन देय नसलेले कर्मचारी",AMOUNTS_VALID:"रक्कम व गणना वैधता",PDF_PAGE_1_REVIEWED:"PDF पान १ तपासले",PDF_PAGE_2_REVIEWED:"PDF पान २ तपासले"};
