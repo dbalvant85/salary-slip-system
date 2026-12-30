@@ -1334,7 +1334,7 @@ export default {
         const endDate=item.prior?new Date(Date.parse(row.effectiveFrom+"T00:00:00Z")-86400000).toISOString().slice(0,10):null;
         statements.push(env.DB.prepare("UPDATE employees SET row_version=row_version+1,updated_at=?1 WHERE id=?2 AND row_version=?3 AND status='ACTIVE'")
           .bind(now,id,version));
-        // D1 batch rolls back on SQL errors. Turn a zero-row compare-and-swap into an error
+        // D1 batch rolls back on SQL errors. Convert a zero-row compare-and-swap into an error
         // before any history or audit insert can run, preserving all-or-nothing imports.
         statements.push(env.DB.prepare("SELECT CASE WHEN changes()=1 THEN 1 ELSE json_extract('invalid-json','
         if(kind==="pay"){
