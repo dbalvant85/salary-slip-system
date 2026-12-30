@@ -1275,6 +1275,102 @@ export default {
       ? "Preview वैध आहे. Commit करण्यापूर्वी सर्व नोंदी तपासा."
       : "त्रुटी असलेल्या नोंदी दुरुस्त करून पुन्हा Preview करा." });
   }
+  if (url.pathname === "/api/employees/pay-bank-import/commit" && request.method === "POST") {
+    let body: any;
+    try { body = await request.json(); } catch { return json({error:"Invalid JSON."},400); }
+    const kind = body?.kind as PayBankImportKind;
+    if (body?.confirm !== true) return json({error:"Explicit confirmation is required before saving."},400);
+    if (!["pay","bank","pension"].includes(kind)) return json({error:"Invalid import kind."},400);
+    if (!Array.isArray(body?.rows) || body.rows.length < 1 || body.rows.length > 500)
+      return json({error:"Import must contain 1 to 500 rows."},400);
+    try {
+      const employeeResult = await env.DB.prepare(
+        "SELECT id,sevarth_id,full_name_mr,status,row_version FROM employees"
+      ).all<any>();
+      const employees: PayBankImportEmployee[] = (employeeResult.results ?? []).map((e:any)=>({
+        id:String(e.id),sevarthId:String(e.sevarth_id??""),fullNameMr:String(e.full_name_mr??""),
+        status:String(e.status??""),rowVersion:Number(e.row_version??0)
+      }));
+      const table = kind==="pay" ? "employee_pay_history" : kind==="bank" ? "employee_bank_history" : "employee_pension_history";
+      const dateResult = await env.DB.prepare("SELECT employee_id,effective_from FROM "+table)
+        .all<{employee_id:string;effective_from:string}>();
+      const dates = new Map<string,string[]>();
+      for (const item of dateResult.results??[]) {
+        const list=dates.get(item.employee_id)??[]; list.push(item.effective_from); dates.set(item.employee_id,list);
+      }
+      const preview=previewPayBankImport(kind,body.rows,employees,dates);
+      if (!preview.valid) return json({error:"Validation failed; nothing was saved.",preview},422);
+      const byId=new Map(employees.map(e=>[e.id,e]));
+      const prepared:Array<{row:any;employee:PayBankImportEmployee;prior:string|null;historyId:string;encrypted?:string;gpf?:string|null;dcps?:string|null;pran?:string|null}>=[];
+      for(let i=0;i<body.rows.length;i++){
+        const row=body.rows[i], p=preview.rows[i], employee=byId.get(p.employeeId!);
+        if(!employee || !Number.isSafeInteger(row.baseVersion) || row.baseVersion!==employee.rowVersion)
+          return json({error:"Employee version missing or changed. Reload data and preview again.",sevarthId:p.sevarthId},409);
+        const latest=await env.DB.prepare("SELECT effective_from FROM "+table+" WHERE employee_id=?1 ORDER BY effective_from DESC LIMIT 1")
+          .bind(employee.id).first<{effective_from:string}>();
+        if(latest && row.effectiveFrom<=latest.effective_from)
+          return json({error:"History changed after Preview. Nothing was saved; preview again.",sevarthId:p.sevarthId},409);
+        prepared.push({row,employee,prior:latest?.effective_from??null,historyId:crypto.randomUUID()});
+      }
+      if(kind!=="pay" && !env.DATA_ENCRYPTION_KEYS && !env.DATA_ENCRYPTION_KEY)
+        return json({error:"Sensitive-data encryption is not configured; nothing was saved."},503);
+      for(const item of prepared){
+        const row=item.row;
+        try{
+          const encrypt=async(value:string)=>env.DATA_ENCRYPTION_KEYS
+            ? await encryptSensitiveValueWithKeyring(value,env.DATA_ENCRYPTION_KEYS)
+            : await encryptSensitiveValue(value,env.DATA_ENCRYPTION_KEY!);
+          if(kind==="bank") item.encrypted=await encrypt(String(row.accountNumber).trim());
+          if(kind==="pension"){
+            item.gpf=row.gpfAccount?await encrypt(String(row.gpfAccount).trim()):null;
+            item.dcps=row.dcpsAccount?await encrypt(String(row.dcpsAccount).trim()):null;
+            item.pran=row.pran?await encrypt(String(row.pran).trim()):null;
+          }
+        }catch{return json({error:"Encryption failed; no data was saved."},503);}
+      }
+      const now=new Date().toISOString(), statements:D1PreparedStatement[]=[];
+      for(const item of prepared){
+        const row=item.row, id=item.employee.id, version=item.employee.rowVersion;
+        const endDate=item.prior?new Date(Date.parse(row.effectiveFrom+"T00:00:00Z")-86400000).toISOString().slice(0,10):null;
+        statements.push(env.DB.prepare("UPDATE employees SET row_version=row_version+1,updated_at=?1 WHERE id=?2 AND row_version=?3 AND status='ACTIVE'")
+          .bind(now,id,version));
+        if(item.prior) statements.push(env.DB.prepare("UPDATE "+table+" SET effective_to=?1 WHERE employee_id=?2 AND effective_from=?3 AND effective_to IS NULL")
+          .bind(endDate,id,item.prior));
+        if(kind==="pay"){
+          statements.push(env.DB.prepare(`INSERT INTO employee_pay_history
+            (id,employee_id,effective_from,pay_commission,basic_pay,grade_pay,pay_level,pay_scale,change_reason,approved_by,approved_at)
+            VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,'administrator',?10)`)
+            .bind(item.historyId,id,row.effectiveFrom,String(row.payCommission).toUpperCase(),row.basicPay,
+              String(row.payCommission).toUpperCase()==="6TH_CPC"?row.gradePay:null,row.payLevel??null,String(row.payScale).trim(),String(row.reason).trim(),now));
+        }else if(kind==="bank"){
+          statements.push(env.DB.prepare(`INSERT INTO employee_bank_history
+            (id,employee_id,effective_from,bank_name,branch_name,account_number_encrypted,ifsc,approved_by,approved_at)
+            VALUES (?1,?2,?3,?4,?5,?6,?7,'administrator',?8)`)
+            .bind(item.historyId,id,String(row.effectiveFrom),String(row.bankName).trim(),String(row.branchName).trim(),item.encrypted,String(row.ifsc).toUpperCase(),now));
+        }else{
+          statements.push(env.DB.prepare(`INSERT INTO employee_pension_history
+            (id,employee_id,effective_from,pension_type,gpf_account_encrypted,dcps_account_encrypted,pran_encrypted,approved_by,approved_at)
+            VALUES (?1,?2,?3,?4,?5,?6,?7,'administrator',?8)`)
+            .bind(item.historyId,id,row.effectiveFrom,String(row.pensionType).toUpperCase(),item.gpf??null,item.dcps??null,item.pran??null,now));
+        }
+        statements.push(env.DB.prepare(`INSERT INTO audit_events
+          (id,actor_id,entity_type,entity_id,action,after_json,reason,occurred_at)
+          VALUES (?1,'administrator',?2,?3,'BULK_HISTORY_IMPORT',?4,?5,?6)`)
+          .bind(crypto.randomUUID(),"EMPLOYEE_"+kind.toUpperCase(),id,JSON.stringify({historyId:item.historyId,effectiveFrom:row.effectiveFrom}),String(row.reason).trim(),now));
+      }
+      const results=await env.DB.batch(statements);
+      let resultIndex=0;
+      for(const item of prepared){
+        const changes=results[resultIndex]?.meta?.changes??0;
+        if(changes!==1) return json({error:"Concurrent update detected. Reload and verify database before retrying."},409);
+        resultIndex+=1+(item.prior?1:0)+2;
+      }
+      return json({created:true,kind,imported:prepared.length,employees:prepared.map(x=>({sevarthId:x.employee.sevarthId,employeeName:x.employee.fullNameMr,rowVersion:x.employee.rowVersion+1}))},201);
+    }catch(error){
+      const detail=error instanceof Error?error.message:"Unknown import commit error";
+      return json({error:"Bulk import failed; database transaction was not accepted.",detail:detail.slice(0,180)},409);
+    }
+  }
   const profileMatch = url.pathname.match(/^\/api\/employees\/([A-Za-z0-9-]+)\/profile$/);
   const historyMatch = url.pathname.match(/^\/api\/employees\/([A-Za-z0-9-]+)\/history\/(pay|bank|pension)$/);
   if (profileMatch && request.method === "GET") {
