@@ -7,3 +7,12 @@ binding = "DB"
 database_name = "salary-slip-db"
 database_id = "c75813b6-6dae-4bfc-b322-c63278d9e096"
 migrations_dir = "../../database/migrations"
+
+[env.preview]
+name = "salary-slip-api-preview"
+
+[[env.preview.d1_databases]]
+binding = "DB"
+database_name = "salary-slip-preview-db"
+database_id = "dad2ec21-60d9-4a3b-a487-9d978fb399d0"
+migrations_dir = "../../database/migrations"
