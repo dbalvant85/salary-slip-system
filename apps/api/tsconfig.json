@@ -12,7 +12,8 @@
     "types": [
       "@cloudflare/workers-types"
     ],
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    "allowImportingTsExtensions": true
   },
   "include": [
     "src/**/*.ts"
