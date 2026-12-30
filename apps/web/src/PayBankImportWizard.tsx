@@ -37,7 +37,7 @@ export default function PayBankImportWizard({token,onClose,onComplete}:Props){
    const wb=XLSX.read(await file.arrayBuffer(),{type:"array",cellDates:true});
    const sheet=wb.Sheets[wb.SheetNames[0]];if(!sheet)throw new Error("Worksheet उपलब्ध नाही.");
    const imported=XLSX.utils.sheet_to_json<Record<string,unknown>>(sheet,{defval:"",raw:true});
-   const data=imported.map(row=>({...row,effectiveFrom:normalizeExcelDate(row.effectiveFrom)}));
+   const data:Record<string,unknown>[]=imported.map(row=>({...row,effectiveFrom:normalizeExcelDate(row.effectiveFrom)}));
    if(!data.length||data.length>500)throw new Error("Excel मध्ये 1 ते 500 नोंदी असणे आवश्यक आहे.");
    const missing=fields[kind].filter(k=>!Object.prototype.hasOwnProperty.call(data[0],k));
    if(missing.length)throw new Error("Template columns missing: "+missing.join(", "));
