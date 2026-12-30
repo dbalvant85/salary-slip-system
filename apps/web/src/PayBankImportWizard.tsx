@@ -10,6 +10,17 @@ const fields:Record<PayBankImportKind,string[]> = {
  pension:["sevarthId","effectiveFrom","reason","pensionType","gpfAccount","dcpsAccount","pran"]
 };
 const labels:Record<PayBankImportKind,string>={pay:"वेतन तपशील",bank:"बँक तपशील",pension:"पेन्शन तपशील"};
+function normalizeExcelDate(value:unknown):unknown{
+ if(value instanceof Date&&!Number.isNaN(value.valueOf())){
+  const y=value.getFullYear(),m=String(value.getMonth()+1).padStart(2,"0"),d=String(value.getDate()).padStart(2,"0");
+  return `${y}-${m}-${d}`;
+ }
+ if(typeof value==="number"&&Number.isFinite(value)){
+  const parts=XLSX.SSF.parse_date_code(value);
+  if(parts)return `${parts.y}-${String(parts.m).padStart(2,"0")}-${String(parts.d).padStart(2,"0")}`;
+ }
+ return value;
+}
 function downloadTemplate(kind:PayBankImportKind){
  const wb=XLSX.utils.book_new(),ws=XLSX.utils.aoa_to_sheet([fields[kind],fields[kind].map(()=> "")]);
  XLSX.utils.book_append_sheet(wb,ws,"Import");XLSX.writeFile(wb,"Salary_Slip_"+kind.toUpperCase()+"_Import_Template.xlsx");
@@ -25,7 +36,8 @@ export default function PayBankImportWizard({token,onClose,onComplete}:Props){
   try{
    const wb=XLSX.read(await file.arrayBuffer(),{type:"array",cellDates:true});
    const sheet=wb.Sheets[wb.SheetNames[0]];if(!sheet)throw new Error("Worksheet उपलब्ध नाही.");
-   const data=XLSX.utils.sheet_to_json<Record<string,unknown>>(sheet,{defval:"",raw:true});
+   const imported=XLSX.utils.sheet_to_json<Record<string,unknown>>(sheet,{defval:"",raw:true});
+   const data=imported.map(row=>({...row,effectiveFrom:normalizeExcelDate(row.effectiveFrom)}));
    if(!data.length||data.length>500)throw new Error("Excel मध्ये 1 ते 500 नोंदी असणे आवश्यक आहे.");
    const missing=fields[kind].filter(k=>!Object.prototype.hasOwnProperty.call(data[0],k));
    if(missing.length)throw new Error("Template columns missing: "+missing.join(", "));
