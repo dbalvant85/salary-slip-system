@@ -73,14 +73,14 @@ export function previewPayBankImport(
   const seen = new Set<string>();
   const duplicates = new Set<string>();
   for (const raw of input) {
-    const row = raw && typeof raw === "object" && !Array.isArray(raw) ? raw as PayBankImportRow : {};
+    const row: PayBankImportRow = raw && typeof raw === "object" && !Array.isArray(raw) ? raw as PayBankImportRow : {};
     const id = text(row.sevarthId).toUpperCase();
     if (id && seen.has(id)) duplicates.add(id);
     if (id) seen.add(id);
   }
 
   const rows = input.map((raw, index): PayBankImportPreviewRow => {
-    const row = raw && typeof raw === "object" && !Array.isArray(raw) ? raw as PayBankImportRow : {};
+    const row: PayBankImportRow = raw && typeof raw === "object" && !Array.isArray(raw) ? raw as PayBankImportRow : {};
     const sevarthId = text(row.sevarthId).toUpperCase();
     const employee = employeeBySevarth.get(sevarthId);
     const errors: string[] = [];
