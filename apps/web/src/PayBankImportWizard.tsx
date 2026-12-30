@@ -34,7 +34,9 @@ export default function PayBankImportWizard({token,onClose,onComplete}:Props){
   setError("");setPreview(null);setRows([]);setDone(false);setFileName(file.name);
   if(file.size>5*1024*1024){setError("Excel फाईल 5 MB पेक्षा मोठी नसावी.");return;}
   try{
-   const wb=XLSX.read(await file.arrayBuffer(),{type:"array",cellDates:true});
+   const buffer=new Uint8Array(await file.arrayBuffer());
+   if(buffer.length<4||buffer[0]!==0x50||buffer[1]!==0x4b)throw new Error("ही वैध .xlsx फाईल नाही. Excel Template पुन्हा डाउनलोड करून त्यात माहिती भरून सेव्ह करा.");
+   const wb=XLSX.read(buffer,{type:"array",cellDates:true,WTF:true});
    const sheet=wb.Sheets[wb.SheetNames[0]];if(!sheet)throw new Error("Worksheet उपलब्ध नाही.");
    const imported=XLSX.utils.sheet_to_json<Record<string,unknown>>(sheet,{defval:"",raw:true});
    const data:Record<string,unknown>[]=imported.map(row=>({...row,effectiveFrom:normalizeExcelDate(row.effectiveFrom)}));
