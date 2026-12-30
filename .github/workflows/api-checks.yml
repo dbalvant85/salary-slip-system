@@ -47,6 +47,8 @@ jobs:
         uses: actions/checkout@v4
       - name: Setup Node.js
         uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - name: Install Web dependencies
         run: npm install --no-audit --no-fund
       - name: Web production build
