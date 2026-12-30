@@ -39,7 +39,7 @@ test("AES-GCM decryption rejects a wrong key and tampered ciphertext", async () 
   const bytes = Uint8Array.from(atob(parts[2].replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-parts[2].length%4)%4)),c=>c.charCodeAt(0));
   bytes[0] ^= 1;
   const binary = String.fromCharCode(...bytes);
-  parts[2] = btoa(binary).replace(/\\+/g,"-").replace(/\\//g,"_").replace(/=+$/g,"");
+  parts[2] = btoa(binary).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,"");
   await assert.rejects(() => decryptSensitiveValue(parts.join(":"), key), /authentication failed/);
 });
 
