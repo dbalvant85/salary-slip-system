@@ -16,6 +16,7 @@ permissions:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    timeout-minutes: 12
     defaults:
       run:
         working-directory: apps/api
@@ -32,8 +33,9 @@ jobs:
           test -n "$CLOUDFLARE_API_TOKEN" || (echo "Missing CLOUDFLARE_API_TOKEN" && exit 1)
           test -n "$CLOUDFLARE_ACCOUNT_ID" || (echo "Missing CLOUDFLARE_ACCOUNT_ID" && exit 1)
       - name: Install API dependencies and run automated tests
+        timeout-minutes: 7
         run: |
-          npm install --no-package-lock
+          npm install --no-package-lock --no-audit --no-fund --prefer-offline
           npm test
           npm run typecheck
       - name: Apply D1 migrations
