@@ -643,7 +643,7 @@ export default {
 
   if(url.pathname==="/api/payroll/rates" && request.method==="GET"){
     const salaryMonth=url.searchParams.get("salaryMonth")??"";
-    if(!/^\\d{4}-(0[1-9]|1[0-2])$/.test(salaryMonth))return json({error:"salaryMonth must use YYYY-MM."},400);
+    if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(salaryMonth))return json({error:"salaryMonth must use YYYY-MM."},400);
     const effectiveDate=salaryMonth+"-01";
     const rate=await env.DB.prepare(`SELECT id,effective_from,effective_to,da_percent_bp,hra_percent_bp,ta_amount,group_insurance_amount
       FROM rate_sets WHERE effective_from<=?1 AND (effective_to IS NULL OR effective_to>=?1)
@@ -675,7 +675,7 @@ export default {
   }
   if(url.pathname==="/api/payroll/preview" && request.method==="POST"){
     let body:any;try{body=await request.json();}catch{return json({error:"Invalid JSON"},400);}
-    if(!["PRIMARY","SECONDARY"].includes(body?.departmentCode)||!/^\\d{4}-(0[1-9]|1[0-2])$/.test(body?.salaryMonth??""))
+    if(!["PRIMARY","SECONDARY"].includes(body?.departmentCode)||!/^\d{4}-(0[1-9]|1[0-2])$/.test(body?.salaryMonth??""))
       return json({error:"Valid departmentCode and salaryMonth are required."},400);
     if(body.page2Note!==undefined && (typeof body.page2Note!=="string" || body.page2Note.length>2000))
       return json({error:"Page 2 note must be text up to 2000 characters."},400);
@@ -726,7 +726,7 @@ export default {
   if(url.pathname==="/api/payroll/group-insurance-exemptions" && request.method==="GET"){
     const departmentCode=url.searchParams.get("departmentCode")??"";
     const salaryMonth=url.searchParams.get("salaryMonth")??"";
-    if(!["PRIMARY","SECONDARY"].includes(departmentCode)||!/^\\d{4}-(0[1-9]|1[0-2])$/.test(salaryMonth))
+    if(!["PRIMARY","SECONDARY"].includes(departmentCode)||!/^\d{4}-(0[1-9]|1[0-2])$/.test(salaryMonth))
       return json({error:"Valid departmentCode and salaryMonth are required."},400);
     const monthStart=salaryMonth+"-01";
     const result=await env.DB.prepare(`SELECT e.id AS employee_id,e.employee_order,e.full_name_mr,e.designation_code,
@@ -771,7 +771,7 @@ export default {
   if(url.pathname==="/api/payroll/inputs" && request.method==="POST"){
     let body:any;try{body=await request.json();}catch{return json({error:"Invalid JSON"},400);}
     const amountKeys=["gpfAmount","ndstAmount","incomeTaxAmount","otherDeductionsAmount","otherAllowancesAmount","approvedDifferenceAmount"];
-    if(typeof body?.employeeId!=="string"||!body.employeeId||!/^\\d{4}-(0[1-9]|1[0-2])$/.test(body.salaryMonth??"")||
+    if(typeof body?.employeeId!=="string"||!body.employeeId||!/^\d{4}-(0[1-9]|1[0-2])$/.test(body.salaryMonth??"")||
        typeof body.salaryPayable!=="boolean"||amountKeys.some(key=>!Number.isSafeInteger(body[key]??0)||(body[key]??0)<0)||
        (body.notes!==undefined&&typeof body.notes!=="string"))
       return json({error:"Employee, salary month, salary payable and valid non-negative rupee amounts are required."},400);
@@ -798,7 +798,7 @@ export default {
   }
   if(url.pathname==="/api/payroll/drafts" && request.method==="POST"){
     let body:any;try{body=await request.json();}catch{return json({error:"Invalid JSON"},400);}
-    if(!["PRIMARY","SECONDARY"].includes(body?.departmentCode)||!/^\\d{4}-(0[1-9]|1[0-2])$/.test(body?.salaryMonth??""))
+    if(!["PRIMARY","SECONDARY"].includes(body?.departmentCode)||!/^\d{4}-(0[1-9]|1[0-2])$/.test(body?.salaryMonth??""))
       return json({error:"Valid departmentCode and salaryMonth are required."},400);
     const monthStart=body.salaryMonth+"-01";
     const monthNumber=Number(body.salaryMonth.slice(5,7));
@@ -972,7 +972,7 @@ export default {
   if(url.pathname.startsWith("/api/payroll/bills/") && url.pathname.endsWith("/final-lock") && request.method==="POST"){
     const billId=decodeURIComponent(url.pathname.slice("/api/payroll/bills/".length,-"/final-lock".length));
     let body:any;try{body=await request.json();}catch{return json({error:"Invalid JSON"},400);}
-    if(body?.confirm!==true||typeof body?.authorizationPin!=="string"||!/^\\d{6,12}$/.test(body.authorizationPin))
+    if(body?.confirm!==true||typeof body?.authorizationPin!=="string"||!/^\d{6,12}$/.test(body.authorizationPin))
       return json({error:"Explicit confirmation and Administrator PIN are required."},400);
     const bill=await env.DB.prepare("SELECT id,status,pdf_page1_hash,pdf_page2_hash FROM salary_bill_runs WHERE id=?1").bind(billId).first<any>();
     if(!bill)return json({error:"Salary bill not found."},404);
