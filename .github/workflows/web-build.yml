@@ -1,7 +1,7 @@
 name: Web UI Build
 on:
   push:
-    branches: [main]
+    branches: [main, feature/android-backup-foundation]
     paths:
       - "apps/web/**"
       - ".github/workflows/web-build.yml"
