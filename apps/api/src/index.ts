@@ -3,6 +3,7 @@ import { encryptSensitiveValue, decryptSensitiveValue, encryptSensitiveValueWith
 import { runReEncryptionStep, type ReEncryptionCheckpoint } from "./re-encryption-runner.js";
 import { D1ReEncryptionStore } from "./d1-re-encryption-store.js";
 import { previewEmployeeImport } from "./employee-import.js";
+import { previewPayBankImport, type PayBankImportKind, type PayBankImportEmployee } from "./pay-bank-import.js";
 import { buildMonthlySalaryPreview } from "../../../packages/payroll-core/src/monthly-preview.js";
 export interface Env {
   DB: D1Database;
@@ -1238,6 +1239,41 @@ export default {
       ORDER BY d.code,e.employee_order,e.full_name_mr
     `).bind(department,status).all();
     return json({ employees: result.results ?? [] });
+  }
+  if (url.pathname === "/api/employees/pay-bank-import/preview" && request.method === "POST") {
+    let body: any;
+    try { body = await request.json(); } catch { return json({ error: "Invalid JSON." }, 400); }
+    const kind = body?.kind as PayBankImportKind;
+    if (!["pay", "bank", "pension"].includes(kind)) return json({ error: "kind must be pay, bank, or pension." }, 400);
+    let preview;
+    try {
+      const employeeResult = await env.DB.prepare(
+        "SELECT id,sevarth_id,full_name_mr,status,row_version FROM employees"
+      ).all<any>();
+      const employees: PayBankImportEmployee[] = (employeeResult.results ?? []).map((e: any) => ({
+        id: String(e.id), sevarthId: String(e.sevarth_id ?? ""),
+        fullNameMr: String(e.full_name_mr ?? ""), status: String(e.status ?? ""),
+        rowVersion: Number(e.row_version ?? 0)
+      }));
+      const table = kind === "pay" ? "employee_pay_history" :
+        kind === "bank" ? "employee_bank_history" : "employee_pension_history";
+      const dateResult = await env.DB.prepare(
+        "SELECT employee_id,effective_from FROM " + table
+      ).all<{employee_id:string;effective_from:string}>();
+      const dates = new Map<string, string[]>();
+      for (const item of dateResult.results ?? []) {
+        const list = dates.get(item.employee_id) ?? [];
+        list.push(item.effective_from);
+        dates.set(item.employee_id, list);
+      }
+      preview = previewPayBankImport(kind, body?.rows, employees, dates);
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : "Unknown import preview error";
+      return json({ error: "Import Preview तयार करता आले नाही.", detail: detail.slice(0, 180) }, 500);
+    }
+    return json({ preview, canCommit: preview.valid, message: preview.valid
+      ? "Preview वैध आहे. Commit करण्यापूर्वी सर्व नोंदी तपासा."
+      : "त्रुटी असलेल्या नोंदी दुरुस्त करून पुन्हा Preview करा." });
   }
   const profileMatch = url.pathname.match(/^\/api\/employees\/([A-Za-z0-9-]+)\/profile$/);
   const historyMatch = url.pathname.match(/^\/api\/employees\/([A-Za-z0-9-]+)\/history\/(pay|bank|pension)$/);
