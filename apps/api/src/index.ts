@@ -945,8 +945,8 @@ export default {
     if(bytes.length<100||new TextDecoder().decode(bytes.slice(0,8)).indexOf("%PDF-")!==0)return json({error:"वैध PDF फाईल नाही."},400);
     const source=new TextDecoder("latin1").decode(bytes);const pages=[...source.matchAll(/\/Type\s*\/Page\b/g)];
     if(pages.length!==2)return json({error:"PDF मध्ये नेमकी २ पाने आवश्यक आहेत. आढळलेली पाने: "+pages.length},422);
-    const pageHashes:string[]=[];for(const p of pages){const start=source.lastIndexOf(" obj",p.index);const end=source.indexOf("endobj",p.index);if(start<0||end<0)return json({error:"PDF page object integrity तपासता आली नाही."},422);const digest=await crypto.subtle.digest("SHA-256",bytes.slice(Math.max(0,start-20),end+6));pageHashes.push([...new Uint8Array(digest)].map(x=>x.toString(16).padStart(2,"0")).join(""));}
-    const digest=await crypto.subtle.digest("SHA-256",bytes);const pdfHash=[...new Uint8Array(digest)].map(x=>x.toString(16).padStart(2,"0")).join("");
+    const pageHashes:string[]=[];for(const p of pages){const start=source.lastIndexOf(" obj",p.index);const end=source.indexOf("endobj",p.index);if(start<0||end<0)return json({error:"PDF page object integrity तपासता आली नाही."},422);const digest=await crypto.subtle.digest("SHA-256",new Uint8Array(bytes.slice(Math.max(0,start-20),end+6)).buffer as ArrayBuffer);pageHashes.push([...new Uint8Array(digest)].map(x=>x.toString(16).padStart(2,"0")).join(""));}
+    const digest=await crypto.subtle.digest("SHA-256",new Uint8Array(bytes).buffer as ArrayBuffer);const pdfHash=[...new Uint8Array(digest)].map(x=>x.toString(16).padStart(2,"0")).join("");
     const bill=await env.DB.prepare("SELECT id,status FROM salary_bill_runs WHERE id=?1").bind(billId).first<any>();if(!bill)return json({error:"Salary bill not found."},404);
     if(bill.status!=="DRAFT"&&bill.status!=="IN_REVIEW")return json({error:"फक्त Draft / In Review बिलासाठी PDF पडताळणी करता येईल."},409);
     await env.DB.prepare("UPDATE salary_bill_runs SET pdf_page1_hash=?1,pdf_page2_hash=?2 WHERE id=?3").bind(pageHashes[0],pageHashes[1],billId).run();
