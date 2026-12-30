@@ -14,7 +14,23 @@ export default function SalaryBillPdf({token,billRunId}:Props){
  async function load(){setBusy(true);setError("");setChecked(false);try{setData(await getSalaryBillPdfData(token,billRunId));}catch(e){setError(e instanceof Error?e.message:"PDF माहिती मिळाली नाही.");}finally{setBusy(false);}}
  useEffect(()=>{void load();},[token,billRunId]);
  useEffect(()=>{if(!data)return;let id=0;let cancelled=false;void document.fonts.ready.then(()=>{if(cancelled)return;id=window.setTimeout(()=>{if(cancelled)return;const nodes=Array.from(pages.current?.querySelectorAll<HTMLElement>(".salary-print-page")??[]);const fits=nodes.length===2&&nodes.every(n=>{const verticalOverflow=n.scrollHeight-n.clientHeight;const horizontalOverflow=n.scrollWidth-n.clientWidth;return verticalOverflow<=8&&horizontalOverflow<=8;});setChecked(fits);},350);});return()=>{cancelled=true;if(id)window.clearTimeout(id);};},[data]);
- function print(){if(!checked||!data)return;window.print();}
+ function print(){
+  if(!checked||!data||!pages.current)return;
+  const printWindow=window.open("","_blank");
+  if(!printWindow){setError("Print विंडो उघडता आली नाही. Browser मध्ये Pop-ups परवानगी द्या आणि पुन्हा प्रयत्न करा.");return;}
+  try{
+   const doc=printWindow.document;
+   doc.open();
+   doc.write("<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>Salary Bill PDF</title></head><body></body></html>");
+   doc.close();
+   document.querySelectorAll('link[rel="stylesheet"],style').forEach(node=>doc.head.appendChild(node.cloneNode(true)));
+   const preview=pages.current.cloneNode(true) as HTMLDivElement;
+   doc.body.appendChild(preview);
+   const runPrint=()=>{printWindow.focus();printWindow.print();};
+   void doc.fonts.ready.then(()=>window.setTimeout(runPrint,400));
+   printWindow.addEventListener("afterprint",()=>printWindow.close(),{once:true});
+  }catch(e){printWindow.close();setError(e instanceof Error?e.message:"Print Document तयार करता आला नाही.");}
+ }
  if(!data)return <section className="panel salary-pdf-panel"><div className="panel-head"><div><h3>Salary Bill PDF</h3><p>Draft मधील सुरक्षित snapshot वरून PDF preview तयार होत आहे.</p></div><button className="icon-button" disabled={busy} onClick={()=>void load()}><RefreshCw size={15}/></button></div>{error&&<p className="error">{error}</p>}{busy&&<p className="monthly-info">PDF माहिती लोड होत आहे…</p>}</section>;
  const month=monthLabel(data.bill.salary_month),total=(key:"basicPay"|"gradePay"|"daAmount"|"hraAmount"|"taAmount"|"approvedDifferenceAmount"|"otherAllowancesAmount"|"grossAmount"|"gpfAmount"|"ndstAmount"|"dcpsNpsAmount"|"ptaxAmount"|"incomeTaxAmount"|"otherDeductionsAmount"|"groupInsuranceAmount"|"totalDeductions"|"netSalary"|"rtgsAmount"|"chequeAmount")=>data.lines.reduce((s,l)=>s+(l[key]||0),0);
  const gross=total("grossAmount"),deductions=total("totalDeductions"),net=total("netSalary");
