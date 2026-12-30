@@ -16,6 +16,7 @@ jobs:
   api-checks:
     name: API TypeScript and Tests
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     defaults:
       run:
         working-directory: apps/api
@@ -31,11 +32,13 @@ jobs:
       - name: TypeScript typecheck
         run: npm run typecheck
       - name: API unit tests
-        run: npm test
+        timeout-minutes: 2
+        run: timeout 110s npm test
 
   web-build:
     name: Web TypeScript and Production Build
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     defaults:
       run:
         working-directory: apps/web
@@ -44,8 +47,6 @@ jobs:
         uses: actions/checkout@v4
       - name: Setup Node.js
         uses: actions/setup-node@v4
-        with:
-          node-version: 22
       - name: Install Web dependencies
         run: npm install --no-audit --no-fund
       - name: Web production build
