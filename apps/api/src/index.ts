@@ -1334,9 +1334,8 @@ export default {
         const endDate=item.prior?new Date(Date.parse(row.effectiveFrom+"T00:00:00Z")-86400000).toISOString().slice(0,10):null;
         statements.push(env.DB.prepare("UPDATE employees SET row_version=row_version+1,updated_at=?1 WHERE id=?2 AND row_version=?3 AND status='ACTIVE'")
           .bind(now,id,version));
-        // D1 batch is atomic for SQL errors, but a zero-row CAS UPDATE is not itself an error.
-        // Force a SQL error immediately when the employee version/status predicate did not match,
-        // so every statement in this batch (including earlier rows) is rolled back.
+        // D1 batch rolls back on SQL errors. Turn a zero-row compare-and-swap into an error
+        // before any history or audit insert can run, preserving all-or-nothing imports.
         statements.push(env.DB.prepare("SELECT CASE WHEN changes()=1 THEN 1 ELSE json_extract('invalid-json','
         if(kind==="pay"){
           statements.push(env.DB.prepare(`INSERT INTO employee_pay_history
@@ -1740,7 +1739,6 @@ export default {
         if(item.prior) {
           statements.push(env.DB.prepare("UPDATE "+table+" SET effective_to=?1 WHERE employee_id=?2 AND effective_from=?3 AND effective_to IS NULL")
             .bind(endDate,id,item.prior));
-          // The previous open history row must be closed exactly once or the batch must roll back.
           statements.push(env.DB.prepare("SELECT CASE WHEN changes()=1 THEN 1 ELSE json_extract('invalid-json','
         if(kind==="pay"){
           statements.push(env.DB.prepare(`INSERT INTO employee_pay_history
