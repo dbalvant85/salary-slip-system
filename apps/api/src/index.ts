@@ -937,6 +937,21 @@ export default {
       return json({bill,lines:safeLines,roleSummaries:roles.results??[],rateSnapshot:rate??null});
     }catch{return json({error:"PDF source data could not be decrypted safely. No PDF data was returned."},503);}
   }
+  if(url.pathname.startsWith("/api/payroll/bills/") && url.pathname.endsWith("/pdf-verify") && request.method==="POST"){
+    const billId=decodeURIComponent(url.pathname.slice("/api/payroll/bills/".length,-"/pdf-verify".length));
+    let body:any;try{body=await request.json();}catch{return json({error:"Invalid JSON"},400);}
+    if(typeof body?.pdfBase64!=="string"||body.pdfBase64.length>16*1024*1024)return json({error:"PDF फाईल रिकामी किंवा 12 MB पेक्षा मोठी आहे."},400);
+    let bytes:Uint8Array;try{const binary=atob(body.pdfBase64);bytes=Uint8Array.from(binary,c=>c.charCodeAt(0));}catch{return json({error:"PDF डेटा वाचता आला नाही."},400);}
+    if(bytes.length<100||new TextDecoder().decode(bytes.slice(0,8)).indexOf("%PDF-")!==0)return json({error:"वैध PDF फाईल नाही."},400);
+    const source=new TextDecoder("latin1").decode(bytes);const pages=[...source.matchAll(/\/Type\s*\/Page\b/g)];
+    if(pages.length!==2)return json({error:"PDF मध्ये नेमकी २ पाने आवश्यक आहेत. आढळलेली पाने: "+pages.length},422);
+    const pageHashes:string[]=[];for(const p of pages){const start=source.lastIndexOf(" obj",p.index);const end=source.indexOf("endobj",p.index);if(start<0||end<0)return json({error:"PDF page object integrity तपासता आली नाही."},422);const digest=await crypto.subtle.digest("SHA-256",bytes.slice(Math.max(0,start-20),end+6));pageHashes.push([...new Uint8Array(digest)].map(x=>x.toString(16).padStart(2,"0")).join(""));}
+    const digest=await crypto.subtle.digest("SHA-256",bytes);const pdfHash=[...new Uint8Array(digest)].map(x=>x.toString(16).padStart(2,"0")).join("");
+    const bill=await env.DB.prepare("SELECT id,status FROM salary_bill_runs WHERE id=?1").bind(billId).first<any>();if(!bill)return json({error:"Salary bill not found."},404);
+    if(bill.status!=="DRAFT"&&bill.status!=="IN_REVIEW")return json({error:"फक्त Draft / In Review बिलासाठी PDF पडताळणी करता येईल."},409);
+    await env.DB.prepare("UPDATE salary_bill_runs SET pdf_page1_hash=?1,pdf_page2_hash=?2 WHERE id=?3").bind(pageHashes[0],pageHashes[1],billId).run();
+    return json({verified:true,pageCount:2,pdfHash,page1Hash:pageHashes[0],page2Hash:pageHashes[1]});
+  }
   if(url.pathname.startsWith("/api/payroll/bills/") && url.pathname.endsWith("/checklist") && request.method==="POST"){
     const billId=decodeURIComponent(url.pathname.slice("/api/payroll/bills/".length,-"/checklist".length));
     let body:any;try{body=await request.json();}catch{return json({error:"Invalid JSON"},400);}
