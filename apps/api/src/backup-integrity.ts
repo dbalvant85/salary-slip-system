@@ -19,7 +19,7 @@ export async function createBackupManifest(
     throw new Error("Backup size is outside the supported range.");
   }
   if (!/^[A-Za-z0-9_-]{8,80}$/.test(metadata.backupId) ||
-      !/^\\d{4}-\\d{2}-\\d{2}T/.test(metadata.createdAt) ||
+      !/^\d{4}-\d{2}-\d{2}T/.test(metadata.createdAt) ||
       !/^[A-Za-z0-9_-]{1,64}$/.test(metadata.databaseName)) {
     throw new Error("Backup metadata is invalid.");
   }
