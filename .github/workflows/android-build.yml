@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - feature/android-backup-foundation
+      - feature/android-monthly-salary-bill
     paths:
       - "apps/android/**"
       - ".github/workflows/android-build.yml"
