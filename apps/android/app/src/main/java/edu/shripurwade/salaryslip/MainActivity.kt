@@ -88,6 +88,9 @@ class MainActivity : ComponentActivity() {
                 var employeeError by remember { mutableStateOf("") }
                 var employeeQuery by remember { mutableStateOf("") }
                 var employeeDepartment by remember { mutableStateOf("ALL") }
+                var selectedEmployeeProfile by remember { mutableStateOf<JSONObject?>(null) }
+                var profileLoading by remember { mutableStateOf(false) }
+                var profileError by remember { mutableStateOf("") }
                 var message by remember { mutableStateOf(if (savedToken != null) "या डिव्हाइसवर encrypted session token उपलब्ध आहे. API वापरताना session validity तपासली जाईल." else "Administrator PIN वापरून लॉगिन करा.") }
 
                 Surface(Modifier.fillMaxSize(), color = Navy) {
@@ -346,8 +349,20 @@ class MainActivity : ComponentActivity() {
                                                         }
                                                 }
                                             },
-                                            onBack = { activeScreen = "home" }
+                                            onBack = { activeScreen = "home" },
+                                            onOpenProfile = { employee ->
+                                                profileLoading = true
+                                                profileError = ""
+                                                lifecycleScope.launch {
+                                                    val result = withContext(Dispatchers.IO) { fetchEmployeeProfile(apiBase, token!!, employee.id) }
+                                                    profileLoading = false
+                                                    result.onSuccess { selectedEmployeeProfile = it; activeScreen = "employee-profile" }
+                                                        .onFailure { profileError = it.message ?: "Profile मिळाली नाही." }
+                                                }
+                                            }
                                         )
+                                    } else if (activeScreen == "employee-profile") {
+                                        EmployeeProfileScreen(selectedEmployeeProfile, profileLoading, profileError) { activeScreen = "employees" }
                                     } else {
                                         Text(when (activeScreen) { "pay" -> "Pay Profile Setup"; "monthly" -> "Monthly Salary Bill"; "difference" -> "Difference Bill"; else -> "Reports & PDF" }, color = Gold, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                                         Text("या विभागाची API जोडणी पुढील टप्प्यात केली जाईल. अपूर्ण सुविधा कार्यरत असल्याचा दावा केला जाणार नाही.", color = Muted, fontSize = 13.sp)
@@ -436,6 +451,22 @@ class MainActivity : ComponentActivity() {
                     row.optInt("employee_order", i + 1)))
             }
         }
+    }
+
+    private fun fetchEmployeeProfile(base: String, token: String, employeeId: String): Result<JSONObject> = runCatching {
+        require(base.startsWith("https://")) { "सुरक्षित HTTPS API URL आवश्यक आहे." }
+        val conn = (URL(base.trim().trimEnd('/') + "/api/employees/" + employeeId + "/profile").openConnection() as HttpURLConnection)
+        conn.requestMethod = "GET"
+        conn.connectTimeout = 15000
+        conn.readTimeout = 20000
+        conn.setRequestProperty("Authorization", "Bearer " + token)
+        conn.setRequestProperty("Accept", "application/json")
+        val code = conn.responseCode
+        val body = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() } ?: "{}"
+        conn.disconnect()
+        val json = JSONObject(body)
+        if (code !in 200..299) throw IllegalStateException("Profile API HTTP " + code + ": " + json.optString("error", body.take(240)))
+        json
     }
 
     private fun inspectDatabaseManifest(base: String, token: String): Result<String> = runCatching {
@@ -578,7 +609,8 @@ private fun EmployeeMasterScreen(
     employees: List<EmployeeRecord>, loading: Boolean, error: String,
     query: String, onQueryChange: (String) -> Unit,
     department: String, onDepartmentChange: (String) -> Unit,
-    onRefresh: () -> Unit, onBack: () -> Unit
+    onRefresh: () -> Unit, onBack: () -> Unit,
+    onOpenProfile: (EmployeeRecord) -> Unit
 ) {
     val visible = employees.filter { employee ->
         (department == "ALL" || employee.departmentCode == department) &&
@@ -606,7 +638,7 @@ private fun EmployeeMasterScreen(
         Text(visible.size.toString() + " / " + employees.size + " Active कर्मचारी", color = Gold, fontWeight = FontWeight.Bold)
         if (visible.isEmpty() && !loading) Text("नोंदी उपलब्ध नाहीत. API जोडणी आणि Employee Master Import तपासा.", color = Muted)
         visible.forEach { employee ->
-            Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Ink), shape = RoundedCornerShape(14.dp)) {
+            Card(modifier = Modifier.fillMaxWidth().clickable { onOpenProfile(employee) }, colors = CardDefaults.cardColors(containerColor = Ink), shape = RoundedCornerShape(14.dp)) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(employee.employeeOrder.toString() + ". " + employee.name, color = Color.White, fontWeight = FontWeight.Bold)
                     Text("Sevarth ID: " + employee.sevarthId, color = Muted, fontSize = 12.sp)
