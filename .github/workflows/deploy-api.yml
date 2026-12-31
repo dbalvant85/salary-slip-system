@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/android-backup-foundation
+      - feature/android-monthly-salary-bill
     paths:
       - "apps/api/**"
       - "database/migrations/**"
