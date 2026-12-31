@@ -43,7 +43,7 @@ private data class MonthlyLineUi(
     val salaryPayable: Boolean
 )
 private data class MonthlyInputUi(
-    val gpf: Int, val ndst: Int, val incomeTax: Int, val otherDeduction: Int,
+    val gpf: Int, val ndst: Int, val incomeTax: Int, val groupInsurance: Int, val otherDeduction: Int,
     val otherAllowance: Int, val difference: Int, val salaryPayable: Boolean
 )
 private data class MonthlyPreviewUi(
@@ -204,6 +204,7 @@ private fun MonthlyEmployeeCard(line: MonthlyLineUi, saving: Boolean, onSave: (M
     var gpf by remember(line.id) { mutableStateOf(line.gpf.toString()) }
     var ndst by remember(line.id) { mutableStateOf(line.ndst.toString()) }
     var incomeTax by remember(line.id) { mutableStateOf(line.incomeTax.toString()) }
+    var groupInsurance by remember(line.id) { mutableStateOf(line.insurance.toString()) }
     var otherDeduction by remember(line.id) { mutableStateOf(line.otherDeduction.toString()) }
     var otherAllowance by remember(line.id) { mutableStateOf(line.otherAllowance.toString()) }
     var difference by remember(line.id) { mutableStateOf(line.difference.toString()) }
@@ -222,7 +223,7 @@ private fun MonthlyEmployeeCard(line: MonthlyLineUi, saving: Boolean, onSave: (M
             Text("DA ₹${monthlyMoney(line.da)} | HRA ₹${monthlyMoney(line.hra)} | TA ₹${monthlyMoney(line.ta)}", color = MonthlyMuted, fontSize = 11.sp)
             Text("Gross ₹${monthlyMoney(line.gross)}", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
             Text("GPF ₹${monthlyMoney(line.gpf)} | NDST ₹${monthlyMoney(line.ndst)} | DCPS/NPS ₹${monthlyMoney(line.dcps)}", color = MonthlyMuted, fontSize = 11.sp)
-            Text("PT ₹${monthlyMoney(line.pt)} | Insurance ₹${monthlyMoney(line.insurance)} | Income Tax ₹${monthlyMoney(line.incomeTax)}", color = MonthlyMuted, fontSize = 11.sp)
+            Text("PT ₹${monthlyMoney(line.pt)} | Group Insurance ₹${monthlyMoney(line.insurance)} | Income Tax ₹${monthlyMoney(line.incomeTax)}", color = MonthlyMuted, fontSize = 11.sp)
             Text("इतर कपात ₹${monthlyMoney(line.otherDeduction)} | इतर भत्ता ₹${monthlyMoney(line.otherAllowance)} | फरक ₹${monthlyMoney(line.difference)}", color = MonthlyMuted, fontSize = 11.sp)
             Text("एकूण कपात ₹${monthlyMoney(line.deductions)} | Net ₹${monthlyMoney(line.net)}", color = MonthlyGold, fontWeight = FontWeight.Bold, fontSize = 12.sp)
             TextButton(onClick = { expanded = !expanded }, enabled = !saving) {
@@ -235,9 +236,10 @@ private fun MonthlyEmployeeCard(line: MonthlyLineUi, saving: Boolean, onSave: (M
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     MonthlyAmountField("Income Tax", incomeTax, { incomeTax = it }, Modifier.weight(1f))
-                    MonthlyAmountField("इतर कपात", otherDeduction, { otherDeduction = it }, Modifier.weight(1f))
+                    MonthlyAmountField("Group Insurance", groupInsurance, { groupInsurance = it }, Modifier.weight(1f))
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MonthlyAmountField("इतर कपात", otherDeduction, { otherDeduction = it }, Modifier.weight(1f))
                     MonthlyAmountField("इतर भत्ता", otherAllowance, { otherAllowance = it }, Modifier.weight(1f))
                     MonthlyAmountField("मंजूर फरक", difference, { difference = it }, Modifier.weight(1f))
                 }
@@ -247,11 +249,11 @@ private fun MonthlyEmployeeCard(line: MonthlyLineUi, saving: Boolean, onSave: (M
                 }
                 Button(
                     onClick = {
-                        val values = listOf(gpf, ndst, incomeTax, otherDeduction, otherAllowance, difference)
+                        val values = listOf(gpf, ndst, incomeTax, groupInsurance, otherDeduction, otherAllowance, difference)
                         if (values.any { it.toLongOrNull() == null || (it.toLongOrNull() ?: -1L) < 0L || (it.toLongOrNull() ?: Long.MAX_VALUE) > Int.MAX_VALUE }) return@Button
-                        onSave(MonthlyInputUi(gpf.toInt(), ndst.toInt(), incomeTax.toInt(), otherDeduction.toInt(), otherAllowance.toInt(), difference.toInt(), payable))
+                        onSave(MonthlyInputUi(gpf.toInt(), ndst.toInt(), incomeTax.toInt(), groupInsurance.toInt(), otherDeduction.toInt(), otherAllowance.toInt(), difference.toInt(), payable))
                     },
-                    enabled = !saving && listOf(gpf, ndst, incomeTax, otherDeduction, otherAllowance, difference).all {
+                    enabled = !saving && listOf(gpf, ndst, incomeTax, groupInsurance, otherDeduction, otherAllowance, difference).all {
                         val n = it.toLongOrNull(); n != null && n >= 0 && n <= Int.MAX_VALUE
                     },
                     modifier = Modifier.fillMaxWidth(),
@@ -328,7 +330,8 @@ private fun saveMonthlyInput(base: String, token: String, month: String, employe
         val payload = JSONObject()
             .put("employeeId", employeeId).put("salaryMonth", month)
             .put("gpfAmount", input.gpf).put("ndstAmount", input.ndst)
-            .put("incomeTaxAmount", input.incomeTax).put("otherDeductionsAmount", input.otherDeduction)
+            .put("incomeTaxAmount", input.incomeTax).put("groupInsuranceAmount", input.groupInsurance)
+            .put("otherDeductionsAmount", input.otherDeduction)
             .put("otherAllowancesAmount", input.otherAllowance).put("approvedDifferenceAmount", input.difference)
             .put("salaryPayable", input.salaryPayable)
         conn.outputStream.use { it.write(payload.toString().toByteArray(StandardCharsets.UTF_8)) }
