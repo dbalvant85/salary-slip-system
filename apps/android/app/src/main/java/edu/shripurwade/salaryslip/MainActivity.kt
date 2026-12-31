@@ -806,7 +806,7 @@ private fun EmployeeMasterScreen(
     val retiredCount = employees.count { it.status == "RETIRED" }
     val releasedCount = employees.count { it.status == "RELEASED" }
     val activeFilterCount = listOf(status != "ACTIVE", department != "ALL", employeeClassFilter != "ALL", designationFilter != "ALL").count { it }
-    Column(verticalArrangement = Arrangement.spacedBy(13.dp), modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+    Column(verticalArrangement = Arrangement.spacedBy(13.dp), modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text("STAFF & PAYROLL  /  DIRECTORY", color = Gold, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.7.sp)
