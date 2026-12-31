@@ -34,7 +34,13 @@ private data class MonthlyLineUi(
     val id: String, val order: Int, val name: String, val designation: String,
     val basic: Int, val grade: Int, val da: Int, val hra: Int, val ta: Int,
     val gross: Int, val gpf: Int, val ndst: Int, val dcps: Int, val pt: Int,
-    val insurance: Int, val other: Int, val deductions: Int, val net: Int
+    val insurance: Int, val incomeTax: Int, val otherDeduction: Int,
+    val otherAllowance: Int, val difference: Int, val deductions: Int, val net: Int,
+    val salaryPayable: Boolean
+)
+private data class MonthlyInputUi(
+    val gpf: Int, val ndst: Int, val incomeTax: Int, val otherDeduction: Int,
+    val otherAllowance: Int, val difference: Int, val salaryPayable: Boolean
 )
 private data class MonthlyPreviewUi(
     val lines: List<MonthlyLineUi>, val gross: Int, val deductions: Int,
@@ -47,6 +53,7 @@ fun MonthlySalaryBillScreen(apiBase: String, token: String, onBack: () -> Unit) 
     var department by remember { mutableStateOf("PRIMARY") }
     var loading by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
+    var savingEmployee by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
     var info by remember { mutableStateOf("महिना आणि विभाग निवडून Payroll Preview तयार करा.") }
     var preview by remember { mutableStateOf<MonthlyPreviewUi?>(null) }
@@ -98,26 +105,23 @@ fun MonthlySalaryBillScreen(apiBase: String, token: String, onBack: () -> Unit) 
                 MonthlySummary("Net Salary", data.net, Modifier.weight(1f))
             }
             Text("कर्मचारी तपशील (${data.lines.size})", color = MonthlyGold, fontWeight = FontWeight.Bold)
-            LazyColumn(Modifier.fillMaxWidth().height(390.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            LazyColumn(Modifier.fillMaxWidth().height(430.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 items(data.lines, key = { it.id }) { line ->
-                    Card(
-                        Modifier.fillMaxWidth().border(1.dp, MonthlyGold.copy(alpha = .6f), RoundedCornerShape(12.dp)),
-                        shape = RoundedCornerShape(12.dp), colors = CardDefaults.cardColors(containerColor = MonthlyInk)
-                    ) {
-                        Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Text("${line.order}. ${line.name}", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                                Text("₹${monthlyMoney(line.net)}", color = MonthlyGold, fontWeight = FontWeight.ExtraBold)
+                    MonthlyEmployeeCard(line, saving = savingEmployee == line.id, onSave = { input ->
+                        savingEmployee = line.id; error = ""; info = "${line.name} यांची मासिक नोंद जतन करत आहे..."
+                        scope.launch {
+                            val result = withContext(Dispatchers.IO) { saveMonthlyInput(apiBase, token, month, line.id, input) }
+                            if (result.isSuccess) {
+                                val refreshed = withContext(Dispatchers.IO) { fetchMonthlyPreview(apiBase, token, month, department) }
+                                savingEmployee = ""
+                                refreshed.onSuccess { preview = it; info = "${line.name} यांची नोंद जतन झाली आणि Preview अद्ययावत झाला." }
+                                    .onFailure { error = "नोंद जतन झाली; Preview refresh अयशस्वी: ${it.message}" }
+                            } else {
+                                savingEmployee = ""
+                                error = result.exceptionOrNull()?.message ?: "मासिक नोंद जतन करता आली नाही."
                             }
-                            Text(line.designation, color = MonthlyMuted, fontSize = 11.sp)
-                            Text("Basic ₹${monthlyMoney(line.basic)} | Grade Pay ₹${monthlyMoney(line.grade)}", color = MonthlyMuted, fontSize = 11.sp)
-                            Text("DA ₹${monthlyMoney(line.da)} | HRA ₹${monthlyMoney(line.hra)} | TA ₹${monthlyMoney(line.ta)}", color = MonthlyMuted, fontSize = 11.sp)
-                            Text("Gross ₹${monthlyMoney(line.gross)}", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-                            Text("GPF ₹${monthlyMoney(line.gpf)} | NDST ₹${monthlyMoney(line.ndst)} | DCPS/NPS ₹${monthlyMoney(line.dcps)}", color = MonthlyMuted, fontSize = 11.sp)
-                            Text("PT ₹${monthlyMoney(line.pt)} | Insurance ₹${monthlyMoney(line.insurance)} | इतर ₹${monthlyMoney(line.other)}", color = MonthlyMuted, fontSize = 11.sp)
-                            Text("एकूण कपात ₹${monthlyMoney(line.deductions)} | Net ₹${monthlyMoney(line.net)}", color = MonthlyGold, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                         }
-                    }
+                    })
                 }
             }
             Text("RTGS ₹${monthlyMoney(data.rtgs)} | Cheque/NDST ₹${monthlyMoney(data.cheque)}", color = MonthlyMuted, fontSize = 12.sp)
@@ -142,6 +146,85 @@ fun MonthlySalaryBillScreen(apiBase: String, token: String, onBack: () -> Unit) 
             Text("मुख्य Dashboard")
         }
     }
+}
+
+@Composable
+private fun MonthlyEmployeeCard(line: MonthlyLineUi, saving: Boolean, onSave: (MonthlyInputUi) -> Unit) {
+    var expanded by remember(line.id) { mutableStateOf(false) }
+    var gpf by remember(line.id) { mutableStateOf(line.gpf.toString()) }
+    var ndst by remember(line.id) { mutableStateOf(line.ndst.toString()) }
+    var incomeTax by remember(line.id) { mutableStateOf(line.incomeTax.toString()) }
+    var otherDeduction by remember(line.id) { mutableStateOf(line.otherDeduction.toString()) }
+    var otherAllowance by remember(line.id) { mutableStateOf(line.otherAllowance.toString()) }
+    var difference by remember(line.id) { mutableStateOf(line.difference.toString()) }
+    var payable by remember(line.id) { mutableStateOf(line.salaryPayable) }
+    Card(
+        Modifier.fillMaxWidth().border(1.dp, MonthlyGold.copy(alpha = .6f), RoundedCornerShape(12.dp)),
+        shape = RoundedCornerShape(12.dp), colors = CardDefaults.cardColors(containerColor = MonthlyInk)
+    ) {
+        Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("${line.order}. ${line.name}", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text("₹${monthlyMoney(line.net)}", color = MonthlyGold, fontWeight = FontWeight.ExtraBold)
+            }
+            Text(line.designation, color = MonthlyMuted, fontSize = 11.sp)
+            Text("Basic ₹${monthlyMoney(line.basic)} | Grade Pay ₹${monthlyMoney(line.grade)}", color = MonthlyMuted, fontSize = 11.sp)
+            Text("DA ₹${monthlyMoney(line.da)} | HRA ₹${monthlyMoney(line.hra)} | TA ₹${monthlyMoney(line.ta)}", color = MonthlyMuted, fontSize = 11.sp)
+            Text("Gross ₹${monthlyMoney(line.gross)}", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+            Text("GPF ₹${monthlyMoney(line.gpf)} | NDST ₹${monthlyMoney(line.ndst)} | DCPS/NPS ₹${monthlyMoney(line.dcps)}", color = MonthlyMuted, fontSize = 11.sp)
+            Text("PT ₹${monthlyMoney(line.pt)} | Insurance ₹${monthlyMoney(line.insurance)} | Income Tax ₹${monthlyMoney(line.incomeTax)}", color = MonthlyMuted, fontSize = 11.sp)
+            Text("इतर कपात ₹${monthlyMoney(line.otherDeduction)} | इतर भत्ता ₹${monthlyMoney(line.otherAllowance)} | फरक ₹${monthlyMoney(line.difference)}", color = MonthlyMuted, fontSize = 11.sp)
+            Text("एकूण कपात ₹${monthlyMoney(line.deductions)} | Net ₹${monthlyMoney(line.net)}", color = MonthlyGold, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            TextButton(onClick = { expanded = !expanded }, enabled = !saving) {
+                Text(if (expanded) "मासिक रक्कम बंद करा" else "मासिक रक्कम संपादित करा", color = MonthlyGold)
+            }
+            if (expanded) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MonthlyAmountField("GPF", gpf, { gpf = it }, Modifier.weight(1f))
+                    MonthlyAmountField("NDST", ndst, { ndst = it }, Modifier.weight(1f))
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MonthlyAmountField("Income Tax", incomeTax, { incomeTax = it }, Modifier.weight(1f))
+                    MonthlyAmountField("इतर कपात", otherDeduction, { otherDeduction = it }, Modifier.weight(1f))
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MonthlyAmountField("इतर भत्ता", otherAllowance, { otherAllowance = it }, Modifier.weight(1f))
+                    MonthlyAmountField("मंजूर फरक", difference, { difference = it }, Modifier.weight(1f))
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = payable, onCheckedChange = { payable = it }, enabled = !saving)
+                    Text("या महिन्याचे वेतन देय", color = MonthlyMuted, fontSize = 12.sp)
+                }
+                Button(
+                    onClick = {
+                        val values = listOf(gpf, ndst, incomeTax, otherDeduction, otherAllowance, difference)
+                        if (values.any { it.toLongOrNull() == null || (it.toLongOrNull() ?: -1L) < 0L || (it.toLongOrNull() ?: Long.MAX_VALUE) > Int.MAX_VALUE }) return@Button
+                        onSave(MonthlyInputUi(gpf.toInt(), ndst.toInt(), incomeTax.toInt(), otherDeduction.toInt(), otherAllowance.toInt(), difference.toInt(), payable))
+                    },
+                    enabled = !saving && listOf(gpf, ndst, incomeTax, otherDeduction, otherAllowance, difference).all {
+                        val n = it.toLongOrNull(); n != null && n >= 0 && n <= Int.MAX_VALUE
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = MonthlyGold, contentColor = MonthlyNavy)
+                ) { Text(if (saving) "जतन होत आहे..." else "नोंद जतन करा", fontWeight = FontWeight.Bold) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MonthlyAmountField(label: String, value: String, onValueChange: (String) -> Unit, modifier: Modifier = Modifier) {
+    OutlinedTextField(
+        value = value, onValueChange = { onValueChange(it.filter(Char::isDigit).take(9)) },
+        modifier = modifier, label = { Text(label, fontSize = 11.sp) }, singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+            focusedBorderColor = MonthlyGold, unfocusedBorderColor = MonthlyMuted,
+            focusedLabelColor = MonthlyGold, unfocusedLabelColor = MonthlyMuted,
+            cursorColor = MonthlyGold
+        )
+    )
 }
 
 @Composable
@@ -176,11 +259,33 @@ private fun fetchMonthlyPreview(base: String, token: String, month: String, depa
                 row.optString("employeeId"), row.optInt("employeeOrder"), row.optString("employeeNameMr"), row.optString("designationCode"),
                 row.optInt("basicPay"), row.optInt("gradePay"), row.optInt("daAmount"), row.optInt("hraAmount"), row.optInt("taAmount"),
                 row.optInt("grossAmount"), row.optInt("gpfAmount"), row.optInt("ndstAmount"), row.optInt("dcpsNpsAmount"), row.optInt("ptaxAmount"),
-                row.optInt("groupInsuranceAmount"), row.optInt("incomeTaxAmount") + row.optInt("otherDeductionsAmount"),
-                row.optInt("totalDeductions"), row.optInt("netSalary")
+                row.optInt("groupInsuranceAmount"), row.optInt("incomeTaxAmount"), row.optInt("otherDeductionsAmount"),
+                row.optInt("otherAllowancesAmount"), row.optInt("approvedDifferenceAmount"),
+                row.optInt("totalDeductions"), row.optInt("netSalary"), row.optBoolean("salaryPayable", true)
             )
         }
         MonthlyPreviewUi(lines, totals.optInt("gross"), totals.optInt("deductions"), totals.optInt("net"), totals.optInt("rtgs"), totals.optInt("cheque"))
+    } finally { conn.disconnect() }
+}
+
+private fun saveMonthlyInput(base: String, token: String, month: String, employeeId: String, input: MonthlyInputUi): Result<Unit> = runCatching {
+    require(base.startsWith("https://")) { "सुरक्षित HTTPS API URL आवश्यक आहे." }
+    val conn = URL(base.trim().trimEnd('/') + "/api/payroll/inputs").openConnection() as HttpURLConnection
+    conn.requestMethod = "POST"; conn.connectTimeout = 15000; conn.readTimeout = 30000; conn.doOutput = true
+    conn.setRequestProperty("Authorization", "Bearer " + token)
+    conn.setRequestProperty("Content-Type", "application/json"); conn.setRequestProperty("Accept", "application/json")
+    try {
+        val payload = JSONObject()
+            .put("employeeId", employeeId).put("salaryMonth", month)
+            .put("gpfAmount", input.gpf).put("ndstAmount", input.ndst)
+            .put("incomeTaxAmount", input.incomeTax).put("otherDeductionsAmount", input.otherDeduction)
+            .put("otherAllowancesAmount", input.otherAllowance).put("approvedDifferenceAmount", input.difference)
+            .put("salaryPayable", input.salaryPayable)
+        conn.outputStream.use { it.write(payload.toString().toByteArray(StandardCharsets.UTF_8)) }
+        val code = conn.responseCode
+        val body = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() } ?: "{}"
+        val root = JSONObject(body)
+        if (code !in 200..299 || !root.optBoolean("saved")) throw IllegalStateException(root.optString("error", "Monthly input save HTTP $code"))
     } finally { conn.disconnect() }
 }
 
