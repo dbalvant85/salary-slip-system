@@ -1537,7 +1537,9 @@ private fun SummaryTile(icon: String, title: String, value: String, caption: Str
         Column(Modifier.fillMaxWidth().clip(shape).background(Brush.verticalGradient(listOf(Color(0xFFFFFEFF), Color(0xFFF1F5FA), accent.copy(alpha = 0.18f)))).border(1.dp, accent.copy(alpha = 0.45f), shape).padding(vertical = 13.dp, horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Text("$icon  $title", color = Color(0xFF263E5C), fontWeight = FontWeight.ExtraBold, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2)
             if (title == "चालू महिन्याचे बिल") {
-                Text(caption, color = Color(0xFF17385F), fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, lineHeight = 19.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth().weight(1f).wrapContentHeight(Alignment.CenterVertically))
+                Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                    Text(caption, color = Color(0xFF17385F), fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, lineHeight = 19.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                }
             } else {
                 Text(value, color = Color(0xFF17385F), fontWeight = FontWeight.ExtraBold, fontSize = 26.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 Text(caption, color = Color(0xFF344B66), fontSize = 11.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
