@@ -83,6 +83,11 @@ class MainActivity : ComponentActivity() {
                 var token by remember { mutableStateOf(savedToken) }
                 var busy by remember { mutableStateOf(false) }
                 var activeScreen by remember { mutableStateOf("home") }
+                var employees by remember { mutableStateOf<List<EmployeeRecord>>(emptyList()) }
+                var employeeLoading by remember { mutableStateOf(false) }
+                var employeeError by remember { mutableStateOf("") }
+                var employeeQuery by remember { mutableStateOf("") }
+                var employeeDepartment by remember { mutableStateOf("ALL") }
                 var message by remember { mutableStateOf(if (savedToken != null) "या डिव्हाइसवर encrypted session token उपलब्ध आहे. API वापरताना session validity तपासली जाईल." else "Administrator PIN वापरून लॉगिन करा.") }
 
                 Surface(Modifier.fillMaxSize(), color = Navy) {
@@ -188,7 +193,19 @@ class MainActivity : ComponentActivity() {
                                 } else {
                                     if (activeScreen == "home") {
                                         DashboardHome(
-                                            onEmployees = { activeScreen = "employees" },
+                                            totalEmployees = employees.size,
+                                            primaryEmployees = employees.count { it.departmentCode == "PRIMARY" },
+                                            secondaryEmployees = employees.count { it.departmentCode == "SECONDARY" },
+                                            onEmployees = {
+                                                activeScreen = "employees"
+                                                employeeLoading = true
+                                                lifecycleScope.launch {
+                                                    val result = withContext(Dispatchers.IO) { fetchEmployees(apiBase, token!!) }
+                                                    employeeLoading = false
+                                                    result.onSuccess { employees = it; employeeError = "" }
+                                                        .onFailure { employeeError = it.message ?: "कर्मचारी यादी मिळाली नाही." }
+                                                }
+                                            },
                                             onSalary = { activeScreen = "monthly" },
                                             onDifference = { activeScreen = "difference" },
                                             onPay = { activeScreen = "pay" },
