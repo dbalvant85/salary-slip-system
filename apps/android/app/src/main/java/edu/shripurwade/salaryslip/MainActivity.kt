@@ -8,6 +8,15 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.weight
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -179,14 +188,17 @@ class MainActivity : ComponentActivity() {
                                     }
                                 } else {
                                     if (activeScreen == "home") {
-                                        Text("मुख्य विभाग", color = Gold, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                                        Text("वेतन प्रणालीतील विभाग निवडा.", color = Muted, fontSize = 13.sp)
-                                        Button(onClick = { activeScreen = "employees" }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)) { Text("कर्मचारी मास्टर", fontWeight = FontWeight.Bold) }
-                                        Button(onClick = { activeScreen = "pay" }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Gold)) { Text("Pay Profile Setup") }
-                                        Button(onClick = { activeScreen = "monthly" }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Gold)) { Text("Monthly Salary Bill") }
-                                        Button(onClick = { activeScreen = "difference" }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Gold)) { Text("Difference Bill") }
-                                        Button(onClick = { activeScreen = "reports" }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Gold)) { Text("Reports & PDF") }
-                                        Button(onClick = { activeScreen = "backup" }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Gold)) { Text("Backup & Security") }
+                                        DashboardHome(
+                                            onEmployees = { activeScreen = "employees" },
+                                            onSalary = { activeScreen = "monthly" },
+                                            onDifference = { activeScreen = "difference" },
+                                            onPay = { activeScreen = "pay" },
+                                            onReports = { activeScreen = "reports" },
+                                            onBackup = { activeScreen = "backup" },
+                                            onNewBill = { activeScreen = "monthly" },
+                                            onHistory = { activeScreen = "reports" },
+                                            onAddEmployee = { activeScreen = "employees" }
+                                        )
                                     } else if (activeScreen == "backup") {
                                         Text("Backup & Security", color = Gold, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                                         Button(onClick = { activeScreen = "home" }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Gold)) { Text("मुख्य Dashboard") }
@@ -470,6 +482,118 @@ class MainActivity : ComponentActivity() {
         val code = conn.responseCode
         conn.disconnect()
         if (code !in 200..299) throw IllegalStateException("Server logout failed (HTTP $code)")
+    }
+}
+
+@Composable
+private fun DashboardHome(
+    onEmployees: () -> Unit,
+    onSalary: () -> Unit,
+    onDifference: () -> Unit,
+    onPay: () -> Unit,
+    onReports: () -> Unit,
+    onBackup: () -> Unit,
+    onNewBill: () -> Unit,
+    onHistory: () -> Unit,
+    onAddEmployee: () -> Unit
+) {
+    val panel = Color(0xFFFFFEFA)
+    val ink = Color(0xFF18385F)
+    val gold = Color(0xFFD6AD4D)
+    val titleBrown = Color(0xFF9D4B18)
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+        Card(
+            modifier = Modifier.fillMaxWidth().border(2.dp, gold, RoundedCornerShape(22.dp)),
+            shape = RoundedCornerShape(22.dp),
+            colors = CardDefaults.cardColors(containerColor = ink)
+        ) {
+            Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("☰", color = gold, fontSize = 25.sp, modifier = Modifier.clickable { onReports() })
+                Text("वेतन व्यवस्थापन", color = Color(0xFFFFC94D), fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+                Text("☁ Backup", color = ink, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.background(Color(0xFFFFF7DF), RoundedCornerShape(14.dp)).clickable { onBackup() }.padding(horizontal = 10.dp, vertical = 10.dp))
+                Text("A", color = gold, fontWeight = FontWeight.Bold, fontSize = 20.sp,
+                    modifier = Modifier.border(2.dp, gold, RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 7.dp))
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SummaryTile("♙", "एकूण कर्मचारी", "—", "Active कर्मचारी", Color(0xFF4777A8), Modifier.weight(1f))
+            SummaryTile("P", "प्राथमिक", "—", "Active कर्मचारी", Color(0xFF2A9878), Modifier.weight(1f))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SummaryTile("S", "माध्यमिक", "—", "Active कर्मचारी", Color(0xFF8A61AE), Modifier.weight(1f))
+            SummaryTile("▤", "चालू महिन्याचे बिल", "स्थिती तपासा", "Monthly Salary Bill उघडा", Color(0xFFB78638), Modifier.weight(1f), onSalary)
+        }
+        Card(
+            modifier = Modifier.fillMaxWidth().border(2.dp, gold, RoundedCornerShape(18.dp)),
+            shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = panel)
+        ) {
+            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("मुख्य विभाग", color = titleBrown, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, modifier = Modifier.weight(1f))
+                    Text("सर्व महत्त्वाच्या सुविधा", color = ink, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ModuleTile("♙", "Employee\nMaster", Color(0xFFB8E9D1), Color(0xFF087A4A), onEmployees, Modifier.weight(1f))
+                    ModuleTile("▤", "Monthly\nSalary Bill", Color(0xFFB9DDF8), Color(0xFF1265A8), onSalary, Modifier.weight(1f))
+                    ModuleTile("⇄", "Difference\nBill", Color(0xFFE1C5F0), Color(0xFF7615B6), onDifference, Modifier.weight(1f))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ModuleTile("$", "Pay Profile\nSetup", Color(0xFFF8DDAA), Color(0xFFB96A08), onPay, Modifier.weight(1f))
+                    ModuleTile("▤", "Reports &\nHistory", Color(0xFFBDECE6), Color(0xFF087C75), onReports, Modifier.weight(1f))
+                    ModuleTile("⚙", "Settings &\nBackup", Color(0xFFF3C4D6), Color(0xFFB51D58), onBackup, Modifier.weight(1f))
+                }
+            }
+        }
+        Card(
+            modifier = Modifier.fillMaxWidth().border(2.dp, gold, RoundedCornerShape(18.dp)),
+            shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = panel)
+        ) {
+            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Quick Actions", color = titleBrown, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ModuleTile("+", "नवीन वेतन\nबिल", Color(0xFFB9DDF8), Color(0xFF1265A8), onNewBill, Modifier.weight(1f))
+                    ModuleTile("◴", "मागील वेतन\nबिले", Color(0xFFE1C5F0), Color(0xFF7615B6), onHistory, Modifier.weight(1f))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ModuleTile("♙", "कर्मचारी\nजोडा", Color(0xFFB8E9D1), Color(0xFF087A4A), onAddEmployee, Modifier.weight(1f))
+                    ModuleTile("▣", "PDF / Print", Color(0xFFBDECE6), Color(0xFF087C75), onReports, Modifier.weight(1f))
+                }
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().background(ink, RoundedCornerShape(20.dp)).border(2.dp, gold, RoundedCornerShape(20.dp)).padding(8.dp),
+            horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically
+        ) {
+            listOf("⌂\nHome", "♙\nEmployees", "$\nSalary", "▤\nReports", "⚙\nSettings").forEachIndexed { index, label ->
+                Text(label, color = if (index == 0) Color(0xFFFFD36A) else Color.White, fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier.clickable { when(index) { 1 -> onEmployees(); 2 -> onSalary(); 3 -> onReports(); 4 -> onBackup() } }.padding(5.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun SummaryTile(icon: String, title: String, value: String, caption: String, accent: Color, modifier: Modifier, onClick: () -> Unit = {}) {
+    Card(modifier = modifier.clickable { onClick() }.border(2.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(18.dp)),
+        shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFFFFFEFF))) {
+        Column(Modifier.fillMaxWidth().padding(vertical = 10.dp, horizontal = 5.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text("$icon  $title", color = Color(0xFF344967), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            Text(value, color = Color(0xFF193B62), fontWeight = FontWeight.ExtraBold, fontSize = 25.sp)
+            Text(caption, color = Color(0xFF8893A3), fontSize = 9.sp)
+        }
+    }
+}
+
+@Composable
+private fun ModuleTile(icon: String, title: String, bg: Color, accent: Color, onClick: () -> Unit, modifier: Modifier) {
+    Card(modifier = modifier.height(112.dp).clickable { onClick() }.border(1.5.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(18.dp)),
+        shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = bg)) {
+        Column(Modifier.fillMaxSize().padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            Text(icon, color = accent, fontSize = 31.sp, fontWeight = FontWeight.ExtraBold)
+            Text(title, color = Color(0xFF19324E), fontWeight = FontWeight.ExtraBold, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        }
     }
 }
 
