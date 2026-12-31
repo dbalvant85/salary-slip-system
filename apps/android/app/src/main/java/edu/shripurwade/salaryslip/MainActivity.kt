@@ -6,6 +6,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -29,6 +30,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -87,6 +90,7 @@ class MainActivity : ComponentActivity() {
                 var token by remember { mutableStateOf(savedToken) }
                 var busy by remember { mutableStateOf(false) }
                 var activeScreen by remember { mutableStateOf("home") }
+                var showExitConfirmation by remember { mutableStateOf(false) }
                 var employees by remember { mutableStateOf<List<EmployeeRecord>>(emptyList()) }
                 var employeeLoading by remember { mutableStateOf(false) }
                 var employeeError by remember { mutableStateOf("") }
@@ -102,9 +106,18 @@ class MainActivity : ComponentActivity() {
                 var employeeFormError by remember { mutableStateOf("") }
                 var message by remember { mutableStateOf(if (savedToken != null) "या डिव्हाइसवर encrypted session token उपलब्ध आहे. API वापरताना session validity तपासली जाईल." else "Administrator PIN वापरून लॉगिन करा.") }
 
+                BackHandler(enabled = token != null) {
+                    when (activeScreen) {
+                        "employee-edit", "employee-history-add", "employee-lifecycle" -> activeScreen = "employee-profile"
+                        "employee-profile", "employee-add" -> activeScreen = "employees"
+                        "home" -> showExitConfirmation = true
+                        else -> activeScreen = "home"
+                    }
+                }
+
                 Surface(Modifier.fillMaxSize(), color = Navy) {
                     Column(
-                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+                        Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         Spacer(Modifier.height(8.dp))
@@ -113,11 +126,11 @@ class MainActivity : ComponentActivity() {
                         Text(if (token == null || activeScreen == "backup") "शाळा वेतन प्रणाली • सुरक्षित बॅकअप" else "शाळा वेतन व्यवस्थापन प्रणाली", color = Muted, fontSize = 14.sp)
 
                         Card(
-                            Modifier.fillMaxWidth(),
+                            Modifier.fillMaxWidth().weight(1f),
                             shape = RoundedCornerShape(20.dp),
                             colors = CardDefaults.cardColors(containerColor = Ink)
                         ) {
-                            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 if (token == null) {
                                     Text("Administrator Login", color = Gold, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                                     OutlinedTextField(
