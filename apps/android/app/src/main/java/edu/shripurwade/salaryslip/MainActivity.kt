@@ -84,8 +84,8 @@ class MainActivity : ComponentActivity() {
                     ) {
                         Spacer(Modifier.height(8.dp))
                         Text("SALARY SLIP", color = Gold, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-                        Text("Secure Backup", color = Color.White, fontSize = 29.sp, fontWeight = FontWeight.Bold)
-                        Text("शाळा वेतन प्रणाली • सुरक्षित बॅकअप", color = Muted, fontSize = 14.sp)
+                        Text(if (token == null) "Secure Backup" else if (activeScreen == "backup") "Secure Backup" else "Salary Slip Dashboard", color = Color.White, fontSize = 29.sp, fontWeight = FontWeight.Bold)
+                        Text(if (token == null || activeScreen == "backup") "शाळा वेतन प्रणाली • सुरक्षित बॅकअप" else "शाळा वेतन व्यवस्थापन प्रणाली", color = Muted, fontSize = 14.sp)
 
                         Card(
                             Modifier.fillMaxWidth(),
@@ -289,7 +289,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         Text(message, color = Muted, fontSize = 12.sp)
-                        Text("Google Drive OAuth connection आणि encrypted backup status येथे दाखवला जाईल.", color = Muted, fontSize = 12.sp)
+                        if (activeScreen == "backup" || token == null) Text("Google Drive OAuth connection आणि encrypted backup status येथे दाखवला जाईल.", color = Muted, fontSize = 12.sp)
                         Spacer(Modifier.weight(1f))
                         Text("Package ID: edu.shripurwade.salaryslip", color = Muted, fontSize = 11.sp)
                         Text("PIN किंवा session token logs/GitHub मध्ये साठवले जात नाहीत.", color = Muted, fontSize = 11.sp)
