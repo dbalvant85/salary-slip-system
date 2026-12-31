@@ -275,3 +275,31 @@
  .salary-page-one .salary-kirda-part{width:100%!important;min-width:0!important}
  .salary-page-one .salary-kirda-part table{width:100%!important;table-layout:fixed!important}
 }
+
+/* Small, isolated typography refinement after reviewing both 2-page PDFs.
+   Keep every table width, column width, row count and page geometry unchanged. */
+.salary-page-one .salary-kirda-part table th,
+.salary-page-one .salary-kirda-part table td{
+ font-size:8.7pt!important;
+ line-height:1.18!important;
+}
+.salary-page-one .salary-kirda-part:nth-child(2) table tbody td:nth-child(2),
+.salary-page-one .salary-kirda-part:nth-child(2) table tfoot th:nth-child(2){
+ text-align:right!important;
+ padding-right:1.5mm!important;
+ font-variant-numeric:tabular-nums!important;
+ white-space:nowrap!important;
+}
+.salary-print-page:not(.salary-page-one) .salary-deduction-table th,
+.salary-print-page:not(.salary-page-one) .salary-deduction-table td{
+ font-size:9.2pt!important;
+ line-height:1.18!important;
+}
+@media print{
+ .salary-page-one .salary-kirda-part table th,
+ .salary-page-one .salary-kirda-part table td{font-size:8.7pt!important}
+ .salary-page-one .salary-kirda-part:nth-child(2) table tbody td:nth-child(2),
+ .salary-page-one .salary-kirda-part:nth-child(2) table tfoot th:nth-child(2){text-align:right!important;padding-right:1.5mm!important}
+ .salary-print-page:not(.salary-page-one) .salary-deduction-table th,
+ .salary-print-page:not(.salary-page-one) .salary-deduction-table td{font-size:9.2pt!important}
+}
