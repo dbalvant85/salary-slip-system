@@ -193,7 +193,7 @@ class MainActivity : ComponentActivity() {
                                         Text("कर्मचारी मास्टर", color = Gold, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                                         Text(employeeListText, color = Color.White, fontSize = 13.sp)
                                         Button(onClick = { activeScreen = "home" }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Gold)) { Text("मुख्य Dashboard") }
-                                    } else {
+                                    } else if (activeScreen != "backup") {
                                         Text(when(activeScreen) { "pay" -> "Pay Profile Setup"; "monthly" -> "Monthly Salary Bill"; "difference" -> "Difference Bill"; else -> "Reports & PDF" }, color = Gold, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                                         Text("हे मॉड्यूल पुढील विकास टप्प्यात विद्यमान API आणि Payroll Core शी जोडले जाईल.", color = Muted, fontSize = 13.sp)
                                         Button(onClick = { activeScreen = "home" }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)) { Text("मुख्य Dashboard") }
