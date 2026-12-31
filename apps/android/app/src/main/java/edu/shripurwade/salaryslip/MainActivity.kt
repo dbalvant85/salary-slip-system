@@ -101,17 +101,17 @@ class MainActivity : ComponentActivity() {
                             colors = CardDefaults.cardColors(containerColor = Ink)
                         ) {
                             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Text(if (token == null) "Administrator Login" else "Administrator Session", color = Gold, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                                OutlinedTextField(
-                                    value = apiBase,
-                                    onValueChange = { apiBase = it },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    label = { Text("API Server URL") },
-                                    placeholder = { Text("https://your-api.example.com") },
-                                    singleLine = true
-                                )
-                                Text("तुमच्या deployed API चा HTTPS URL द्या. URL या डिव्हाइसवरच साठवला जाईल.", color = Muted, fontSize = 11.sp)
                                 if (token == null) {
+                                    Text("Administrator Login", color = Gold, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                                    OutlinedTextField(
+                                        value = apiBase,
+                                        onValueChange = { apiBase = it },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        label = { Text("API Server URL") },
+                                        placeholder = { Text("https://your-api.example.com") },
+                                        singleLine = true
+                                    )
+                                    Text("तुमच्या deployed API चा HTTPS URL द्या. URL या डिव्हाइसवरच साठवला जाईल.", color = Muted, fontSize = 11.sp)
                                     if (setupMode) {
                                         OutlinedTextField(value = setupToken, onValueChange = { setupToken = it },
                                             modifier = Modifier.fillMaxWidth(), label = { Text("One-time Setup Token") },
@@ -299,11 +299,11 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         }
-                        Text(message, color = Muted, fontSize = 12.sp)
+                        if (token == null || activeScreen == "backup") Text(message, color = Muted, fontSize = 12.sp)
                         if (activeScreen == "backup" || token == null) Text("Google Drive OAuth connection आणि encrypted backup status येथे दाखवला जाईल.", color = Muted, fontSize = 12.sp)
                         Spacer(Modifier.weight(1f))
-                        Text("Package ID: edu.shripurwade.salaryslip", color = Muted, fontSize = 11.sp)
-                        Text("PIN किंवा session token logs/GitHub मध्ये साठवले जात नाहीत.", color = Muted, fontSize = 11.sp)
+                        if (token == null || activeScreen == "backup") Text("Package ID: edu.shripurwade.salaryslip", color = Muted, fontSize = 11.sp)
+                        if (token == null || activeScreen == "backup") Text("PIN किंवा session token logs/GitHub मध्ये साठवले जात नाहीत.", color = Muted, fontSize = 11.sp)
                     }
                 }
             }
