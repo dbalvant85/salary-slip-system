@@ -127,6 +127,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                val screenScrollState = remember(activeScreen) { androidx.compose.foundation.ScrollState(0) }
                 Surface(Modifier.fillMaxSize(), color = Navy) {
                     Column(
                         Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 12.dp),
@@ -142,7 +143,7 @@ class MainActivity : ComponentActivity() {
                             shape = RoundedCornerShape(20.dp),
                             colors = CardDefaults.cardColors(containerColor = Ink)
                         ) {
-                            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 30.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Column(Modifier.fillMaxWidth().verticalScroll(screenScrollState).padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 30.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 if (token == null) {
                                     Text("Administrator Login", color = Gold, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                                     OutlinedTextField(
@@ -1058,7 +1059,7 @@ private fun EmployeeCreateScreen(loading: Boolean, error: String, onBack: () -> 
     var gender by remember { mutableStateOf("") }; var mobile by remember { mutableStateOf("") }; var dob by remember { mutableStateOf("") }; var appointment by remember { mutableStateOf("") }; var salaryMonth by remember { mutableStateOf("") }
     Column(verticalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.fillMaxWidth()) {
         Text("नवीन कर्मचारी नोंदणी", color = Gold, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        Text("तारीख YYYY-MM-DD आणि वेतन प्रभावी महिना YYYY-MM स्वरूपात भरा.", color = Muted, fontSize = 12.sp)
+        Text("तारीख DD-MM-YYYY आणि वेतन प्रभावी महिना MMM-YYYY स्वरूपात भरा.", color = Muted, fontSize = 12.sp)
         Button(onClick = onBack, colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Gold)) { Text("← Employee Master") }
         
         OutlinedTextField(sevarth, { sevarth = it }, Modifier.fillMaxWidth(), label = { Text("Sevarth ID") }, singleLine = true)
@@ -1071,14 +1072,14 @@ private fun EmployeeCreateScreen(loading: Boolean, error: String, onBack: () -> 
         OutlinedTextField(order, { order = it.filter(Char::isDigit).take(4) }, Modifier.fillMaxWidth(), label = { Text("विभागातील कर्मचारी क्रमांक") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
         OutlinedTextField(gender, { gender = it }, Modifier.fillMaxWidth(), label = { Text("लिंग (ऐच्छिक)") }, singleLine = true)
         OutlinedTextField(mobile, { mobile = it.filter(Char::isDigit).take(10) }, Modifier.fillMaxWidth(), label = { Text("मोबाईल (ऐच्छिक, 10 अंक)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone))
-        OutlinedTextField(dob, { dob = it }, Modifier.fillMaxWidth(), label = { Text("जन्मतारीख YYYY-MM-DD") }, singleLine = true)
-        OutlinedTextField(appointment, { appointment = it }, Modifier.fillMaxWidth(), label = { Text("नियुक्ती दिनांक YYYY-MM-DD") }, singleLine = true)
+        OutlinedTextField(dob, { dob = it }, Modifier.fillMaxWidth(), label = { Text("जन्मतारीख DD-MM-YYYY") }, singleLine = true)
+        OutlinedTextField(appointment, { appointment = it }, Modifier.fillMaxWidth(), label = { Text("नियुक्ती दिनांक DD-MM-YYYY") }, singleLine = true)
         OutlinedTextField(salaryMonth, { salaryMonth = it }, Modifier.fillMaxWidth(), label = { Text("वेतन प्रभावी महिना YYYY-MM") }, singleLine = true)
         if (error.isNotBlank()) Text(error, color = Color(0xFFFF8A80), fontSize = 12.sp)
         Button(onClick = {
-            val payload = JSONObject().put("id", java.util.UUID.randomUUID().toString()).put("sevarthId", sevarth.trim()).put("fullNameMr", name.trim()).put("designationCode", designation.trim()).put("departmentCode", department).put("employeeClass", employeeClass).put("employeeOrder", order.toIntOrNull() ?: 0).put("gender", gender.trim().ifBlank { JSONObject.NULL }).put("mobile", mobile.trim().ifBlank { JSONObject.NULL }).put("dateOfBirth", dob.trim()).put("appointmentDate", appointment.trim()).put("salaryEffectiveMonth", salaryMonth.trim()).put("status", "ACTIVE")
+            val payload = JSONObject().put("id", java.util.UUID.randomUUID().toString()).put("sevarthId", sevarth.trim()).put("fullNameMr", name.trim()).put("designationCode", designation.trim()).put("departmentCode", department).put("employeeClass", employeeClass).put("employeeOrder", order.toIntOrNull() ?: 0).put("gender", gender.trim().ifBlank { JSONObject.NULL }).put("mobile", mobile.trim().ifBlank { JSONObject.NULL }).put("dateOfBirth", apiDate(dob)).put("appointmentDate", apiDate(appointment)).put("salaryEffectiveMonth", apiMonth(salaryMonth)).put("status", "ACTIVE")
             onSave(payload)
-        }, enabled = !loading && sevarth.isNotBlank() && name.isNotBlank() && designation.isNotBlank() && (order.toIntOrNull() ?: 0) > 0 && dob.matches(Regex("^\\d{4}-\\d{2}-\\d{2}$")) && appointment.matches(Regex("^\\d{4}-\\d{2}-\\d{2}$")) && salaryMonth.matches(Regex("^\\d{4}-(0[1-9]|1[0-2])$")) && (mobile.isBlank() || mobile.length == 10), modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)) { Text(if (loading) "जतन होत आहे..." else "कर्मचारी जतन करा", fontWeight = FontWeight.Bold) }
+        }, enabled = !loading && sevarth.isNotBlank() && name.isNotBlank() && designation.isNotBlank() && (order.toIntOrNull() ?: 0) > 0 && dob.matches(Regex("^\\d{2}-\\d{2}-\\d{4}$")) && appointment.matches(Regex("^\\d{2}-\\d{2}-\\d{4}$")) && salaryMonth.matches(Regex("^[A-Za-z]{3}-\\d{4}$")) && (mobile.isBlank() || mobile.length == 10), modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)) { Text(if (loading) "जतन होत आहे..." else "कर्मचारी जतन करा", fontWeight = FontWeight.Bold) }
     }
 }
 @Composable
@@ -1090,9 +1091,9 @@ private fun EmployeeEditScreen(profile: JSONObject?, loading: Boolean, error: St
     var employeeClass by remember(employee?.optString("employee_class")) { mutableStateOf(employee?.optString("employee_class").orEmpty()) }
     var gender by remember(employee?.optString("gender")) { mutableStateOf(employee?.optString("gender").orEmpty()) }
     var mobile by remember(employee?.optString("mobile")) { mutableStateOf(employee?.optString("mobile").orEmpty()) }
-    var dob by remember(employee?.optString("date_of_birth")) { mutableStateOf(employee?.optString("date_of_birth").orEmpty()) }
-    var appointment by remember(employee?.optString("appointment_date")) { mutableStateOf(employee?.optString("appointment_date").orEmpty()) }
-    var salaryMonth by remember(employee?.optString("salary_effective_month")) { mutableStateOf(employee?.optString("salary_effective_month").orEmpty()) }
+    var dob by remember(employee?.optString("date_of_birth")) { mutableStateOf(displayDate(employee?.optString("date_of_birth").orEmpty())) }
+    var appointment by remember(employee?.optString("appointment_date")) { mutableStateOf(displayDate(employee?.optString("appointment_date").orEmpty())) }
+    var salaryMonth by remember(employee?.optString("salary_effective_month")) { mutableStateOf(displayMonth(employee?.optString("salary_effective_month").orEmpty())) }
     Column(verticalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.fillMaxWidth()) {
         Text("कर्मचारी माहिती संपादित करा", color = Gold, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         Text("विभाग आणि कर्मचारी क्रमांक येथे बदलता येणार नाहीत. त्यासाठी स्वतंत्र नियंत्रित प्रक्रिया वापरली जाईल.", color = Muted, fontSize = 12.sp)
@@ -1108,13 +1109,13 @@ private fun EmployeeEditScreen(profile: JSONObject?, loading: Boolean, error: St
         }
         OutlinedTextField(gender, { gender = it }, Modifier.fillMaxWidth(), label = { Text("लिंग (ऐच्छिक)") }, singleLine = true)
         OutlinedTextField(mobile, { mobile = it.filter(Char::isDigit).take(10) }, Modifier.fillMaxWidth(), label = { Text("मोबाईल (ऐच्छिक, 10 अंक)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone))
-        OutlinedTextField(dob, { dob = it }, Modifier.fillMaxWidth(), label = { Text("जन्मतारीख YYYY-MM-DD") }, singleLine = true)
-        OutlinedTextField(appointment, { appointment = it }, Modifier.fillMaxWidth(), label = { Text("नियुक्ती दिनांक YYYY-MM-DD") }, singleLine = true)
+        OutlinedTextField(dob, { dob = it }, Modifier.fillMaxWidth(), label = { Text("जन्मतारीख DD-MM-YYYY") }, singleLine = true)
+        OutlinedTextField(appointment, { appointment = it }, Modifier.fillMaxWidth(), label = { Text("नियुक्ती दिनांक DD-MM-YYYY") }, singleLine = true)
         OutlinedTextField(salaryMonth, { salaryMonth = it }, Modifier.fillMaxWidth(), label = { Text("वेतन प्रभावी महिना YYYY-MM") }, singleLine = true)
         if (error.isNotBlank()) Text(error, color = Color(0xFFFF8A80), fontSize = 12.sp)
         val valid = employee != null && sevarth.isNotBlank() && name.isNotBlank() && designation.isNotBlank() &&
-            employeeClass in listOf("CLASS_3", "CLASS_4") && dob.matches(Regex("^\\d{4}-\\d{2}-\\d{2}$")) &&
-            appointment.matches(Regex("^\\d{4}-\\d{2}-\\d{2}$")) && salaryMonth.matches(Regex("^\\d{4}-(0[1-9]|1[0-2])$")) &&
+            employeeClass in listOf("CLASS_3", "CLASS_4") && dob.matches(Regex("^\\d{2}-\\d{2}-\\d{4}$")) &&
+            appointment.matches(Regex("^\\d{2}-\\d{2}-\\d{4}$")) && salaryMonth.matches(Regex("^[A-Za-z]{3}-\\d{4}$")) &&
             (mobile.isBlank() || mobile.length == 10)
         Button(onClick = {
             val payload = JSONObject()
@@ -1124,8 +1125,8 @@ private fun EmployeeEditScreen(profile: JSONObject?, loading: Boolean, error: St
                 .put("employeeOrder", employee?.optInt("employee_order", 0) ?: 0)
                 .put("gender", gender.trim().ifBlank { JSONObject.NULL })
                 .put("mobile", mobile.trim().ifBlank { JSONObject.NULL })
-                .put("dateOfBirth", dob.trim()).put("appointmentDate", appointment.trim())
-                .put("salaryEffectiveMonth", salaryMonth.trim())
+                .put("dateOfBirth", apiDate(dob)).put("appointmentDate", apiDate(appointment))
+                .put("salaryEffectiveMonth", apiMonth(salaryMonth))
             onSave(payload)
         }, enabled = !loading && valid, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)) {
             Text(if (loading) "जतन होत आहे..." else "बदल जतन करा", fontWeight = FontWeight.Bold)
@@ -1147,7 +1148,7 @@ private fun EmployeeHistoryEntryScreen(profile: JSONObject?, loading: Boolean, e
         Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             listOf("pay" to "Pay", "bank" to "Bank", "pension" to "Pension").forEach { (v,l) -> Button(onClick = { kind = v }, colors = ButtonDefaults.buttonColors(containerColor = if (kind == v) Gold else Ink, contentColor = if (kind == v) Navy else Color.White)) { Text(l) } }
         }
-        OutlinedTextField(date, { date = it }, Modifier.fillMaxWidth(), label = { Text("प्रभावी दिनांक YYYY-MM-DD") }, singleLine = true)
+        OutlinedTextField(date, { date = it }, Modifier.fillMaxWidth(), label = { Text("प्रभावी दिनांक DD-MM-YYYY") }, singleLine = true)
         if (kind == "pay") {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf("6TH_CPC" to "6th CPC", "7TH_CPC" to "7th CPC").forEach { (v,l) -> Button(onClick = { commission = v }, colors = ButtonDefaults.buttonColors(containerColor = if (commission == v) Gold else Ink, contentColor = if (commission == v) Navy else Color.White)) { Text(l) } } }
             OutlinedTextField(basic, { basic = it.filter(Char::isDigit) }, Modifier.fillMaxWidth(), label = { Text("Basic Pay ₹") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
@@ -1161,21 +1162,25 @@ private fun EmployeeHistoryEntryScreen(profile: JSONObject?, loading: Boolean, e
             OutlinedTextField(ifsc, { ifsc = it.uppercase().take(11) }, Modifier.fillMaxWidth(), label = { Text("IFSC") }, singleLine = true)
             Text("खाते क्रमांक Server वर encrypted स्वरूपात साठवला जाईल.", color = Muted, fontSize = 11.sp)
         } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { listOf("GPF","DCPS","NPS","NOT_APPLICABLE").forEach { v -> Button(onClick = { pension = v }, colors = ButtonDefaults.buttonColors(containerColor = if (pension == v) Gold else Ink, contentColor = if (pension == v) Navy else Color.White)) { Text(v) } } }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                listOf("GPF" to "GPF", "DCPS" to "DCPS", "NPS" to "NPS", "NOT_APPLICABLE" to "लागू नाही").forEach { (value, label) ->
+                    Premium3DButton(label, modifier = Modifier.weight(1f).heightIn(min = 42.dp), palette = if (pension == value) "gold" else "blue", fontSize = 10.sp) { pension = value }
+                }
+            }
             if (pension == "GPF") OutlinedTextField(gpf, { gpf = it }, Modifier.fillMaxWidth(), label = { Text("GPF Account") }, visualTransformation = PasswordVisualTransformation())
             if (pension == "DCPS") OutlinedTextField(dcps, { dcps = it }, Modifier.fillMaxWidth(), label = { Text("DCPS Account") }, visualTransformation = PasswordVisualTransformation())
             if (pension == "NPS") OutlinedTextField(pran, { pran = it }, Modifier.fillMaxWidth(), label = { Text("PRAN") }, visualTransformation = PasswordVisualTransformation())
         }
         OutlinedTextField(reason, { reason = it }, Modifier.fillMaxWidth(), label = { Text("बदलाचे कारण (किमान 3 अक्षरे)") }, minLines = 2)
         if (error.isNotBlank()) Text(error, color = Color(0xFFFF8A80), fontSize = 12.sp)
-        val validDate = date.matches(Regex("^\\d{4}-\\d{2}-\\d{2}$"))
+        val validDate = date.matches(Regex("^\\d{2}-\\d{2}-\\d{4}$"))
         val valid = when (kind) {
             "pay" -> basic.toIntOrNull() != null && (commission == "7TH_CPC" && level.isNotBlank() || commission == "6TH_CPC" && grade.toIntOrNull() != null)
             "bank" -> bank.isNotBlank() && branch.isNotBlank() && account.matches(Regex("^\\d{6,24}$")) && ifsc.matches(Regex("^[A-Z]{4}0[A-Z0-9]{6}$"))
             else -> pension == "NOT_APPLICABLE" || (pension == "GPF" && gpf.isNotBlank()) || (pension == "DCPS" && dcps.isNotBlank()) || (pension == "NPS" && pran.isNotBlank())
         }
         Button(onClick = {
-            val payload = JSONObject().put("effectiveFrom", date.trim()).put("reason", reason.trim())
+            val payload = JSONObject().put("effectiveFrom", apiDate(date)).put("reason", reason.trim())
             when (kind) {
                 "pay" -> payload.put("payCommission", commission).put("basicPay", basic.toInt()).put("gradePay", if (commission == "6TH_CPC") grade.toInt() else JSONObject.NULL).put("payLevel", level.ifBlank { JSONObject.NULL }).put("payScale", scale)
                 "bank" -> payload.put("bankName", bank.trim()).put("branchName", branch.trim()).put("accountNumber", account).put("ifsc", ifsc)
@@ -1191,7 +1196,7 @@ private fun EmployeeLifecycleScreen(profile: JSONObject?, loading: Boolean, erro
     var status by remember { mutableStateOf("RETIRED") }
     var effectiveDate by remember { mutableStateOf("") }
     var reason by remember { mutableStateOf("") }
-    val dateValid = effectiveDate.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))
+    val dateValid = apiDate(effectiveDate) != null
     val valid = dateValid && reason.trim().length >= 3
     Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("सेवा स्थिती बदल", color = Gold, fontSize = 22.sp, fontWeight = FontWeight.Bold)
@@ -1203,11 +1208,11 @@ private fun EmployeeLifecycleScreen(profile: JSONObject?, loading: Boolean, erro
             Button(onClick = { status = "RETIRED" }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = if(status == "RETIRED") Gold else Ink, contentColor = if(status == "RETIRED") Navy else Color.White)) { Text("सेवानिवृत्त") }
             Button(onClick = { status = "RELEASED" }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = if(status == "RELEASED") Gold else Ink, contentColor = if(status == "RELEASED") Navy else Color.White)) { Text("सेवामुक्त") }
         }
-        OutlinedTextField(value = effectiveDate, onValueChange = { effectiveDate = it }, modifier = Modifier.fillMaxWidth(), label = { Text("प्रभावी दिनांक (YYYY-MM-DD)") }, placeholder = { Text("2026-12-31") }, singleLine = true, shape = RoundedCornerShape(12.dp))
+        OutlinedTextField(value = effectiveDate, onValueChange = { effectiveDate = it }, modifier = Modifier.fillMaxWidth(), label = { Text("प्रभावी दिनांक (DD-MM-YYYY)") }, placeholder = { Text("2026-12-31") }, singleLine = true, shape = RoundedCornerShape(12.dp))
         OutlinedTextField(value = reason, onValueChange = { reason = it }, modifier = Modifier.fillMaxWidth(), label = { Text("कारण (अनिवार्य)") }, placeholder = { Text("सेवानिवृत्ती / सेवामुक्तीचे कारण") }, minLines = 3, shape = RoundedCornerShape(12.dp))
         if (error.isNotBlank()) Text(error, color = Color(0xFFFF8A80), fontSize = 12.sp)
         Text("टीप: ही प्रक्रिया कर्मचारी स्थिती बदलते. एकदा जतन झाल्यावर कर्मचारी Active यादीत दिसणार नाही.", color = Muted, fontSize = 11.sp)
-        Button(onClick = { onSave(status, effectiveDate.trim(), reason.trim()) }, enabled = !loading && valid, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy), shape = RoundedCornerShape(13.dp)) {
+        Button(onClick = { onSave(status, apiDate(effectiveDate) ?: "", reason.trim()) }, enabled = !loading && valid, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy), shape = RoundedCornerShape(13.dp)) {
             Text(if(loading) "जतन होत आहे..." else "सेवा स्थिती जतन करा", fontWeight = FontWeight.Bold)
         }
     }
@@ -1329,7 +1334,7 @@ private data class PayrollRateRecord(
 
 @Composable
 private fun PayProfileSetupScreen(apiBase: String, token: String, onBack: () -> Unit) {
-    var salaryMonth by remember { mutableStateOf(java.time.LocalDate.now().toString().take(7)) }
+    var salaryMonth by remember { mutableStateOf(displayMonth(java.time.LocalDate.now().toString().take(7))) }
     var daPercent by remember { mutableStateOf("") }
     var hraPercent by remember { mutableStateOf("10") }
     var taAmount by remember { mutableStateOf("1350") }
@@ -1342,10 +1347,10 @@ private fun PayProfileSetupScreen(apiBase: String, token: String, onBack: () -> 
     val scope = rememberCoroutineScope()
 
     fun loadRate() {
-        if (!salaryMonth.matches(Regex("\\d{4}-(0[1-9]|1[0-2])"))) { error = "महिना YYYY-MM स्वरूपात भरा."; return }
+        val canonicalMonth = apiMonth(salaryMonth) ?: run { error = "महिना MMM-YYYY स्वरूपात भरा."; return }
         loading = true; error = ""; info = "दर तपासत आहे..."
         scope.launch {
-            val result = withContext(Dispatchers.IO) { fetchPayrollRate(apiBase, token, salaryMonth) }
+            val result = withContext(Dispatchers.IO) { fetchPayrollRate(apiBase, token, canonicalMonth) }
             loading = false
             result.onSuccess { rate ->
                 if (rate == null) {
@@ -1366,7 +1371,7 @@ private fun PayProfileSetupScreen(apiBase: String, token: String, onBack: () -> 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Pay Profile Setup", color = Gold, fontWeight = FontWeight.Bold, fontSize = 21.sp)
         Text("DA, HRA, TA आणि Group Insurance चे प्रभावी दिनांकानुसार दर. जुने दर बदलण्याऐवजी नवीन effective date आवश्यक आहे.", color = Muted, fontSize = 12.sp)
-        OutlinedTextField(value = salaryMonth, onValueChange = { salaryMonth = it; exists = false }, modifier = Modifier.fillMaxWidth(), label = { Text("दर लागू होण्याचा महिना (YYYY-MM)") }, singleLine = true)
+        OutlinedTextField(value = salaryMonth, onValueChange = { salaryMonth = it; exists = false }, modifier = Modifier.fillMaxWidth(), label = { Text("दर लागू होण्याचा महिना (MMM-YYYY)") }, singleLine = true)
         Button(onClick = { loadRate() }, enabled = !loading && !saving, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Gold)) { Text(if (loading) "दर तपासत आहे..." else "या महिन्याचे लागू दर पाहा") }
         if (exists) {
             Text("हा दर संच आधीपासून अस्तित्वात आहे. ऐतिहासिक दर immutable आहेत.", color = Gold, fontSize = 12.sp)
@@ -1418,7 +1423,7 @@ private fun fetchPayrollRate(base: String, token: String, salaryMonth: String): 
 
 private fun savePayrollRate(base: String, token: String, salaryMonth: String, daBp: Int, hraBp: Int, ta: Int, insurance: Int): Result<Unit> = runCatching {
     require(base.startsWith("https://")) { "सुरक्षित HTTPS API URL आवश्यक आहे." }
-    require(salaryMonth.matches(Regex("\\d{4}-(0[1-9]|1[0-2])"))) { "महिना YYYY-MM स्वरूपात असावा." }
+    require(salaryMonth.matches(Regex("\\d{4}-(0[1-9]|1[0-2])"))) { "महिना MMM-YYYY स्वरूपात असावा." }
     val conn = URL(base.trim().trimEnd('/') + "/api/payroll/rates").openConnection() as HttpURLConnection
     conn.requestMethod = "POST"; conn.connectTimeout = 15000; conn.readTimeout = 25000; conn.doOutput = true
     conn.setRequestProperty("Authorization", "Bearer " + token); conn.setRequestProperty("Content-Type", "application/json")
