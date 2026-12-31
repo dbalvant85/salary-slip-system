@@ -3,6 +3,7 @@ import { encryptSensitiveValue, decryptSensitiveValue, encryptSensitiveValueWith
 import { runReEncryptionStep, type ReEncryptionCheckpoint } from "./re-encryption-runner.js";
 import { D1ReEncryptionStore } from "./d1-re-encryption-store.js";
 import { previewEmployeeImport } from "./employee-import.js";
+import { previewPayBankImport, type PayBankImportKind, type PayBankImportEmployee } from "./pay-bank-import.js";
 import { buildMonthlySalaryPreview } from "../../../packages/payroll-core/src/monthly-preview.js";
 export interface Env {
   DB: D1Database;
@@ -642,7 +643,7 @@ export default {
 
   if(url.pathname==="/api/payroll/rates" && request.method==="GET"){
     const salaryMonth=url.searchParams.get("salaryMonth")??"";
-    if(!/^\\d{4}-(0[1-9]|1[0-2])$/.test(salaryMonth))return json({error:"salaryMonth must use YYYY-MM."},400);
+    if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(salaryMonth))return json({error:"salaryMonth must use YYYY-MM."},400);
     const effectiveDate=salaryMonth+"-01";
     const rate=await env.DB.prepare(`SELECT id,effective_from,effective_to,da_percent_bp,hra_percent_bp,ta_amount,group_insurance_amount
       FROM rate_sets WHERE effective_from<=?1 AND (effective_to IS NULL OR effective_to>=?1)
@@ -674,7 +675,7 @@ export default {
   }
   if(url.pathname==="/api/payroll/preview" && request.method==="POST"){
     let body:any;try{body=await request.json();}catch{return json({error:"Invalid JSON"},400);}
-    if(!["PRIMARY","SECONDARY"].includes(body?.departmentCode)||!/^\\d{4}-(0[1-9]|1[0-2])$/.test(body?.salaryMonth??""))
+    if(!["PRIMARY","SECONDARY"].includes(body?.departmentCode)||!/^\d{4}-(0[1-9]|1[0-2])$/.test(body?.salaryMonth??""))
       return json({error:"Valid departmentCode and salaryMonth are required."},400);
     if(body.page2Note!==undefined && (typeof body.page2Note!=="string" || body.page2Note.length>2000))
       return json({error:"Page 2 note must be text up to 2000 characters."},400);
@@ -725,7 +726,7 @@ export default {
   if(url.pathname==="/api/payroll/group-insurance-exemptions" && request.method==="GET"){
     const departmentCode=url.searchParams.get("departmentCode")??"";
     const salaryMonth=url.searchParams.get("salaryMonth")??"";
-    if(!["PRIMARY","SECONDARY"].includes(departmentCode)||!/^\\d{4}-(0[1-9]|1[0-2])$/.test(salaryMonth))
+    if(!["PRIMARY","SECONDARY"].includes(departmentCode)||!/^\d{4}-(0[1-9]|1[0-2])$/.test(salaryMonth))
       return json({error:"Valid departmentCode and salaryMonth are required."},400);
     const monthStart=salaryMonth+"-01";
     const result=await env.DB.prepare(`SELECT e.id AS employee_id,e.employee_order,e.full_name_mr,e.designation_code,
@@ -770,7 +771,7 @@ export default {
   if(url.pathname==="/api/payroll/inputs" && request.method==="POST"){
     let body:any;try{body=await request.json();}catch{return json({error:"Invalid JSON"},400);}
     const amountKeys=["gpfAmount","ndstAmount","incomeTaxAmount","otherDeductionsAmount","otherAllowancesAmount","approvedDifferenceAmount"];
-    if(typeof body?.employeeId!=="string"||!body.employeeId||!/^\\d{4}-(0[1-9]|1[0-2])$/.test(body.salaryMonth??"")||
+    if(typeof body?.employeeId!=="string"||!body.employeeId||!/^\d{4}-(0[1-9]|1[0-2])$/.test(body.salaryMonth??"")||
        typeof body.salaryPayable!=="boolean"||amountKeys.some(key=>!Number.isSafeInteger(body[key]??0)||(body[key]??0)<0)||
        (body.notes!==undefined&&typeof body.notes!=="string"))
       return json({error:"Employee, salary month, salary payable and valid non-negative rupee amounts are required."},400);
@@ -797,7 +798,7 @@ export default {
   }
   if(url.pathname==="/api/payroll/drafts" && request.method==="POST"){
     let body:any;try{body=await request.json();}catch{return json({error:"Invalid JSON"},400);}
-    if(!["PRIMARY","SECONDARY"].includes(body?.departmentCode)||!/^\\d{4}-(0[1-9]|1[0-2])$/.test(body?.salaryMonth??""))
+    if(!["PRIMARY","SECONDARY"].includes(body?.departmentCode)||!/^\d{4}-(0[1-9]|1[0-2])$/.test(body?.salaryMonth??""))
       return json({error:"Valid departmentCode and salaryMonth are required."},400);
     const monthStart=body.salaryMonth+"-01";
     const monthNumber=Number(body.salaryMonth.slice(5,7));
@@ -936,13 +937,28 @@ export default {
       return json({bill,lines:safeLines,roleSummaries:roles.results??[],rateSnapshot:rate??null});
     }catch{return json({error:"PDF source data could not be decrypted safely. No PDF data was returned."},503);}
   }
+  if(url.pathname.startsWith("/api/payroll/bills/") && url.pathname.endsWith("/pdf-verify") && request.method==="POST"){
+    const billId=decodeURIComponent(url.pathname.slice("/api/payroll/bills/".length,-"/pdf-verify".length));
+    let body:any;try{body=await request.json();}catch{return json({error:"Invalid JSON"},400);}
+    if(typeof body?.pdfBase64!=="string"||body.pdfBase64.length>16*1024*1024)return json({error:"PDF फाईल रिकामी किंवा 12 MB पेक्षा मोठी आहे."},400);
+    let bytes:Uint8Array;try{const binary=atob(body.pdfBase64);bytes=Uint8Array.from(binary,c=>c.charCodeAt(0));}catch{return json({error:"PDF डेटा वाचता आला नाही."},400);}
+    if(bytes.length<100||new TextDecoder().decode(bytes.slice(0,8)).indexOf("%PDF-")!==0)return json({error:"वैध PDF फाईल नाही."},400);
+    const source=new TextDecoder("latin1").decode(bytes);const pages=[...source.matchAll(/\/Type\s*\/Page\b/g)];
+    if(pages.length!==2)return json({error:"PDF मध्ये नेमकी २ पाने आवश्यक आहेत. आढळलेली पाने: "+pages.length},422);
+    const pageHashes:string[]=[];for(const p of pages){const start=source.lastIndexOf(" obj",p.index);const end=source.indexOf("endobj",p.index);if(start<0||end<0)return json({error:"PDF page object integrity तपासता आली नाही."},422);const digest=await crypto.subtle.digest("SHA-256",new Uint8Array(bytes.slice(Math.max(0,start-20),end+6)).buffer as ArrayBuffer);pageHashes.push([...new Uint8Array(digest)].map(x=>x.toString(16).padStart(2,"0")).join(""));}
+    const digest=await crypto.subtle.digest("SHA-256",new Uint8Array(bytes).buffer as ArrayBuffer);const pdfHash=[...new Uint8Array(digest)].map(x=>x.toString(16).padStart(2,"0")).join("");
+    const bill=await env.DB.prepare("SELECT id,status FROM salary_bill_runs WHERE id=?1").bind(billId).first<any>();if(!bill)return json({error:"Salary bill not found."},404);
+    if(bill.status!=="DRAFT"&&bill.status!=="IN_REVIEW")return json({error:"फक्त Draft / In Review बिलासाठी PDF पडताळणी करता येईल."},409);
+    await env.DB.prepare("UPDATE salary_bill_runs SET pdf_page1_hash=?1,pdf_page2_hash=?2 WHERE id=?3").bind(pageHashes[0],pageHashes[1],billId).run();
+    return json({verified:true,pageCount:2,pdfHash,page1Hash:pageHashes[0],page2Hash:pageHashes[1]});
+  }
   if(url.pathname.startsWith("/api/payroll/bills/") && url.pathname.endsWith("/checklist") && request.method==="POST"){
     const billId=decodeURIComponent(url.pathname.slice("/api/payroll/bills/".length,-"/checklist".length));
     let body:any;try{body=await request.json();}catch{return json({error:"Invalid JSON"},400);}
     const allowed=["EMPLOYEE_COUNT_AND_ORDER","ROLE_GROSS_RECONCILIATION","DEDUCTIONS_AND_NET","RTGS_AND_CHEQUE","NO_PAY_EMPLOYEES","AMOUNTS_VALID","PDF_PAGE_1_REVIEWED","PDF_PAGE_2_REVIEWED"];
     if(!billId||typeof body?.itemCode!=="string"||!allowed.includes(body.itemCode)||body.confirmed!==true)
       return json({error:"A valid checklist item and explicit confirmation are required."},400);
-    const bill=await env.DB.prepare("SELECT id,status FROM salary_bill_runs WHERE id=?1").bind(billId).first<{id:string;status:string}>();
+    const bill=await env.DB.prepare("SELECT id,status,pdf_page1_hash,pdf_page2_hash FROM salary_bill_runs WHERE id=?1").bind(billId).first<{id:string;status:string;pdf_page1_hash:string|null;pdf_page2_hash:string|null}>();
     if(!bill)return json({error:"Salary bill not found."},404);
     if(bill.status!=="DRAFT"&&bill.status!=="IN_REVIEW")return json({error:"Only a draft or in-review bill can be checked."},409);
     const lines=await env.DB.prepare("SELECT employee_order_snapshot,employee_name_mr_snapshot,gross_amount,total_deductions,net_salary,net_salary AS rtgs_amount,ndst_amount AS cheque_amount,ndst_amount,salary_payable FROM salary_bill_lines WHERE bill_run_id=?1 ORDER BY employee_order_snapshot").bind(billId).all<any>();
@@ -956,7 +972,7 @@ export default {
       RTGS_AND_CHEQUE:passedCodes.has("NET_EQUALS_RTGS")&&passedCodes.has("CHEQUE_EQUALS_NDST")&&rows.every(x=>x.rtgs_amount===x.net_salary&&x.cheque_amount===x.ndst_amount),
       NO_PAY_EMPLOYEES:rows.every(x=>x.salary_payable!==0||(x.gross_amount===0&&x.total_deductions===0&&x.net_salary===0)),
       AMOUNTS_VALID:rows.every(x=>[x.gross_amount,x.total_deductions,x.net_salary].every(Number.isSafeInteger)&&x.gross_amount>=0&&x.total_deductions>=0&&x.net_salary>=0),
-      PDF_PAGE_1_REVIEWED:false,PDF_PAGE_2_REVIEWED:false
+      PDF_PAGE_1_REVIEWED:!!bill.pdf_page1_hash,PDF_PAGE_2_REVIEWED:!!bill.pdf_page2_hash
     };
     if(!checks[body.itemCode])return json({error:"ही तपासणी server-side validation मध्ये पास झालेली नाही. संबंधित गणना किंवा PDF आधी दुरुस्त करा."},409);
     const labels:Record<string,string>={EMPLOYEE_COUNT_AND_ORDER:"कर्मचारी संख्या आणि क्रम",ROLE_GROSS_RECONCILIATION:"पदनिहाय Gross ताळमेळ",DEDUCTIONS_AND_NET:"कपात आणि Net Salary",RTGS_AND_CHEQUE:"RTGS आणि CHEQUE",NO_PAY_EMPLOYEES:"वेतन देय नसलेले कर्मचारी",AMOUNTS_VALID:"रक्कम व गणना वैधता",PDF_PAGE_1_REVIEWED:"PDF पान १ तपासले",PDF_PAGE_2_REVIEWED:"PDF पान २ तपासले"};
@@ -971,7 +987,7 @@ export default {
   if(url.pathname.startsWith("/api/payroll/bills/") && url.pathname.endsWith("/final-lock") && request.method==="POST"){
     const billId=decodeURIComponent(url.pathname.slice("/api/payroll/bills/".length,-"/final-lock".length));
     let body:any;try{body=await request.json();}catch{return json({error:"Invalid JSON"},400);}
-    if(body?.confirm!==true||typeof body?.authorizationPin!=="string"||!/^\\d{6,12}$/.test(body.authorizationPin))
+    if(body?.confirm!==true||typeof body?.authorizationPin!=="string"||!/^\d{6,12}$/.test(body.authorizationPin))
       return json({error:"Explicit confirmation and Administrator PIN are required."},400);
     const bill=await env.DB.prepare("SELECT id,status,pdf_page1_hash,pdf_page2_hash FROM salary_bill_runs WHERE id=?1").bind(billId).first<any>();
     if(!bill)return json({error:"Salary bill not found."},404);
@@ -1238,6 +1254,137 @@ export default {
       ORDER BY d.code,e.employee_order,e.full_name_mr
     `).bind(department,status).all();
     return json({ employees: result.results ?? [] });
+  }
+  if (url.pathname === "/api/employees/pay-bank-import/preview" && request.method === "POST") {
+    let body: any;
+    try { body = await request.json(); } catch { return json({ error: "Invalid JSON." }, 400); }
+    const kind = body?.kind as PayBankImportKind;
+    if (!["pay", "bank", "pension"].includes(kind)) return json({ error: "kind must be pay, bank, or pension." }, 400);
+    let preview;
+    try {
+      const employeeResult = await env.DB.prepare(
+        "SELECT id,sevarth_id,full_name_mr,status,row_version FROM employees"
+      ).all<any>();
+      const employees: PayBankImportEmployee[] = (employeeResult.results ?? []).map((e: any) => ({
+        id: String(e.id), sevarthId: String(e.sevarth_id ?? ""),
+        fullNameMr: String(e.full_name_mr ?? ""), status: String(e.status ?? ""),
+        rowVersion: Number(e.row_version ?? 0)
+      }));
+      const table = kind === "pay" ? "employee_pay_history" :
+        kind === "bank" ? "employee_bank_history" : "employee_pension_history";
+      const dateResult = await env.DB.prepare(
+        "SELECT employee_id,effective_from FROM " + table
+      ).all<{employee_id:string;effective_from:string}>();
+      const dates = new Map<string, string[]>();
+      for (const item of dateResult.results ?? []) {
+        const list = dates.get(item.employee_id) ?? [];
+        list.push(item.effective_from);
+        dates.set(item.employee_id, list);
+      }
+      preview = previewPayBankImport(kind, body?.rows, employees, dates);
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : "Unknown import preview error";
+      return json({ error: "Import Preview तयार करता आले नाही.", detail: detail.slice(0, 180) }, 500);
+    }
+    return json({ preview, canCommit: preview.valid, message: preview.valid
+      ? "Preview वैध आहे. Commit करण्यापूर्वी सर्व नोंदी तपासा."
+      : "त्रुटी असलेल्या नोंदी दुरुस्त करून पुन्हा Preview करा." });
+  }
+  if (url.pathname === "/api/employees/pay-bank-import/commit" && request.method === "POST") {
+    let body: any;
+    try { body = await request.json(); } catch { return json({error:"Invalid JSON."},400); }
+    const kind = body?.kind as PayBankImportKind;
+    if (body?.confirm !== true) return json({error:"Explicit confirmation is required before saving."},400);
+    if (!["pay","bank","pension"].includes(kind)) return json({error:"Invalid import kind."},400);
+    if (!Array.isArray(body?.rows) || body.rows.length < 1 || body.rows.length > 500)
+      return json({error:"Import must contain 1 to 500 rows."},400);
+    try {
+      const employeeResult = await env.DB.prepare(
+        "SELECT id,sevarth_id,full_name_mr,status,row_version FROM employees"
+      ).all<any>();
+      const employees: PayBankImportEmployee[] = (employeeResult.results ?? []).map((e:any)=>({
+        id:String(e.id),sevarthId:String(e.sevarth_id??""),fullNameMr:String(e.full_name_mr??""),
+        status:String(e.status??""),rowVersion:Number(e.row_version??0)
+      }));
+      const table = kind==="pay" ? "employee_pay_history" : kind==="bank" ? "employee_bank_history" : "employee_pension_history";
+      const dateResult = await env.DB.prepare("SELECT employee_id,effective_from FROM "+table)
+        .all<{employee_id:string;effective_from:string}>();
+      const dates = new Map<string,string[]>();
+      for (const item of dateResult.results??[]) {
+        const list=dates.get(item.employee_id)??[]; list.push(item.effective_from); dates.set(item.employee_id,list);
+      }
+      const preview=previewPayBankImport(kind,body.rows,employees,dates);
+      if (!preview.valid) return json({error:"Validation failed; nothing was saved.",preview},422);
+      const byId=new Map(employees.map(e=>[e.id,e]));
+      const prepared:Array<{row:any;employee:PayBankImportEmployee;prior:string|null;historyId:string;encrypted?:string;gpf?:string|null;dcps?:string|null;pran?:string|null}>=[];
+      for(let i=0;i<body.rows.length;i++){
+        const row=body.rows[i], p=preview.rows[i], employee=byId.get(p.employeeId!);
+        if(!employee || !Number.isSafeInteger(row.baseVersion) || row.baseVersion!==employee.rowVersion)
+          return json({error:"Employee version missing or changed. Reload data and preview again.",sevarthId:p.sevarthId},409);
+        const latest=await env.DB.prepare("SELECT effective_from FROM "+table+" WHERE employee_id=?1 ORDER BY effective_from DESC LIMIT 1")
+          .bind(employee.id).first<{effective_from:string}>();
+        if(latest && row.effectiveFrom<=latest.effective_from)
+          return json({error:"History changed after Preview. Nothing was saved; preview again.",sevarthId:p.sevarthId},409);
+        prepared.push({row,employee,prior:latest?.effective_from??null,historyId:crypto.randomUUID()});
+      }
+      if(kind!=="pay" && !env.DATA_ENCRYPTION_KEYS && !env.DATA_ENCRYPTION_KEY)
+        return json({error:"Sensitive-data encryption is not configured; nothing was saved."},503);
+      for(const item of prepared){
+        const row=item.row;
+        try{
+          const encrypt=async(value:string)=>env.DATA_ENCRYPTION_KEYS
+            ? await encryptSensitiveValueWithKeyring(value,env.DATA_ENCRYPTION_KEYS)
+            : await encryptSensitiveValue(value,env.DATA_ENCRYPTION_KEY!);
+          if(kind==="bank") item.encrypted=await encrypt(String(row.accountNumber).trim());
+          if(kind==="pension"){
+            item.gpf=row.gpfAccount?await encrypt(String(row.gpfAccount).trim()):null;
+            item.dcps=row.dcpsAccount?await encrypt(String(row.dcpsAccount).trim()):null;
+            item.pran=row.pran?await encrypt(String(row.pran).trim()):null;
+          }
+        }catch{return json({error:"Encryption failed; no data was saved."},503);}
+      }
+      const now=new Date().toISOString(), statements:D1PreparedStatement[]=[];
+      for(const item of prepared){
+        const row=item.row, id=item.employee.id, version=item.employee.rowVersion;
+        const endDate=item.prior?new Date(Date.parse(row.effectiveFrom+"T00:00:00Z")-86400000).toISOString().slice(0,10):null;
+        statements.push(env.DB.prepare("UPDATE employees SET row_version=row_version+1,updated_at=?1 WHERE id=?2 AND row_version=?3 AND status='ACTIVE'")
+          .bind(now,id,version));
+        // D1 batch rolls back on SQL errors. Convert a zero-row compare-and-swap into an error
+        // before any history or audit insert can run, preserving all-or-nothing imports.
+        statements.push(env.DB.prepare("SELECT CASE WHEN changes()=1 THEN 1 ELSE json_extract('invalid-json','$') END"));
+        if(item.prior) {
+          statements.push(env.DB.prepare("UPDATE "+table+" SET effective_to=?1 WHERE employee_id=?2 AND effective_from=?3 AND effective_to IS NULL")
+            .bind(endDate,id,item.prior));
+          statements.push(env.DB.prepare("SELECT CASE WHEN changes()=1 THEN 1 ELSE json_extract('invalid-json','$') END"));
+        }
+        if(kind==="pay"){
+          statements.push(env.DB.prepare(`INSERT INTO employee_pay_history
+            (id,employee_id,effective_from,pay_commission,basic_pay,grade_pay,pay_level,pay_scale,change_reason,approved_by,approved_at)
+            VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,'administrator',?10)`)
+            .bind(item.historyId,id,row.effectiveFrom,String(row.payCommission).toUpperCase(),row.basicPay,
+              String(row.payCommission).toUpperCase()==="6TH_CPC"?row.gradePay:null,row.payLevel??null,String(row.payScale).trim(),String(row.reason).trim(),now));
+        }else if(kind==="bank"){
+          statements.push(env.DB.prepare(`INSERT INTO employee_bank_history
+            (id,employee_id,effective_from,bank_name,branch_name,account_number_encrypted,ifsc,approved_by,approved_at)
+            VALUES (?1,?2,?3,?4,?5,?6,?7,'administrator',?8)`)
+            .bind(item.historyId,id,String(row.effectiveFrom),String(row.bankName).trim(),String(row.branchName).trim(),item.encrypted,String(row.ifsc).toUpperCase(),now));
+        }else{
+          statements.push(env.DB.prepare(`INSERT INTO employee_pension_history
+            (id,employee_id,effective_from,pension_type,gpf_account_encrypted,dcps_account_encrypted,pran_encrypted,approved_by,approved_at)
+            VALUES (?1,?2,?3,?4,?5,?6,?7,'administrator',?8)`)
+            .bind(item.historyId,id,row.effectiveFrom,String(row.pensionType).toUpperCase(),item.gpf??null,item.dcps??null,item.pran??null,now));
+        }
+        statements.push(env.DB.prepare(`INSERT INTO audit_events
+          (id,actor_id,entity_type,entity_id,action,after_json,reason,occurred_at)
+          VALUES (?1,'administrator',?2,?3,'BULK_HISTORY_IMPORT',?4,?5,?6)`)
+          .bind(crypto.randomUUID(),"EMPLOYEE_"+kind.toUpperCase(),id,JSON.stringify({historyId:item.historyId,effectiveFrom:row.effectiveFrom}),String(row.reason).trim(),now));
+      }
+      await env.DB.batch(statements);
+      return json({created:true,kind,imported:prepared.length,employees:prepared.map(x=>({sevarthId:x.employee.sevarthId,employeeName:x.employee.fullNameMr,rowVersion:x.employee.rowVersion+1}))},201);
+    }catch(error){
+      const detail=error instanceof Error?error.message:"Unknown import commit error";
+      return json({error:"Bulk import failed; database transaction was not accepted.",detail:detail.slice(0,180)},409);
+    }
   }
   const profileMatch = url.pathname.match(/^\/api\/employees\/([A-Za-z0-9-]+)\/profile$/);
   const historyMatch = url.pathname.match(/^\/api\/employees\/([A-Za-z0-9-]+)\/history\/(pay|bank|pension)$/);

@@ -17,7 +17,10 @@ export interface Employee {
   status: EmployeeStatus;
   rowVersion: number;
 }
-const base = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
+const PREVIEW_PAGES_HOST = "feature-pay-bank-import-work.salary-slip-system.pages.dev";
+const PREVIEW_API_BASE = "https://salary-slip-api-preview.dbalvant85.workers.dev";
+const isPreviewPages = typeof window !== "undefined" && window.location.hostname === PREVIEW_PAGES_HOST;
+const base = (isPreviewPages ? PREVIEW_API_BASE : (import.meta.env.VITE_API_BASE_URL ?? "")).replace(/\/$/, "");
 export class ApiError extends Error {
   constructor(message: string, public status: number, public details?: unknown) { super(message); }
 }
@@ -34,6 +37,11 @@ export async function api<T>(path: string, token?: string, init: RequestInit = {
   if (!response.ok) throw new ApiError(String(data.error ?? "Request failed"), response.status, data.details);
   return data as T;
 }
+export interface AuthStatus { ok:boolean; databaseReachable:boolean; setupTokenConfigured:boolean; administratorConfigured:boolean }
+export const getAuthStatus = () => api<AuthStatus>("/api/auth/status");
+export const setupAdministrator = (setupToken:string,pin:string) => api<{configured:boolean}>("/api/auth/setup",undefined,{
+  method:"POST",body:JSON.stringify({setupToken,pin})
+});
 export const login = (pin: string) => api<{token:string;expiresAt:string}>("/api/auth/login", undefined, {
   method:"POST", body:JSON.stringify({pin})
 });
@@ -142,3 +150,21 @@ export interface SalaryBillPdfData {
 }
 export const getSalaryBillPdfData=(token:string,billRunId:string)=>
  api<SalaryBillPdfData>(`/api/payroll/bills/${encodeURIComponent(billRunId)}/pdf-data`,token);
+export const verifySalaryBillPdf=(token:string,billRunId:string,pdfBase64:string)=>api<{verified:boolean;pageCount:number;pdfHash:string;page1Hash:string;page2Hash:string}>(`/api/payroll/bills/${encodeURIComponent(billRunId)}/pdf-verify`,token,{method:"POST",body:JSON.stringify({pdfBase64})});
+
+
+export type PayBankImportKind = "pay" | "bank" | "pension";
+export interface PayBankImportPreviewRow {
+  rowNumber:number; employeeId:string|null; sevarthId:string; employeeName:string;
+  rowVersion:number|null; values:Record<string,unknown>; errors:string[];
+}
+export interface PayBankImportPreview {
+  kind:PayBankImportKind; valid:boolean; totalRows:number; validRows:number; invalidRows:number;
+  duplicateSevarthIds:string[]; unmatchedSevarthIds:string[]; rows:PayBankImportPreviewRow[];
+}
+export const previewPayBankImport=(token:string,kind:PayBankImportKind,rows:Record<string,unknown>[]) =>
+  api<{preview:PayBankImportPreview;canCommit:boolean;message:string}>(
+    "/api/employees/pay-bank-import/preview",token,{method:"POST",body:JSON.stringify({kind,rows})});
+export const commitPayBankImport=(token:string,kind:PayBankImportKind,rows:Record<string,unknown>[]) =>
+  api<{created:boolean;kind:PayBankImportKind;imported:number}>(
+    "/api/employees/pay-bank-import/commit",token,{method:"POST",body:JSON.stringify({confirm:true,kind,rows})});
