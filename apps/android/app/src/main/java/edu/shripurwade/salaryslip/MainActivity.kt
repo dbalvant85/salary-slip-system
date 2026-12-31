@@ -18,6 +18,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -891,8 +893,8 @@ private fun EmployeeMasterScreen(
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = onBack, modifier = Modifier.weight(0.85f), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF263858), contentColor = Color.White), shape = RoundedCornerShape(13.dp)) { Text("← Dashboard") }
-            Button(onClick = { onOpenProfile(EmployeeRecord("__NEW__", "", "", "", "", "ACTIVE", "", 1)) }, modifier = Modifier.weight(1.15f), colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy), shape = RoundedCornerShape(13.dp)) { Text("+ नवीन कर्मचारी", fontWeight = FontWeight.Bold) }
+            Premium3DButton("← Dashboard", modifier = Modifier.weight(0.85f), palette = "blue", onClick = onBack)
+            Premium3DButton("+ नवीन कर्मचारी", modifier = Modifier.weight(1.15f)) { onOpenProfile(EmployeeRecord("__NEW__", "", "", "", "", "ACTIVE", "", 1)) }
         }
         if (error.isNotBlank()) Text(error, color = Color(0xFFFF8A80), fontSize = 12.sp)
         if (visible.isEmpty() && !loading) {
@@ -943,13 +945,27 @@ private fun EmployeeMasterScreen(
 
 @Composable
 private fun EmployeeFilterPill(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Box(modifier.clip(RoundedCornerShape(11.dp)).background(if (selected) Gold else Color(0xFF243654))
-        .border(1.dp, if (selected) Gold else Color.White.copy(alpha = 0.10f), RoundedCornerShape(11.dp))
-        .clickable(onClick = onClick).padding(horizontal = 9.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
-        Text((if (selected) "✓ " else "") + label, color = if (selected) Navy else Color(0xFFE3E9F3), fontSize = 10.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
+    val colors = if (selected) listOf(Color(0xFFFFE9A0), Color(0xFFD8A936), Color(0xFF98651A)) else listOf(Color(0xFF344B70), Color(0xFF172944), Color(0xFF0D1B32))
+    val shape = RoundedCornerShape(12.dp)
+    Box(modifier.shadow(5.dp, shape).clip(shape).background(Brush.verticalGradient(colors)).border(1.dp, if (selected) Color(0xFFFFE8A0) else Color(0xFF6E88AC, shape).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 11.dp), contentAlignment = Alignment.Center) {
+        Text((if (selected) "✓ " else "") + label, color = if (selected) Color(0xFF101D3A) else Color(0xFFEAF1FC), fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }
 
+@Composable
+private fun Premium3DButton(label: String, modifier: Modifier = Modifier, palette: String = "gold", onClick: () -> Unit) {
+    val colors = when (palette) {
+        "blue" -> listOf(Color(0xFF8BD7FF), Color(0xFF1688D9), Color(0xFF064A91))
+        "green" -> listOf(Color(0xFF8AF0B7), Color(0xFF19A66A), Color(0xFF075B3B))
+        "purple" -> listOf(Color(0xFFD8B7FF), Color(0xFF8747D3), Color(0xFF4B2389))
+        "red" -> listOf(Color(0xFFFFA5A5), Color(0xFFE04452), Color(0xFF8E1B32))
+        else -> listOf(Color(0xFFFFE9A0), Color(0xFFD8A936), Color(0xFF98651A))
+    }
+    val shape = RoundedCornerShape(14.dp)
+    Box(modifier.shadow(7.dp, shape).clip(shape).background(Brush.verticalGradient(colors)).border(1.dp, Color(0xFFFFEAB0).copy(alpha = 0.8f), shape).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 13.dp), contentAlignment = Alignment.Center) {
+        Text(label, color = Color(0xFF101D3A), fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
+    }
+}
 @Composable
 private fun EmployeeCreateScreen(loading: Boolean, error: String, onBack: () -> Unit, onSave: (JSONObject) -> Unit) {
     var sevarth by remember { mutableStateOf("") }; var name by remember { mutableStateOf("") }; var designation by remember { mutableStateOf("") }
@@ -1116,11 +1132,15 @@ private fun EmployeeLifecycleScreen(profile: JSONObject?, loading: Boolean, erro
 private fun EmployeeProfileScreen(profile: JSONObject?, loading: Boolean, error: String, onBack: () -> Unit, onAddHistory: () -> Unit, onEdit: () -> Unit, onLifecycle: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
         Text("कर्मचारी Profile", color = Gold, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        Button(onClick = onBack, colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Gold)) { Text("← Employee Master") }
-        Button(onClick = onEdit, colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)) { Text("✎ कर्मचारी माहिती संपादित करा") }
-        Button(onClick = onAddHistory, colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Gold)) { Text("+ Pay / Bank / Pension History") }
-        if (profile?.optJSONObject("employee")?.optString("status") == "ACTIVE") {
-            Button(onClick = onLifecycle, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF7B3941), contentColor = Color.White)) { Text("सेवानिवृत्ती / सेवामुक्ती नोंदवा") }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            Premium3DButton("← Directory", modifier = Modifier.weight(1f), palette = "blue", onClick = onBack)
+            Premium3DButton("✎ Edit", modifier = Modifier.weight(1f), onClick = onEdit)
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            Premium3DButton("+ Service History", modifier = Modifier.weight(1f), palette = "purple", onClick = onAddHistory)
+            if (profile?.optJSONObject("employee")?.optString("status") == "ACTIVE") {
+                Premium3DButton("Retirement / Release", modifier = Modifier.weight(1f), palette = "red", onClick = onLifecycle)
+            }
         }
         if (loading) Text("माहिती लोड होत आहे...", color = Muted)
         if (error.isNotBlank()) Text(error, color = Color(0xFFFF8A80))
