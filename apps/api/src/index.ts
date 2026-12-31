@@ -828,7 +828,7 @@ export default {
       p.pay_commission,p.basic_pay,p.grade_pay,ph.pension_type,
       COALESCE(mi.gpf_amount,(SELECT m2.gpf_amount FROM monthly_employee_inputs m2 WHERE m2.employee_id=e.id AND m2.salary_month>=?4 AND m2.salary_month<=?2 ORDER BY m2.salary_month DESC LIMIT 1),0) AS gpf_amount,
       COALESCE(mi.ndst_amount,(SELECT m2.ndst_amount FROM monthly_employee_inputs m2 WHERE m2.employee_id=e.id AND m2.salary_month<?2 ORDER BY m2.salary_month DESC LIMIT 1),0) AS ndst_amount,
-      mi.income_tax_amount,
+      mi.income_tax_amount,mi.group_insurance_amount,
       mi.other_deductions_amount,mi.other_allowances_amount,mi.approved_difference_amount,mi.salary_payable
       FROM employees e
       LEFT JOIN employee_pay_history p ON p.employee_id=e.id AND p.effective_from<=?1 AND (p.effective_to IS NULL OR p.effective_to>=?1)
