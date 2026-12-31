@@ -1284,24 +1284,32 @@ private fun ProfileLine(label: String, value: String) {
 
 @Composable
 private fun ProfileHistorySection(title: String, rows: org.json.JSONArray?, fields: List<Pair<String, String>>) {
+    var expanded by remember(title) { mutableStateOf(false) }
+    val count = rows?.length() ?: 0
     Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF1B3153)), shape = RoundedCornerShape(16.dp), border = androidx.compose.foundation.BorderStroke(1.2.dp, Gold.copy(alpha = 0.78f))) {
-        Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            Text(title, color = Color(0xFFFFD36A), fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
-            if (rows == null || rows.length() == 0) Text("इतिहास उपलब्ध नाही.", color = Color(0xFFB9C9DE), fontSize = 12.sp, fontWeight = FontWeight.Medium)
-            else for (i in 0 until rows.length()) {
-                val item = rows.optJSONObject(i) ?: continue
-                Column(Modifier.fillMaxWidth().background(Color(0xFF142846), RoundedCornerShape(11.dp)).padding(horizontal = 10.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    fields.forEach { (key, label) ->
-                        val value = item.opt(key)
-                        if (value != null && value != JSONObject.NULL) ProfileLine(label, value.toString())
+        Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth().clickable { expanded = !expanded }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                Text("▤", color = Color(0xFFFFD36A), fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text(title, color = Color(0xFFFFD36A), fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                Box(Modifier.background(Color(0xFF294668), RoundedCornerShape(20.dp)).padding(horizontal = 8.dp, vertical = 3.dp)) { Text(count.toString(), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+                Text(if (expanded) "⌃" else "⌄", color = Color(0xFFFFD36A), fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            }
+            if (expanded) {
+                if (count == 0) Text("इतिहास उपलब्ध नाही.", color = Color(0xFFB9C9DE), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                else for (i in 0 until count) {
+                    val item = rows?.optJSONObject(i) ?: continue
+                    Column(Modifier.fillMaxWidth().background(Color(0xFF142846), RoundedCornerShape(11.dp)).padding(horizontal = 10.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        fields.forEach { (key, label) ->
+                            val value = item.opt(key)
+                            if (value != null && value != JSONObject.NULL) ProfileLine(label, value.toString())
+                        }
                     }
+                    if (i < count - 1) Box(Modifier.fillMaxWidth().height(1.dp).background(Gold.copy(alpha = 0.22f)))
                 }
-                if (i < rows.length() - 1) Box(Modifier.fillMaxWidth().height(1.dp).background(Gold.copy(alpha = 0.22f)))
             }
         }
     }
 }
-
 private data class PayrollRateRecord(
     val effectiveFrom: String, val daPercentBp: Int, val hraPercentBp: Int,
     val taAmount: Int, val groupInsuranceAmount: Int
