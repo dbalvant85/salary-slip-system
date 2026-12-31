@@ -7,7 +7,8 @@ const money=(v:number)=>"₹ "+new Intl.NumberFormat("en-IN",{maximumFractionDig
 const monthLong=(v:string)=>{const [y,m]=v.split("-");return new Date(Number(y),Number(m)-1,1).toLocaleDateString("mr-IN",{month:"long",year:"numeric"});};
 const fyLabel=(v:string)=>{const y=Number(v.slice(0,4));const m=Number(v.slice(5,7));const start=m>=4?y:y-1;return `${start}–${String(start+1).slice(-2)}`;};
 const school=(d:string)=>d==="PRIMARY"?"श्रीभिमाशंकर प्राथमिक आश्रमशाळा, श्रीपुरवडे, ता - बागलाण, जि - नाशिक":"श्रीभिमाशंकर माध्यमिक आश्रमशाळा, श्रीपुरवडे, ता - बागलाण, जि - नाशिक";
-const designationMr=(v:string)=>({HEADMASTER:"मुख्याध्यापक",TEACHER_MALE:"शिक्षक",TEACHER_FEMALE:"शिक्षक",CLERK:"लिपीक",LAB_ASSISTANT:"प्रयोगशाळा सहाय्यक",PEON:"शिपाई",ATTENDANT:"प्र. परिचर",COOK:"स्वयंपाकी",KAMATHI:"कामाठी",HELPER:"मदतनीस",OTHER:"इतर"} as Record<string,string>)[v]??v;\nconst employeeDesignation=(name:string,code:string)=>name.trim()==="श्री. पाटील विजय श्रीराम"?"व. अधीक्षक":designationMr(code);
+const designationMr=(v:string)=>({HEADMASTER:"मुख्याध्यापक",TEACHER_MALE:"शिक्षक",TEACHER_FEMALE:"शिक्षक",CLERK:"लिपीक",LAB_ASSISTANT:"प्रयोगशाळा सहाय्यक",PEON:"शिपाई",ATTENDANT:"प्र. परिचर",COOK:"स्वयंपाकी",KAMATHI:"कामाठी",HELPER:"मदतनीस",OTHER:"इतर"} as Record<string,string>)[v]??v;
+const employeeDesignation=(name:string,code:string)=>name.trim()==="श्री. पाटील विजय श्रीराम"?"व. अधीक्षक":designationMr(code);
 export default function SalaryBillPdf({token,billRunId}:Props){
  const [data,setData]=useState<SalaryBillPdfData|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState("");
  const [checked,setChecked]=useState(false);const pages=useRef<HTMLDivElement>(null);
