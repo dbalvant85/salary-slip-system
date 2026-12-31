@@ -1079,7 +1079,7 @@ private fun EmployeeCreateScreen(loading: Boolean, error: String, onBack: () -> 
         Button(onClick = {
             val payload = JSONObject().put("id", java.util.UUID.randomUUID().toString()).put("sevarthId", sevarth.trim()).put("fullNameMr", name.trim()).put("designationCode", designation.trim()).put("departmentCode", department).put("employeeClass", employeeClass).put("employeeOrder", order.toIntOrNull() ?: 0).put("gender", gender.trim().ifBlank { JSONObject.NULL }).put("mobile", mobile.trim().ifBlank { JSONObject.NULL }).put("dateOfBirth", apiDate(dob)).put("appointmentDate", apiDate(appointment)).put("salaryEffectiveMonth", apiMonth(salaryMonth)).put("status", "ACTIVE")
             onSave(payload)
-        }, enabled = !loading && sevarth.isNotBlank() && name.isNotBlank() && designation.isNotBlank() && (order.toIntOrNull() ?: 0) > 0 && dob.matches(Regex("^\\d{2}-\\d{2}-\\d{4}$")) && appointment.matches(Regex("^\\d{2}-\\d{2}-\\d{4}$")) && salaryMonth.matches(Regex("^[A-Za-z]{3}-\\d{4}$")) && (mobile.isBlank() || mobile.length == 10), modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)) { Text(if (loading) "जतन होत आहे..." else "कर्मचारी जतन करा", fontWeight = FontWeight.Bold) }
+        }, enabled = !loading && sevarth.isNotBlank() && name.isNotBlank() && designation.isNotBlank() && (order.toIntOrNull() ?: 0) > 0 && apiDate(dob) != null && apiDate(appointment) != null && apiMonth(salaryMonth) != null && (mobile.isBlank() || mobile.length == 10), modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)) { Text(if (loading) "जतन होत आहे..." else "कर्मचारी जतन करा", fontWeight = FontWeight.Bold) }
     }
 }
 @Composable
@@ -1114,8 +1114,8 @@ private fun EmployeeEditScreen(profile: JSONObject?, loading: Boolean, error: St
         OutlinedTextField(salaryMonth, { salaryMonth = it }, Modifier.fillMaxWidth(), label = { Text("वेतन प्रभावी महिना YYYY-MM") }, singleLine = true)
         if (error.isNotBlank()) Text(error, color = Color(0xFFFF8A80), fontSize = 12.sp)
         val valid = employee != null && sevarth.isNotBlank() && name.isNotBlank() && designation.isNotBlank() &&
-            employeeClass in listOf("CLASS_3", "CLASS_4") && dob.matches(Regex("^\\d{2}-\\d{2}-\\d{4}$")) &&
-            appointment.matches(Regex("^\\d{2}-\\d{2}-\\d{4}$")) && salaryMonth.matches(Regex("^[A-Za-z]{3}-\\d{4}$")) &&
+            employeeClass in listOf("CLASS_3", "CLASS_4") && apiDate(dob) != null &&
+            apiDate(appointment) != null && apiMonth(salaryMonth) != null &&
             (mobile.isBlank() || mobile.length == 10)
         Button(onClick = {
             val payload = JSONObject()
