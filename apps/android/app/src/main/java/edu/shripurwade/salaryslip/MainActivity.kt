@@ -967,7 +967,7 @@ private fun EmployeeMasterScreen(
         visible.forEach { e ->
             val stateLabel = when(e.status) { "RETIRED" -> "सेवानिवृत्त"; "RELEASED" -> "सेवामुक्त"; else -> "कार्यरत" }
             val stateColor = if (e.status == "ACTIVE") Color(0xFF65D6A2) else Gold
-            Card(modifier = Modifier.fillMaxWidth().clickable { onOpenProfile(e) }, colors = CardDefaults.cardColors(containerColor = Color(0xFF1B2B4B)), shape = RoundedCornerShape(18.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.09f))) {
+            Card(modifier = Modifier.fillMaxWidth().clickable { onOpenProfile(e) }, colors = CardDefaults.cardColors(containerColor = Color(0xFF1B2B4B)), shape = RoundedCornerShape(18.dp), border = androidx.compose.foundation.BorderStroke(1.8.dp, Color(0xFFD8B45A))) {
                 Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Box(Modifier.size(48.dp).background(Gold.copy(alpha = 0.15f), RoundedCornerShape(15.dp)).border(1.dp, Gold.copy(alpha = 0.28f), RoundedCornerShape(15.dp)), contentAlignment = Alignment.Center) {
@@ -988,9 +988,10 @@ private fun EmployeeMasterScreen(
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         val deptLabel = if (e.departmentCode == "PRIMARY") "प्राथमिक" else "माध्यमिक"
                         val classLabel = if (e.employeeClass == "CLASS_4") "वर्ग 4" else "वर्ग 3"
-                        listOf(deptLabel, e.designation, classLabel).forEach { label ->
-                            Box(Modifier.weight(1f).background(Color(0xFF243654), RoundedCornerShape(8.dp)).padding(horizontal = 6.dp, vertical = 7.dp), contentAlignment = Alignment.Center) {
-                                Text(label, color = if (label == e.designation) Gold else Color(0xFFD5DFEF), fontSize = 9.sp, maxLines = 1)
+                        listOf(deptLabel, e.designation, classLabel).forEachIndexed { index, label ->
+                            val outline = listOf(Color(0xFF45C8FF), Color(0xFFFFD34F), Color(0xFFFF72C6))[index]
+                            Box(Modifier.weight(1f).background(Color(0xFF172A49), RoundedCornerShape(9.dp)).border(1.2.dp, outline, RoundedCornerShape(9.dp)).padding(horizontal = 6.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
+                                Text(label, color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                             }
                         }
                     }
@@ -1011,17 +1012,19 @@ private fun EmployeeFilterPill(label: String, selected: Boolean, modifier: Modif
 }
 
 @Composable
-private fun Premium3DButton(label: String, modifier: Modifier = Modifier, palette: String = "gold", onClick: () -> Unit) {
+private fun Premium3DButton(label: String, modifier: Modifier = Modifier, palette: String = "gold", textColor: Color? = null, fontSize: androidx.compose.ui.unit.TextUnit = 13.sp, onClick: () -> Unit) {
     val colors = when (palette) {
-        "blue" -> listOf(Color(0xFF8BD7FF), Color(0xFF1688D9), Color(0xFF064A91))
-        "green" -> listOf(Color(0xFF8AF0B7), Color(0xFF19A66A), Color(0xFF075B3B))
-        "purple" -> listOf(Color(0xFFD8B7FF), Color(0xFF8747D3), Color(0xFF4B2389))
-        "red" -> listOf(Color(0xFFFFA5A5), Color(0xFFE04452), Color(0xFF8E1B32))
-        else -> listOf(Color(0xFFFFE9A0), Color(0xFFD8A936), Color(0xFF98651A))
+        "blue" -> listOf(Color(0xFF8BDFFF), Color(0xFF1688D9), Color(0xFF064A91))
+        "green" -> listOf(Color(0xFF9BFFC5), Color(0xFF18B66A), Color(0xFF056238))
+        "purple" -> listOf(Color(0xFFE1C1FF), Color(0xFF9149E0), Color(0xFF4B208E))
+        "red" -> listOf(Color(0xFFFFA6B0), Color(0xFFE6384F), Color(0xFF94152E))
+        else -> listOf(Color(0xFFFFF0B5), Color(0xFFE0B43D), Color(0xFF8E5B12))
     }
-    val shape = RoundedCornerShape(14.dp)
-    Box(modifier.shadow(7.dp, shape).clip(shape).background(Brush.verticalGradient(colors)).border(1.dp, Color(0xFFFFEAB0).copy(alpha = 0.8f), shape).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 13.dp), contentAlignment = Alignment.Center) {
-        Text(label, color = Color(0xFF101D3A), fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
+    val shape = RoundedCornerShape(15.dp)
+    Box(modifier.heightIn(min = 54.dp).shadow(9.dp, shape).clip(shape).background(colors.last(), shape).border(1.5.dp, Color(0xFFFFE9A8), shape).clickable(onClick = onClick).padding(bottom = 4.dp)) {
+        Box(Modifier.fillMaxWidth().heightIn(min = 50.dp).clip(shape).background(Brush.verticalGradient(colors)).border(1.dp, Color.White.copy(alpha = 0.62f), shape).padding(horizontal = 12.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
+            Text(label, color = textColor ?: if (palette == "gold") Color(0xFF142544) else Color.White, fontWeight = FontWeight.ExtraBold, fontSize = fontSize, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        }
     }
 }
 @Composable
@@ -1386,11 +1389,11 @@ private fun PremiumConfirmDialog(title: String, message: String, icon: String, c
         val shape = RoundedCornerShape(28.dp)
         Column(Modifier.fillMaxWidth(0.92f).shadow(22.dp, shape).clip(shape).background(Color(0xFFFFFEF6)).border(2.dp, Color(0xFFD8B45A), shape).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(15.dp)) {
             Box(Modifier.size(78.dp).shadow(9.dp, RoundedCornerShape(22.dp)).background(Brush.verticalGradient(listOf(Color(0xFF65C7EE), Color(0xFF176A9F), Color(0xFF0B3D68))), RoundedCornerShape(22.dp)).border(2.dp, Color(0xFFE6D18A), RoundedCornerShape(22.dp)), contentAlignment = Alignment.Center) { Text(icon, fontSize = 34.sp) }
-            Text(title, color = Color(0xFF173452), fontSize = 23.sp, fontWeight = FontWeight.ExtraBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            Text(if (title.contains("अॅप")) title.replace("अॅप", "ॲप") else title, color = Color(0xFF173452), fontSize = 23.sp, fontWeight = FontWeight.ExtraBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             Text(message, color = Color(0xFF52657A), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Premium3DButton(cancelLabel, modifier = Modifier.weight(1f), palette = "blue", onClick = onDismiss)
-                Premium3DButton(confirmLabel, modifier = Modifier.weight(1f), palette = confirmPalette, onClick = onConfirm)
+                Premium3DButton(cancelLabel, modifier = Modifier.weight(1f), palette = "green", textColor = Color.White, fontSize = 14.sp, onClick = onDismiss)
+                Premium3DButton(confirmLabel, modifier = Modifier.weight(1f), palette = "red", textColor = Color.White, fontSize = 14.sp, onClick = onConfirm)
             }
         }
     }
