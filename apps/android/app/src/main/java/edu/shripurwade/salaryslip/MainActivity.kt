@@ -947,7 +947,7 @@ private fun EmployeeMasterScreen(
 private fun EmployeeFilterPill(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val colors = if (selected) listOf(Color(0xFFFFE9A0), Color(0xFFD8A936), Color(0xFF98651A)) else listOf(Color(0xFF344B70), Color(0xFF172944), Color(0xFF0D1B32))
     val shape = RoundedCornerShape(12.dp)
-    Box(modifier.shadow(5.dp, shape).clip(shape).background(Brush.verticalGradient(colors)).border(1.dp, if (selected) Color(0xFFFFE8A0) else Color(0xFF6E88AC, shape).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 11.dp), contentAlignment = Alignment.Center) {
+    Box(modifier.shadow(5.dp, shape).clip(shape).background(Brush.verticalGradient(colors)).border(1.dp, if (selected) Color(0xFFFFE8A0) else Color(0xFF6E88AC), shape).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 11.dp), contentAlignment = Alignment.Center) {
         Text((if (selected) "✓ " else "") + label, color = if (selected) Color(0xFF101D3A) else Color(0xFFEAF1FC), fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }
