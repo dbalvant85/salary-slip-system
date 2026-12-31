@@ -315,8 +315,8 @@ private fun fetchMonthlyPreview(base: String, token: String, month: String, depa
                         if (missingPension) "Pension History" else null
                     ).joinToString(" + ")
                     "• $name — $reason"
-                }.joinToString("\\n")
-                throw IllegalStateException("$baseError\\n$details\\nEmployee Profile मध्ये संबंधित History नोंदवा.")
+                }.joinToString("\n")
+                throw IllegalStateException("$baseError\n$details\nEmployee Profile मध्ये संबंधित History नोंदवा.")
             }
             throw IllegalStateException(baseError)
         }
