@@ -166,3 +166,56 @@
 .salary-pdf-month{display:inline-block!important;border:1px solid #596675!important;border-radius:3mm!important;padding:1mm 4mm!important;font-weight:700!important;background:#fff!important}
 .salary-pdf-fy{display:block!important;font-size:7.2pt!important}
 @media print{.salary-pdf-month{border:1px solid #596675!important;border-radius:3mm!important}}
+
+/* Final reference-matched vertical rhythm: Page 1 intentionally uses the ledger space;
+   Page 2 keeps the deduction grid and note box compact like the approved master. */
+.salary-page-one .salary-pdf-head{
+ margin-bottom:4.8mm!important;
+ padding-bottom:2.2mm!important;
+}
+.salary-page-one .salary-pdf-title{margin-bottom:1.6mm!important}
+.salary-page-one .salary-income-table th,
+.salary-page-one .salary-income-table td{
+ padding:1.55mm .65mm!important;
+ line-height:1.2!important;
+}
+.salary-page-one .salary-kirda{
+ margin-top:4.2mm!important;
+ gap:5.5mm!important;
+}
+.salary-page-one .salary-kirda-part h4{
+ margin-bottom:1.4mm!important;
+ line-height:1.2!important;
+}
+.salary-page-one .salary-kirda-part th,
+.salary-page-one .salary-kirda-part td{
+ padding:1.35mm .8mm!important;
+ line-height:1.2!important;
+}
+.salary-print-page:not(.salary-page-one) .salary-pdf-head{
+ margin-bottom:3.2mm!important;
+ padding-bottom:1.5mm!important;
+}
+.salary-print-page:not(.salary-page-one) .salary-deduction-table th,
+.salary-print-page:not(.salary-page-one) .salary-deduction-table td{
+ padding:1.45mm .8mm!important;
+ line-height:1.16!important;
+}
+.salary-print-page:not(.salary-page-one) .salary-note{
+ margin-top:3mm!important;
+ min-height:31mm!important;
+ padding:2mm 3mm!important;
+}
+.salary-print-page:not(.salary-page-one) .salary-note p{
+ min-height:24mm!important;
+ margin-top:1mm!important;
+}
+.salary-print-page:not(.salary-page-one) .salary-pdf-footer{margin-top:2.5mm!important}
+@media print{
+ .salary-page-one .salary-pdf-head{margin-bottom:4.8mm!important}
+ .salary-page-one .salary-income-table th,.salary-page-one .salary-income-table td{padding:1.55mm .65mm!important}
+ .salary-page-one .salary-kirda{margin-top:4.2mm!important;gap:5.5mm!important}
+ .salary-page-one .salary-kirda-part th,.salary-page-one .salary-kirda-part td{padding:1.35mm .8mm!important}
+ .salary-print-page:not(.salary-page-one) .salary-deduction-table th,.salary-print-page:not(.salary-page-one) .salary-deduction-table td{padding:1.45mm .8mm!important}
+ .salary-print-page:not(.salary-page-one) .salary-note{margin-top:3mm!important;min-height:31mm!important;padding:2mm 3mm!important}
+}
