@@ -257,3 +257,21 @@
  .salary-page-one .salary-kirda-part th,.salary-page-one .salary-kirda-part td{font-size:8.4pt!important;padding:1.05mm .7mm!important}
  .salary-print-page:not(.salary-page-one) .salary-deduction-table th,.salary-print-page:not(.salary-page-one) .salary-deduction-table td{font-size:9pt!important;padding:1.2mm .55mm!important}
 }
+
+/* Centered compact ledger block — intentional refinement beyond the reference. */
+.salary-page-one .salary-kirda{
+ width:84%!important;max-width:240mm!important;margin:4mm auto 0!important;
+ display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;
+ column-gap:5mm!important;align-items:stretch!important;
+}
+.salary-page-one .salary-kirda-part{width:100%!important;min-width:0!important;max-width:none!important;margin:0!important}
+.salary-page-one .salary-kirda-part table{width:100%!important;min-width:0!important;max-width:none!important;table-layout:fixed!important;border-collapse:collapse!important}
+.salary-page-one .salary-kirda-part table th,.salary-page-one .salary-kirda-part table td{padding:1mm .65mm!important;line-height:1.14!important;vertical-align:middle!important}
+.salary-page-one .salary-kirda-part table td:last-child,.salary-page-one .salary-kirda-part table tfoot th:last-child{text-align:right!important;font-variant-numeric:tabular-nums!important;white-space:nowrap!important}
+.salary-page-one .salary-kirda-part table td:nth-child(2),.salary-page-one .salary-kirda-part table tfoot th:nth-child(2){text-align:center!important;white-space:nowrap!important}
+.salary-page-one .salary-kirda-part h4{text-align:center!important;margin-bottom:1.2mm!important}
+@media print{
+ .salary-page-one .salary-kirda{width:84%!important;max-width:240mm!important;margin:4mm auto 0!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;column-gap:5mm!important}
+ .salary-page-one .salary-kirda-part{width:100%!important;min-width:0!important}
+ .salary-page-one .salary-kirda-part table{width:100%!important;table-layout:fixed!important}
+}
