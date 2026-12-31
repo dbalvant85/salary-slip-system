@@ -366,7 +366,26 @@ class MainActivity : ComponentActivity() {
                                             }
                                         )
                                     } else if (activeScreen == "employee-profile") {
-                                        EmployeeProfileScreen(selectedEmployeeProfile, profileLoading, profileError, onBack = { activeScreen = "employees" }, onAddHistory = { employeeFormError = ""; activeScreen = "employee-history-add" })
+                                        EmployeeProfileScreen(selectedEmployeeProfile, profileLoading, profileError, onBack = { activeScreen = "employees" }, onAddHistory = { employeeFormError = ""; activeScreen = "employee-history-add" }, onEdit = { employeeFormError = ""; activeScreen = "employee-edit" })
+                                    } else if (activeScreen == "employee-edit") {
+                                        EmployeeEditScreen(selectedEmployeeProfile, employeeSaving, employeeFormError, { activeScreen = "employee-profile" }) { payload ->
+                                            employeeSaving = true
+                                            employeeFormError = ""
+                                            val emp = selectedEmployeeProfile?.optJSONObject("employee")
+                                            val employeeId = emp?.optString("id").orEmpty()
+                                            val version = emp?.optInt("row_version", 0) ?: 0
+                                            lifecycleScope.launch {
+                                                val result = withContext(Dispatchers.IO) { updateEmployee(apiBase, token!!, employeeId, version, payload) }
+                                                employeeSaving = false
+                                                result.onSuccess {
+                                                    profileLoading = true
+                                                    val refreshed = withContext(Dispatchers.IO) { fetchEmployeeProfile(apiBase, token!!, employeeId) }
+                                                    profileLoading = false
+                                                    refreshed.onSuccess { selectedEmployeeProfile = it; activeScreen = "employee-profile" }
+                                                        .onFailure { employeeFormError = it.message ?: "Profile refresh अयशस्वी." }
+                                                }.onFailure { employeeFormError = it.message ?: "कर्मचारी बदल जतन करता आले नाहीत." }
+                                            }
+                                        }
                                     } else if (activeScreen == "employee-history-add") {
                                         EmployeeHistoryEntryScreen(
                                             profile = selectedEmployeeProfile,
@@ -518,6 +537,27 @@ class MainActivity : ComponentActivity() {
                 val details = json.optJSONArray("details")
                 val detailText = if (details != null) (0 until details.length()).joinToString("; ") { details.optString(it) } else ""
                 throw IllegalStateException(json.optString("error", "Employee create failed.") + if (detailText.isNotBlank()) ": " + detailText else "")
+            }
+        } finally { conn.disconnect() }
+    }
+
+    private fun updateEmployee(base: String, token: String, employeeId: String, baseVersion: Int, payload: JSONObject): Result<Unit> = runCatching {
+        require(base.startsWith("https://")) { "सुरक्षित HTTPS API URL आवश्यक आहे." }
+        require(employeeId.isNotBlank() && baseVersion > 0) { "कर्मचारी Profile पुन्हा लोड करा." }
+        val body = JSONObject(payload.toString()).put("baseVersion", baseVersion)
+        val conn = URL(base.trim().trimEnd('/') + "/api/employees/" + employeeId).openConnection() as HttpURLConnection
+        conn.requestMethod = "PUT"; conn.connectTimeout = 15000; conn.readTimeout = 30000; conn.doOutput = true
+        conn.setRequestProperty("Authorization", "Bearer " + token); conn.setRequestProperty("Content-Type", "application/json")
+        conn.outputStream.use { it.write(body.toString().toByteArray(StandardCharsets.UTF_8)) }
+        try {
+            val code = conn.responseCode
+            val response = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() } ?: "{}"
+            val json = JSONObject(response)
+            if (code !in 200..299 || !json.optBoolean("updated")) {
+                val details = json.optJSONArray("details")
+                val detailText = if (details != null) (0 until details.length()).joinToString("; ") { details.optString(it) } else ""
+                val message = json.optString("error", if (code == 409) "कर्मचारी माहिती बदलली आहे. Profile पुन्हा उघडा." else "Employee update failed.")
+                throw IllegalStateException(message + if (detailText.isNotBlank()) ": " + detailText else "")
             }
         } finally { conn.disconnect() }
     }
@@ -766,6 +806,58 @@ private fun EmployeeCreateScreen(loading: Boolean, error: String, onBack: () -> 
     }
 }
 @Composable
+private fun EmployeeEditScreen(profile: JSONObject?, loading: Boolean, error: String, onBack: () -> Unit, onSave: (JSONObject) -> Unit) {
+    val employee = profile?.optJSONObject("employee")
+    var sevarth by remember(employee?.optString("sevarth_id")) { mutableStateOf(employee?.optString("sevarth_id").orEmpty()) }
+    var name by remember(employee?.optString("full_name_mr")) { mutableStateOf(employee?.optString("full_name_mr").orEmpty()) }
+    var designation by remember(employee?.optString("designation_code")) { mutableStateOf(employee?.optString("designation_code").orEmpty()) }
+    var employeeClass by remember(employee?.optString("employee_class")) { mutableStateOf(employee?.optString("employee_class").orEmpty()) }
+    var gender by remember(employee?.optString("gender")) { mutableStateOf(employee?.optString("gender").orEmpty()) }
+    var mobile by remember(employee?.optString("mobile")) { mutableStateOf(employee?.optString("mobile").orEmpty()) }
+    var dob by remember(employee?.optString("date_of_birth")) { mutableStateOf(employee?.optString("date_of_birth").orEmpty()) }
+    var appointment by remember(employee?.optString("appointment_date")) { mutableStateOf(employee?.optString("appointment_date").orEmpty()) }
+    var salaryMonth by remember(employee?.optString("salary_effective_month")) { mutableStateOf(employee?.optString("salary_effective_month").orEmpty()) }
+    Column(verticalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.fillMaxWidth()) {
+        Text("कर्मचारी माहिती संपादित करा", color = Gold, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text("विभाग आणि कर्मचारी क्रमांक येथे बदलता येणार नाहीत. त्यासाठी स्वतंत्र नियंत्रित प्रक्रिया वापरली जाईल.", color = Muted, fontSize = 12.sp)
+        Button(onClick = onBack, colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Gold)) { Text("← Profile") }
+        OutlinedTextField(sevarth, { sevarth = it.trim() }, Modifier.fillMaxWidth(), label = { Text("Sevarth ID") }, singleLine = true)
+        OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("कर्मचारी पूर्ण नाव (मराठी)") }, singleLine = true)
+        OutlinedTextField(designation, { designation = it.trim() }, Modifier.fillMaxWidth(), label = { Text("Designation Code") }, singleLine = true)
+        Text("कर्मचारी वर्ग", color = Muted)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("CLASS_3" to "वर्ग 3", "CLASS_4" to "वर्ग 4").forEach { (v,l) ->
+                Button(onClick = { employeeClass = v }, colors = ButtonDefaults.buttonColors(containerColor = if (employeeClass == v) Gold else Ink, contentColor = if (employeeClass == v) Navy else Color.White)) { Text(l) }
+            }
+        }
+        OutlinedTextField(gender, { gender = it }, Modifier.fillMaxWidth(), label = { Text("लिंग (ऐच्छिक)") }, singleLine = true)
+        OutlinedTextField(mobile, { mobile = it.filter(Char::isDigit).take(10) }, Modifier.fillMaxWidth(), label = { Text("मोबाईल (ऐच्छिक, 10 अंक)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone))
+        OutlinedTextField(dob, { dob = it }, Modifier.fillMaxWidth(), label = { Text("जन्मतारीख YYYY-MM-DD") }, singleLine = true)
+        OutlinedTextField(appointment, { appointment = it }, Modifier.fillMaxWidth(), label = { Text("नियुक्ती दिनांक YYYY-MM-DD") }, singleLine = true)
+        OutlinedTextField(salaryMonth, { salaryMonth = it }, Modifier.fillMaxWidth(), label = { Text("वेतन प्रभावी महिना YYYY-MM") }, singleLine = true)
+        if (error.isNotBlank()) Text(error, color = Color(0xFFFF8A80), fontSize = 12.sp)
+        val valid = employee != null && sevarth.isNotBlank() && name.isNotBlank() && designation.isNotBlank() &&
+            employeeClass in listOf("CLASS_3", "CLASS_4") && dob.matches(Regex("^\\d{4}-\\d{2}-\\d{2}$")) &&
+            appointment.matches(Regex("^\\d{4}-\\d{2}-\\d{2}$")) && salaryMonth.matches(Regex("^\\d{4}-(0[1-9]|1[0-2])$")) &&
+            (mobile.isBlank() || mobile.length == 10)
+        Button(onClick = {
+            val payload = JSONObject()
+                .put("sevarthId", sevarth.trim()).put("fullNameMr", name.trim())
+                .put("designationCode", designation.trim()).put("employeeClass", employeeClass)
+                .put("departmentCode", employee?.optString("department_code").orEmpty())
+                .put("employeeOrder", employee?.optInt("employee_order", 0) ?: 0)
+                .put("gender", gender.trim().ifBlank { JSONObject.NULL })
+                .put("mobile", mobile.trim().ifBlank { JSONObject.NULL })
+                .put("dateOfBirth", dob.trim()).put("appointmentDate", appointment.trim())
+                .put("salaryEffectiveMonth", salaryMonth.trim())
+            onSave(payload)
+        }, enabled = !loading && valid, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)) {
+            Text(if (loading) "जतन होत आहे..." else "बदल जतन करा", fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
 private fun EmployeeHistoryEntryScreen(profile: JSONObject?, loading: Boolean, error: String, onBack: () -> Unit, onSave: (String, JSONObject) -> Unit) {
     var kind by remember { mutableStateOf("pay") }
     var date by remember { mutableStateOf("") }; var reason by remember { mutableStateOf("") }
@@ -819,11 +911,12 @@ private fun EmployeeHistoryEntryScreen(profile: JSONObject?, loading: Boolean, e
 }
 
 @Composable
-private fun EmployeeProfileScreen(profile: JSONObject?, loading: Boolean, error: String, onBack: () -> Unit, onAddHistory: () -> Unit) {
+private fun EmployeeProfileScreen(profile: JSONObject?, loading: Boolean, error: String, onBack: () -> Unit, onAddHistory: () -> Unit, onEdit: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
         Text("कर्मचारी Profile", color = Gold, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         Button(onClick = onBack, colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Gold)) { Text("← Employee Master") }
-        Button(onClick = onAddHistory, colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)) { Text("+ Pay / Bank / Pension History") }
+        Button(onClick = onEdit, colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)) { Text("✎ कर्मचारी माहिती संपादित करा") }
+        Button(onClick = onAddHistory, colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Gold)) { Text("+ Pay / Bank / Pension History") }
         if (loading) Text("माहिती लोड होत आहे...", color = Muted)
         if (error.isNotBlank()) Text(error, color = Color(0xFFFF8A80))
         profile?.let { data ->
