@@ -373,6 +373,31 @@ class MainActivity : ComponentActivity() {
         accessToken to json.optString("expiresAt", "unknown")
     }
 
+    private fun fetchEmployees(base: String, token: String): Result<List<EmployeeRecord>> = runCatching {
+        require(base.startsWith("https://")) { "सुरक्षित HTTPS API URL आवश्यक आहे." }
+        val conn = (URL(base.trim().trimEnd('/') + "/api/employees?status=ACTIVE").openConnection() as HttpURLConnection)
+        conn.requestMethod = "GET"
+        conn.connectTimeout = 15000
+        conn.readTimeout = 20000
+        conn.setRequestProperty("Authorization", "Bearer " + token)
+        conn.setRequestProperty("Accept", "application/json")
+        val code = conn.responseCode
+        val body = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() } ?: "{}"
+        conn.disconnect()
+        val json = JSONObject(body)
+        if (code !in 200..299) throw IllegalStateException("कर्मचारी API HTTP " + code + ": " + json.optString("error", body.take(240)))
+        val rows = json.optJSONArray("employees") ?: throw IllegalStateException("API प्रतिसादात employees यादी नाही.")
+        buildList {
+            for (i in 0 until rows.length()) {
+                val row = rows.getJSONObject(i)
+                add(EmployeeRecord(row.optString("id"), row.optString("full_name_mr", "—"),
+                    row.optString("sevarth_id", "—"), row.optString("designation_code", "—"),
+                    row.optString("department_code", ""), row.optString("status", "ACTIVE"),
+                    row.optInt("employee_order", i + 1)))
+            }
+        }
+    }
+
     private fun inspectDatabaseManifest(base: String, token: String): Result<String> = runCatching {
         require(base.startsWith("https://")) { "सुरक्षित HTTPS API URL आवश्यक आहे." }
         val conn=(URL(base.trim().trimEnd('/')+"/api/backup/full/manifest").openConnection() as HttpURLConnection)
