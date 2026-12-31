@@ -301,7 +301,25 @@ private fun fetchMonthlyPreview(base: String, token: String, month: String, depa
         val code = conn.responseCode
         val body = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() } ?: "{}"
         val root = JSONObject(body)
-        if (code !in 200..299) throw IllegalStateException(root.optString("error", "Payroll Preview HTTP $code"))
+        if (code !in 200..299) {
+            val baseError = root.optString("error", "Payroll Preview HTTP $code")
+            val missing = root.optJSONArray("missingEmployees")
+            if (missing != null && missing.length() > 0) {
+                val details = (0 until missing.length()).mapNotNull { index ->
+                    val employee = missing.optJSONObject(index) ?: return@mapNotNull null
+                    val name = employee.optString("name", "कर्मचारी")
+                    val missingPay = employee.optBoolean("missingPay")
+                    val missingPension = employee.optBoolean("missingPension")
+                    val reason = listOfNotNull(
+                        if (missingPay) "Pay History" else null,
+                        if (missingPension) "Pension History" else null
+                    ).joinToString(" + ")
+                    "• $name — $reason"
+                }.joinToString("\\n")
+                throw IllegalStateException("$baseError\\n$details\\nEmployee Profile मध्ये संबंधित History नोंदवा.")
+            }
+            throw IllegalStateException(baseError)
+        }
         val data = root.optJSONObject("preview") ?: throw IllegalStateException("API Preview डेटा उपलब्ध नाही.")
         val totals = data.optJSONObject("totals") ?: JSONObject()
         val rows = data.optJSONArray("lines") ?: throw IllegalStateException("कर्मचारी यादी उपलब्ध नाही.")
