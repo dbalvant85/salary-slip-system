@@ -1538,11 +1538,13 @@ private fun fetchPayrollRate(base: String, token: String, salaryMonth: String): 
 
 private fun savePayrollRate(base: String, token: String, salaryMonth: String, daBp: Int, hraBp: Int, ta: Int, insurance: Int): Result<Unit> = runCatching {
     require(base.startsWith("https://")) { "सुरक्षित HTTPS API URL आवश्यक आहे." }
-    require(salaryMonth.matches(Regex("\\d{4}-(0[1-9]|1[0-2])"))) { "महिना MMM-YYYY स्वरूपात असावा." }
+    val canonicalMonth = apiMonth(salaryMonth)
+        ?: salaryMonth.takeIf { it.matches(Regex("\\d{4}-(0[1-9]|1[0-2])")) }
+        ?: throw IllegalArgumentException("महिना MMM-YYYY स्वरूपात निवडा.")
     val conn = URL(base.trim().trimEnd('/') + "/api/payroll/rates").openConnection() as HttpURLConnection
     conn.requestMethod = "POST"; conn.connectTimeout = 15000; conn.readTimeout = 25000; conn.doOutput = true
     conn.setRequestProperty("Authorization", "Bearer " + token); conn.setRequestProperty("Content-Type", "application/json")
-    val payload = JSONObject().put("effectiveFrom", "$salaryMonth-01").put("daPercentBp", daBp).put("hraPercentBp", hraBp).put("taAmount", ta).put("groupInsuranceAmount", insurance)
+    val payload = JSONObject().put("effectiveFrom", "$canonicalMonth-01").put("daPercentBp", daBp).put("hraPercentBp", hraBp).put("taAmount", ta).put("groupInsuranceAmount", insurance)
     try {
         conn.outputStream.use { it.write(payload.toString().toByteArray(StandardCharsets.UTF_8)) }
         val code = conn.responseCode
