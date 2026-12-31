@@ -88,6 +88,9 @@ class MainActivity : ComponentActivity() {
                 var employeeError by remember { mutableStateOf("") }
                 var employeeQuery by remember { mutableStateOf("") }
                 var employeeDepartment by remember { mutableStateOf("ALL") }
+                var employeeStatus by remember { mutableStateOf("ACTIVE") }
+                var employeeClassFilter by remember { mutableStateOf("ALL") }
+                var employeeDesignationFilter by remember { mutableStateOf("ALL") }
                 var selectedEmployeeProfile by remember { mutableStateOf<JSONObject?>(null) }
                 var profileLoading by remember { mutableStateOf(false) }
                 var profileError by remember { mutableStateOf("") }
@@ -205,7 +208,7 @@ class MainActivity : ComponentActivity() {
                                                 activeScreen = "employees"
                                                 employeeLoading = true
                                                 lifecycleScope.launch {
-                                                    val result = withContext(Dispatchers.IO) { fetchEmployees(apiBase, token!!) }
+                                                    val result = withContext(Dispatchers.IO) { fetchEmployees(apiBase, token!!, employeeStatus) }
                                                     employeeLoading = false
                                                     result.onSuccess { employees = it; employeeError = "" }
                                                         .onFailure { failure ->
@@ -330,6 +333,17 @@ class MainActivity : ComponentActivity() {
                                             employees = employees, loading = employeeLoading, error = employeeError,
                                             query = employeeQuery, onQueryChange = { employeeQuery = it },
                                             department = employeeDepartment, onDepartmentChange = { employeeDepartment = it },
+                                            status = employeeStatus,
+                                            onStatusChange = { selected ->
+                                                employeeStatus = selected; employeeLoading = true
+                                                lifecycleScope.launch {
+                                                    val result = withContext(Dispatchers.IO) { fetchEmployees(apiBase, token!!, selected) }
+                                                    employeeLoading = false
+                                                    result.onSuccess { employees = it; employeeError = "" }.onFailure { employeeError = it.message ?: "कर्मचारी यादी मिळाली नाही." }
+                                                }
+                                            },
+                                            employeeClassFilter = employeeClassFilter, onEmployeeClassFilterChange = { employeeClassFilter = it },
+                                            designationFilter = employeeDesignationFilter, onDesignationFilterChange = { employeeDesignationFilter = it },
                                             onRefresh = {
                                                 employeeLoading = true
                                                 lifecycleScope.launch {
@@ -493,9 +507,9 @@ class MainActivity : ComponentActivity() {
         accessToken to json.optString("expiresAt", "unknown")
     }
 
-    private fun fetchEmployees(base: String, token: String): Result<List<EmployeeRecord>> = runCatching {
+    private fun fetchEmployees(base: String, token: String, status: String = "ACTIVE"): Result<List<EmployeeRecord>> = runCatching {
         require(base.startsWith("https://")) { "सुरक्षित HTTPS API URL आवश्यक आहे." }
-        val conn = (URL(base.trim().trimEnd('/') + "/api/employees?status=ACTIVE").openConnection() as HttpURLConnection)
+        val conn = (URL(base.trim().trimEnd('/') + "/api/employees?status=" + java.net.URLEncoder.encode(status, "UTF-8")).openConnection() as HttpURLConnection)
         conn.requestMethod = "GET"
         conn.connectTimeout = 15000
         conn.readTimeout = 20000
@@ -513,7 +527,7 @@ class MainActivity : ComponentActivity() {
                 add(EmployeeRecord(row.optString("id"), row.optString("full_name_mr", "—"),
                     row.optString("sevarth_id", "—"), row.optString("designation_code", "—"),
                     row.optString("department_code", ""), row.optString("status", "ACTIVE"),
-                    row.optInt("employee_order", i + 1)))
+                    row.optString("employee_class", ""), row.optInt("employee_order", i + 1)))
             }
         }
     }
@@ -726,7 +740,7 @@ class MainActivity : ComponentActivity() {
 private data class EmployeeRecord(
     val id: String, val name: String, val sevarthId: String,
     val designation: String, val departmentCode: String,
-    val status: String, val employeeOrder: Int
+    val status: String, val employeeClass: String, val employeeOrder: Int
 )
 
 @Composable
@@ -734,22 +748,42 @@ private fun EmployeeMasterScreen(
     employees: List<EmployeeRecord>, loading: Boolean, error: String,
     query: String, onQueryChange: (String) -> Unit,
     department: String, onDepartmentChange: (String) -> Unit,
+    status: String, onStatusChange: (String) -> Unit,
+    employeeClassFilter: String, onEmployeeClassFilterChange: (String) -> Unit,
+    designationFilter: String, onDesignationFilterChange: (String) -> Unit,
     onRefresh: () -> Unit, onBack: () -> Unit,
     onOpenProfile: (EmployeeRecord) -> Unit
 ) {
     val visible = employees.filter { employee ->
         (department == "ALL" || employee.departmentCode == department) &&
+        (employeeClassFilter == "ALL" || employee.employeeClass == employeeClassFilter) &&
+        (designationFilter == "ALL" || employee.designation == designationFilter) &&
         (query.isBlank() || employee.name.contains(query, true) || employee.sevarthId.contains(query, true))
     }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
         Text("Employee Master", color = Gold, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        Text("Central Database मधील Active कर्मचारी", color = Muted, fontSize = 12.sp)
+        Text("Central Database मधील ${when(status) { "ACTIVE" -> "कार्यरत"; "RETIRED" -> "सेवानिवृत्त"; "RELEASED" -> "सेवामुक्त"; else -> "सर्व स्थिती" }} कर्मचारी", color = Muted, fontSize = 12.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            listOf("ACTIVE" to "कार्यरत", "RETIRED" to "सेवानिवृत्त", "RELEASED" to "सेवामुक्त", "ALL" to "सर्व").forEach { (value, label) ->
+                TextButton(onClick = { if (status != value) onStatusChange(value) }) { Text(if (status == value) "✓ $label" else label, color = if (status == value) Gold else Color.White, fontSize = 11.sp) }
+            }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             listOf("ALL" to "सर्व", "PRIMARY" to "प्राथमिक", "SECONDARY" to "माध्यमिक").forEach { (value, label) ->
                 TextButton(onClick = { onDepartmentChange(value) }) {
                     Text(if (department == value) "✓ " + label else label, color = if (department == value) Gold else Color.White)
                 }
             }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            listOf("ALL" to "सर्व वर्ग", "CLASS_3" to "वर्ग 3", "CLASS_4" to "वर्ग 4").forEach { (value, label) ->
+                TextButton(onClick = { onEmployeeClassFilterChange(value) }) { Text(if (employeeClassFilter == value) "✓ $label" else label, color = if (employeeClassFilter == value) Gold else Color.White, fontSize = 11.sp) }
+            }
+        }
+        val designations = employees.map { it.designation }.filter { it.isNotBlank() && it != "—" }.distinct().sorted()
+        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            TextButton(onClick = { onDesignationFilterChange("ALL") }) { Text(if (designationFilter == "ALL") "✓ सर्व पदे" else "सर्व पदे", color = if (designationFilter == "ALL") Gold else Color.White, fontSize = 11.sp) }
+            designations.forEach { value -> TextButton(onClick = { onDesignationFilterChange(value) }) { Text(if (designationFilter == value) "✓ $value" else value, color = if (designationFilter == value) Gold else Color.White, fontSize = 11.sp) } }
         }
         OutlinedTextField(value = query, onValueChange = onQueryChange, modifier = Modifier.fillMaxWidth(),
             label = { Text("नाव / Sevarth ID शोधा") }, singleLine = true)
@@ -758,17 +792,18 @@ private fun EmployeeMasterScreen(
                 Text(if (loading) "लोड होत आहे..." else "↻ Refresh")
             }
             Button(onClick = onBack, colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Gold)) { Text("Dashboard") }
-            Button(onClick = { onOpenProfile(EmployeeRecord("__NEW__", "", "", "", "", "", 1)) }, colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)) { Text("+ कर्मचारी") }
+            Button(onClick = { onOpenProfile(EmployeeRecord("__NEW__", "", "", "", "", "ACTIVE", "", 1)) }, colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)) { Text("+ कर्मचारी") }
         }
         if (error.isNotBlank()) Text(error, color = Color(0xFFFF8A80), fontSize = 12.sp)
-        Text(visible.size.toString() + " / " + employees.size + " Active कर्मचारी", color = Gold, fontWeight = FontWeight.Bold)
+        Text(visible.size.toString() + " / " + employees.size + " कर्मचारी", color = Gold, fontWeight = FontWeight.Bold)
         if (visible.isEmpty() && !loading) Text("नोंदी उपलब्ध नाहीत. API जोडणी आणि Employee Master Import तपासा.", color = Muted)
         visible.forEach { employee ->
             Card(modifier = Modifier.fillMaxWidth().clickable { onOpenProfile(employee) }, colors = CardDefaults.cardColors(containerColor = Ink), shape = RoundedCornerShape(14.dp)) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(employee.employeeOrder.toString() + ". " + employee.name, color = Color.White, fontWeight = FontWeight.Bold)
                     Text("Sevarth ID: " + employee.sevarthId, color = Muted, fontSize = 12.sp)
-                    Text((if (employee.departmentCode == "PRIMARY") "प्राथमिक" else "माध्यमिक") + " • " + employee.designation, color = Gold, fontSize = 12.sp)
+                    Text((if (employee.departmentCode == "PRIMARY") "प्राथमिक" else "माध्यमिक") + " • " + employee.designation + " • " + if (employee.employeeClass == "CLASS_4") "वर्ग 4" else "वर्ग 3", color = Gold, fontSize = 12.sp)
+                    Text(when(employee.status) { "RETIRED" -> "सेवानिवृत्त"; "RELEASED" -> "सेवामुक्त"; else -> "कार्यरत" }, color = Muted, fontSize = 11.sp)
                 }
             }
         }
