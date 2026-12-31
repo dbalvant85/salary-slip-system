@@ -1535,10 +1535,11 @@ export default {
       return json({error:"Valid baseVersion, status, effectiveDate and reason are required."},400);
     }
     const now = new Date().toISOString();
+    const effectiveStatus = body.status === "RETIRED" && body.effectiveDate > new Date().toISOString().slice(0,10) ? "ACTIVE" : body.status;
     const result = env.DB.prepare(`UPDATE employees SET status=?1,retirement_date=?2,
       retirement_reason=?3,row_version=row_version+1,updated_at=?4
       WHERE id=?5 AND row_version=?6 AND status='ACTIVE'`)
-      .bind(body.status,body.effectiveDate,body.reason.trim(),now,id,body.baseVersion);
+      .bind(effectiveStatus,body.effectiveDate,body.reason.trim(),now,id,body.baseVersion);
     const audit = env.DB.prepare(`INSERT INTO audit_events
       (id,actor_id,entity_type,entity_id,action,after_json,reason,occurred_at)
       SELECT ?1,'administrator','EMPLOYEE',?2,?3,?4,?5,?6
