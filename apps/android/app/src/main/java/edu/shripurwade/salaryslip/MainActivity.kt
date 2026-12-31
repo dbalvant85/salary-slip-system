@@ -1326,7 +1326,7 @@ private fun EmployeeIdentityScreen(loading:Boolean,error:String,onBack:()->Unit,
         if(error.isNotBlank()) Text(error,color=Color(0xFFFF8A80),fontSize=12.sp)
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(9.dp)) {
             Premium3DButton("Cancel",modifier=Modifier.weight(1f),palette="blue",onClick=onBack)
-            Premium3DButton(if(loading)"Saving..." else "Save Securely",modifier=Modifier.weight(1f),palette="green",enabled=!loading && aadhaar.length==12 && pan.matches(Regex("[A-Z]{5}[0-9]{4}[A-Z]")) && pin.length in 6..12 && reason.trim().length>=3,onClick={onSave(aadhaar,pan,pin,reason.trim())})
+            Premium3DButton(if(loading)"Saving..." else "Save Securely",modifier=Modifier.weight(1f),palette="green",onClick={ if(!loading && aadhaar.length==12 && pan.matches(Regex("[A-Z]{5}[0-9]{4}[A-Z]")) && pin.length in 6..12 && reason.trim().length>=3) onSave(aadhaar,pan,pin,reason.trim()) })
         }
     }
 }
