@@ -52,3 +52,13 @@ Audit the existing Android source tree and CI/build configuration, run the curre
 
 ### Next milestone
 Retain the working secure session/backup foundation and implement the authenticated payroll app shell and Employee Master integration against the existing API. Do not label the foundation APK as the finished payroll app.
+
+
+## Main dashboard navigation update — 2026-12-31
+
+- Replaced the post-login landing view with a Salary Slip Dashboard entry screen.
+- Added navigation entries for Employee Master, Pay Profile Setup, Monthly Salary Bill, Difference Bill, Reports & PDF, and Backup & Security.
+- Existing Google Drive and encrypted backup actions are retained under the Backup & Security screen.
+- The additional payroll modules are navigation placeholders at this milestone; their API-backed workflows are not yet complete.
+- Source commits: `1ec69389f8ccf4522caf510c1be8352616b5b71d` and `de6df769a0542ea36b8b94a5b095b31e5fef7b39`.
+- A new Android CI build is required before distributing this dashboard update.
