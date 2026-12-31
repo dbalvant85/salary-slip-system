@@ -703,7 +703,7 @@ export default {
       p.pay_commission,p.basic_pay,p.grade_pay,ph.pension_type,
       COALESCE(mi.gpf_amount,(SELECT m2.gpf_amount FROM monthly_employee_inputs m2 WHERE m2.employee_id=e.id AND m2.salary_month>=?4 AND m2.salary_month<=?2 ORDER BY m2.salary_month DESC LIMIT 1),0) AS gpf_amount,
       COALESCE(mi.ndst_amount,(SELECT m2.ndst_amount FROM monthly_employee_inputs m2 WHERE m2.employee_id=e.id AND m2.salary_month<?2 ORDER BY m2.salary_month DESC LIMIT 1),0) AS ndst_amount,
-      mi.income_tax_amount,
+      mi.income_tax_amount,mi.group_insurance_amount,
       mi.other_deductions_amount,mi.other_allowances_amount,mi.approved_difference_amount,mi.salary_payable
       FROM employees e
       LEFT JOIN employee_pay_history p ON p.employee_id=e.id AND p.effective_from<=?1 AND (p.effective_to IS NULL OR p.effective_to>=?1)
@@ -724,7 +724,7 @@ export default {
         payCommission:e.pay_commission,basicPay:e.basic_pay,gradePay:e.grade_pay,pensionType:e.pension_type,
         gpfAmount:e.gpf_amount??0,ndstAmount:e.ndst_amount??0,incomeTaxAmount:e.income_tax_amount??0,
         otherDeductionsAmount:e.other_deductions_amount??0,
-        groupInsuranceAmount:exempt.has(e.id)?0:rate.group_insurance_amount,
+        groupInsuranceAmount:exempt.has(e.id)?0:(e.group_insurance_amount??0),
         otherAllowancesAmount:e.other_allowances_amount??0,approvedDifferenceAmount:e.approved_difference_amount??0,
         salaryPayable:e.salary_payable!==0
       })),{daPercentBp:rate.da_percent_bp,hraPercentBp:rate.hra_percent_bp,taAmount:rate.ta_amount});
@@ -780,7 +780,7 @@ export default {
 
   if(url.pathname==="/api/payroll/inputs" && request.method==="POST"){
     let body:any;try{body=await request.json();}catch{return json({error:"Invalid JSON"},400);}
-    const amountKeys=["gpfAmount","ndstAmount","incomeTaxAmount","otherDeductionsAmount","otherAllowancesAmount","approvedDifferenceAmount"];
+    const amountKeys=["gpfAmount","ndstAmount","incomeTaxAmount","groupInsuranceAmount","otherDeductionsAmount","otherAllowancesAmount","approvedDifferenceAmount"];
     if(typeof body?.employeeId!=="string"||!body.employeeId||!/^\d{4}-(0[1-9]|1[0-2])$/.test(body.salaryMonth??"")||
        typeof body.salaryPayable!=="boolean"||amountKeys.some(key=>!Number.isSafeInteger(body[key]??0)||(body[key]??0)<0)||
        (body.notes!==undefined&&typeof body.notes!=="string"))
@@ -790,16 +790,17 @@ export default {
     const now=new Date().toISOString(),id=crypto.randomUUID();
     try{
       const result=await env.DB.prepare(`INSERT INTO monthly_employee_inputs
-        (id,employee_id,salary_month,ndst_amount,gpf_amount,income_tax_amount,other_deductions_amount,
+        (id,employee_id,salary_month,ndst_amount,gpf_amount,income_tax_amount,group_insurance_amount,other_deductions_amount,
          other_allowances_amount,approved_difference_amount,salary_payable,notes,row_version,updated_at)
-        VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,1,?12)
+        VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,1,?13)
         ON CONFLICT(employee_id,salary_month) DO UPDATE SET
          ndst_amount=excluded.ndst_amount,gpf_amount=excluded.gpf_amount,income_tax_amount=excluded.income_tax_amount,
-         other_deductions_amount=excluded.other_deductions_amount,other_allowances_amount=excluded.other_allowances_amount,
+         group_insurance_amount=excluded.group_insurance_amount,other_deductions_amount=excluded.other_deductions_amount,
+         other_allowances_amount=excluded.other_allowances_amount,
          approved_difference_amount=excluded.approved_difference_amount,salary_payable=excluded.salary_payable,
          notes=excluded.notes,row_version=monthly_employee_inputs.row_version+1,updated_at=excluded.updated_at
         RETURNING id,row_version`).bind(id,body.employeeId,body.salaryMonth,body.ndstAmount??0,body.gpfAmount??0,
-          body.incomeTaxAmount??0,body.otherDeductionsAmount??0,body.otherAllowancesAmount??0,
+          body.incomeTaxAmount??0,body.groupInsuranceAmount??0,body.otherDeductionsAmount??0,body.otherAllowancesAmount??0,
           body.approvedDifferenceAmount??0,body.salaryPayable?1:0,body.notes??null,now).first<{id:string;row_version:number}>();
       await env.DB.prepare("INSERT INTO audit_events(id,actor_id,entity_type,entity_id,action,after_json,occurred_at) VALUES(?1,'administrator','MONTHLY_PAYROLL_INPUT',?2,'MONTHLY_INPUT_UPSERT',?3,?4)")
         .bind(crypto.randomUUID(),body.employeeId,JSON.stringify({salaryMonth:body.salaryMonth,monthlyInputId:result?.id,rowVersion:result?.row_version}),now).run();
@@ -846,7 +847,7 @@ export default {
       employeeId:e.id,employeeOrder:e.employee_order,employeeNameMr:e.full_name_mr,designationCode:e.designation_code,
       payCommission:e.pay_commission,basicPay:e.basic_pay,gradePay:e.grade_pay,pensionType:e.pension_type,
       gpfAmount:e.gpf_amount??0,ndstAmount:e.ndst_amount??0,incomeTaxAmount:e.income_tax_amount??0,
-      otherDeductionsAmount:e.other_deductions_amount??0,groupInsuranceAmount:exempt.has(e.id)?0:rate.group_insurance_amount,
+      otherDeductionsAmount:e.other_deductions_amount??0,groupInsuranceAmount:exempt.has(e.id)?0:(e.group_insurance_amount??0),
       otherAllowancesAmount:e.other_allowances_amount??0,approvedDifferenceAmount:e.approved_difference_amount??0,
       salaryPayable:e.salary_payable!==0
     })),{daPercentBp:rate.da_percent_bp,hraPercentBp:rate.hra_percent_bp,taAmount:rate.ta_amount});}
