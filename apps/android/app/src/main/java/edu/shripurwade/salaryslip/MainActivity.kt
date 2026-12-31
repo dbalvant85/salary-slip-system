@@ -1486,7 +1486,7 @@ private fun PayProfileSetupScreen(apiBase: String, token: String, onBack: () -> 
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Pay Profile Setup", color = Gold, fontWeight = FontWeight.Bold, fontSize = 21.sp)
-        Text("DA, HRA, TA आणि Group Insurance चे प्रभावी दिनांकानुसार दर. जुने दर बदलण्याऐवजी नवीन effective date आवश्यक आहे.", color = Muted, fontSize = 12.sp)
+        Text("DA, HRA आणि TA चे प्रभावी दिनांकानुसार दर. Group Insurance आणि Income Tax हे प्रत्येक महिन्यात कर्मचारीनिहाय Manual Entry मधून नोंदवायचे आहेत.", color = Muted, fontSize = 12.sp)
         MonthYearPickerField(salaryMonth, "दर लागू होण्याचा महिना", { salaryMonth = it; exists = false })
         Button(onClick = { loadRate() }, enabled = !loading && !saving, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Gold)) { Text(if (loading) "दर तपासत आहे..." else "या महिन्याचे लागू दर पाहा") }
         if (exists) {
@@ -1495,7 +1495,6 @@ private fun PayProfileSetupScreen(apiBase: String, token: String, onBack: () -> 
             OutlinedTextField(value = daPercent, onValueChange = { daPercent = it.filter { ch -> ch.isDigit() || ch == '.' }.take(8) }, modifier = Modifier.fillMaxWidth(), label = { Text("DA दर (%)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
             OutlinedTextField(value = hraPercent, onValueChange = { hraPercent = it.filter { ch -> ch.isDigit() || ch == '.' }.take(8) }, modifier = Modifier.fillMaxWidth(), label = { Text("HRA दर (%)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
             OutlinedTextField(value = taAmount, onValueChange = { taAmount = it.filter(Char::isDigit).take(8) }, modifier = Modifier.fillMaxWidth(), label = { Text("TA रक्कम (₹)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-            OutlinedTextField(value = insuranceAmount, onValueChange = { insuranceAmount = it.filter(Char::isDigit).take(8) }, modifier = Modifier.fillMaxWidth(), label = { Text("Group Insurance (₹)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
             Button(onClick = {
                 val da = daPercent.toDoubleOrNull(); val hra = hraPercent.toDoubleOrNull()
                 val ta = taAmount.toIntOrNull(); val gi = insuranceAmount.toIntOrNull()
