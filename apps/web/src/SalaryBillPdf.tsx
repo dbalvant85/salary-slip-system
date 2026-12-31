@@ -26,7 +26,7 @@ export default function SalaryBillPdf({token,billRunId}:Props){
   <div className="salary-pdf-toolbar"><span className={checked?"status":"import-error"}>{checked?"२ पानांचा Preview तपासला":"मांडणी / क्षमता तपासत आहे"}</span><button className="primary" disabled={!checked||busy} onClick={print}><Printer size={15}/> Print / Save as PDF</button></div>
   {!checked&&<p className="error"><AlertTriangle size={15}/> दोन्ही A4 पानांमध्ये सर्व माहिती पूर्ण बसल्याची तपासणी सुरू आहे.</p>}
   <div className="salary-print-preview" ref={pages}>
-   <article className="salary-print-page">{head(1)}
+   <article className="salary-print-page salary-page-one">{head(1)}
     <table className="salary-pdf-table salary-income-table"><colgroup>{["4%","17%","12%","10%","9%","6%","10%","8%","8%","6%","10%"].map((w,i)=><col key={i} style={{width:w}}/>)}</colgroup><thead><tr>{["अ.क्र.","कर्मचारी नाव","बँक खाते क्रमांक","हुद्दा","मूळ वेतन","ग्रेड पे","महागाई भत्ता","घरभाडे","वाहन भत्ता","फरक","एकूण वेतन"].map(x=><th key={x}>{x}</th>)}</tr></thead><tbody>
      {data.lines.map(l=><tr key={l.employeeOrder}><td>{l.employeeOrder}</td><td className="salary-person">{l.employeeNameMr}</td><td>{l.bankAccountNumber??"—"}</td><td>{designationMr(l.designation)}</td><td>{money(l.basicPay)}</td><td>{money(l.gradePay)}</td><td>{money(l.daAmount)}</td><td>{money(l.hraAmount)}</td><td>{money(l.taAmount)}</td><td>{money(l.approvedDifferenceAmount)}</td><td className="salary-strong">{money(l.grossAmount)}</td></tr>)}
     </tbody><tfoot><tr><th colSpan={4}>एकूण वेतन</th>{(["basicPay","gradePay","daAmount","hraAmount","taAmount","approvedDifferenceAmount","grossAmount"] as const).map(k=><th key={k}>{money(total(k))}</th>)}</tr></tfoot></table>
