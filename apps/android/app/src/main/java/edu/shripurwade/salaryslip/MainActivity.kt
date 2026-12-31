@@ -1082,8 +1082,7 @@ private fun DatePickerField(value: String, label: String, onValueChange: (String
             open = false
         }) { Text("निवडा", color = Gold, fontWeight = FontWeight.Bold) } },
         dismissButton = { TextButton(onClick = { open = false }) { Text("रद्द करा", color = Color.White) } },
-        colors = androidx.compose.material3.DatePickerDefaults.colors(containerColor = Ink)
-    ) { DatePicker(state = state, showModeToggle = true) }
+    ) { DatePicker(state = state, showModeToggle = true, colors = androidx.compose.material3.DatePickerDefaults.colors(containerColor = Ink)) }
 }
 
 @Composable
