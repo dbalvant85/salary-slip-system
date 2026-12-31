@@ -11,7 +11,7 @@ This is only the Android project foundation and a clearly marked placeholder UI.
 
 Do not add real employee data, salary records, bank details, PINs, OTPs, OAuth secrets, or production backup files to this repository.
 
-The approved web HTML baseline (V1.64.105) is separate and must remain unchanged.
+The approved web HTML/PDF baseline (V1.64.113) is separate and must remain unchanged.
 
 
 ## Android-first execution checkpoint — 2026-12-31
@@ -38,3 +38,17 @@ Priority order: Android APK first, Web App second, final Excel system third.
 
 ### Immediate next action
 Audit the existing Android source tree and CI/build configuration, run the current Android build/tests, and fix foundation build blockers before adding payroll screens. Then integrate the existing authenticated API and shared payroll-core rules. No production data migration is part of this step.
+
+
+## Verified Android release build — 2026-12-31
+
+- GitHub Actions workflow: `Android Build` completed successfully on branch `feature/android-backup-foundation`.
+- Source commit: `e33a8730508bbd0e93e07634d86ff2eb2f799d0c`.
+- Release signing secrets and keystore restoration steps passed.
+- `:app:assembleRelease` completed successfully.
+- Signed release APK artifact: `salary-slip-android-release` (artifact ID `18322639385`), containing `app-release.apk` (8,426,407 bytes).
+- This is a verified release APK of the current Secure Backup foundation (version 0.8.0), **not yet the complete Salary Slip payroll app**.
+- Workflow run: https://github.com/dbalvant85/salary-slip-system/actions/runs/52948523882
+
+### Next milestone
+Retain the working secure session/backup foundation and implement the authenticated payroll app shell and Employee Master integration against the existing API. Do not label the foundation APK as the finished payroll app.
