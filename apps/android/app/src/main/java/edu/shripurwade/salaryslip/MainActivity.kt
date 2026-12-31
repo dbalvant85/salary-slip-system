@@ -353,6 +353,7 @@ class MainActivity : ComponentActivity() {
                                             },
                                             onBack = { activeScreen = "home" },
                                             onOpenProfile = { employee ->
+                                                if (employee.id == "__NEW__") { activeScreen = "employee-add" } else {
                                                 profileLoading = true
                                                 profileError = ""
                                                 lifecycleScope.launch {
@@ -360,6 +361,7 @@ class MainActivity : ComponentActivity() {
                                                     profileLoading = false
                                                     result.onSuccess { selectedEmployeeProfile = it; activeScreen = "employee-profile" }
                                                         .onFailure { profileError = it.message ?: "Profile मिळाली नाही." }
+                                                }
                                                 }
                                             }
                                         )
@@ -470,6 +472,29 @@ class MainActivity : ComponentActivity() {
                     row.optInt("employee_order", i + 1)))
             }
         }
+    }
+
+    private fun createEmployee(base: String, token: String, payload: JSONObject): Result<Unit> = runCatching {
+        require(base.startsWith("https://")) { "सुरक्षित HTTPS API URL आवश्यक आहे." }
+        val endpoint = base.trim().trimEnd('/') + "/api/employees"
+        val conn = URL(endpoint).openConnection() as HttpURLConnection
+        conn.requestMethod = "POST"
+        conn.connectTimeout = 15000
+        conn.readTimeout = 25000
+        conn.doOutput = true
+        conn.setRequestProperty("Authorization", "Bearer " + token)
+        conn.setRequestProperty("Content-Type", "application/json")
+        conn.outputStream.use { it.write(payload.toString().toByteArray(StandardCharsets.UTF_8)) }
+        try {
+            val code = conn.responseCode
+            val body = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() } ?: "{}"
+            val json = JSONObject(body)
+            if (code !in 200..299 || !json.optBoolean("created")) {
+                val details = json.optJSONArray("details")
+                val detailText = if (details != null) (0 until details.length()).joinToString("; ") { details.optString(it) } else ""
+                throw IllegalStateException(json.optString("error", "Employee create failed.") + if (detailText.isNotBlank()) ": " + detailText else "")
+            }
+        } finally { conn.disconnect() }
     }
 
     private fun fetchEmployeeProfile(base: String, token: String, employeeId: String): Result<JSONObject> = runCatching {
