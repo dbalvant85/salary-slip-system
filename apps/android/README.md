@@ -97,3 +97,21 @@ The uploaded `Salary_Slip_System_V1_64_113.html` is the authoritative functional
 - Preserve the approved HTML V1.64.113 and all locked PDF/report rules; do not modify the HTML as part of Android work.
 - Do not claim feature parity until each row above has implementation and test evidence.
 - Keep synthetic test data only; no real employee, bank, PIN, OTP, credential or production backup data in GitHub.
+
+
+## Employee Master API integration milestone — 2026-12-31
+
+- Added an authenticated Android GET client for `/api/employees?status=ACTIVE`.
+- Employee Master screen now loads live Active employee records from the existing Central API; it is no longer a static placeholder.
+- Added local department filtering (All / Primary / Secondary) and search by Marathi name or Sevarth ID.
+- Dashboard total / Primary / Secondary active employee counters derive from the fetched API records. They remain zero until the list is loaded; no sample employee counts are fabricated.
+- Added loading, empty, refresh, and API error states.
+- No employee data or credentials are committed to GitHub.
+- Source commits: `2de07a14eb49ec9e361f73d67d7558b65f65db17`, `60406855a90268556f734f1bb0b563e894cab6b9`, `1b0f8894be1961d2021c584ed5a1c4ee05156c4d`.
+- CI run for the Employee Master integration: https://github.com/dbalvant85/salary-slip-system/actions/runs/52953391114 (queued at checkpoint time; build result not yet confirmed).
+
+### Remaining Employee Master work
+- Fetch and show employee profile with pay, bank and pension history.
+- Add / edit / lifecycle changes with optimistic concurrency and audit.
+- XLSX template / import preview / commit and export workflows.
+- Verify against a non-production test database before release.
