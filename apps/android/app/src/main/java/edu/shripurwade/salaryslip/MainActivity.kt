@@ -75,7 +75,6 @@ class MainActivity : ComponentActivity() {
                 var token by remember { mutableStateOf(savedToken) }
                 var busy by remember { mutableStateOf(false) }
                 var activeScreen by remember { mutableStateOf("home") }
-                var employeeListText by remember { mutableStateOf("कर्मचारी यादी पाहण्यासाठी Refresh दाबा.") }
                 var message by remember { mutableStateOf(if (savedToken != null) "या डिव्हाइसवर encrypted session token उपलब्ध आहे. API वापरताना session validity तपासली जाईल." else "Administrator PIN वापरून लॉगिन करा.") }
 
                 Surface(Modifier.fillMaxSize(), color = Navy) {
@@ -85,7 +84,7 @@ class MainActivity : ComponentActivity() {
                     ) {
                         Spacer(Modifier.height(8.dp))
                         Text("SALARY SLIP", color = Gold, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-                        Text(if (token == null) "Administrator Login" else if (activeScreen == "backup") "Secure Backup" else "Salary Slip Dashboard", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Bold)
+                        Text("Secure Backup", color = Color.White, fontSize = 29.sp, fontWeight = FontWeight.Bold)
                         Text("शाळा वेतन प्रणाली • सुरक्षित बॅकअप", color = Muted, fontSize = 14.sp)
 
                         Card(
@@ -182,114 +181,110 @@ class MainActivity : ComponentActivity() {
                                     if (activeScreen == "home") {
                                         Text("मुख्य विभाग", color = Gold, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                                         Text("वेतन प्रणालीतील विभाग निवडा.", color = Muted, fontSize = 13.sp)
-                                        Button(onClick = { activeScreen = "employees"; employeeListText = "Refresh दाबून कर्मचारी यादी मिळवा." }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)) { Text("कर्मचारी मास्टर", fontWeight = FontWeight.Bold) }
+                                        Button(onClick = { activeScreen = "employees" }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)) { Text("कर्मचारी मास्टर", fontWeight = FontWeight.Bold) }
                                         Button(onClick = { activeScreen = "pay" }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Gold)) { Text("Pay Profile Setup") }
                                         Button(onClick = { activeScreen = "monthly" }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Gold)) { Text("Monthly Salary Bill") }
                                         Button(onClick = { activeScreen = "difference" }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Gold)) { Text("Difference Bill") }
                                         Button(onClick = { activeScreen = "reports" }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Gold)) { Text("Reports & PDF") }
                                         Button(onClick = { activeScreen = "backup" }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Gold)) { Text("Backup & Security") }
-                                        Text("कर्मचारी मास्टर API जोडणी पुढील स्क्रीनमध्ये उपलब्ध आहे. इतर मॉड्यूल्स टप्प्याटप्प्याने जोडले जातील.", color = Muted, fontSize = 12.sp)
-                                    } else if (activeScreen == "employees") {
-                                        Text("कर्मचारी मास्टर", color = Gold, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                                        Text(employeeListText, color = Color.White, fontSize = 13.sp)
+                                    } else if (activeScreen == "backup") {
+                                        Text("Backup & Security", color = Gold, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                                         Button(onClick = { activeScreen = "home" }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Gold)) { Text("मुख्य Dashboard") }
-                                    } else if (activeScreen != "backup") {
-                                        Text(when(activeScreen) { "pay" -> "Pay Profile Setup"; "monthly" -> "Monthly Salary Bill"; "difference" -> "Difference Bill"; else -> "Reports & PDF" }, color = Gold, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                                        Button(
+                                        onClick = {
+                                            busy = true
+                                            lifecycleScope.launch {
+                                                val result = withContext(Dispatchers.IO) { startGoogleDriveOAuth(apiBase, token!!) }
+                                                busy = false
+                                                result.onSuccess { authorizationUrl ->
+                                                    startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(authorizationUrl)))
+                                                    message = "Google account निवडून Drive access परवानगी द्या. पूर्ण झाल्यावर App मध्ये परत या."
+                                                }.onFailure { message = it.message ?: "Google Drive authorization सुरू करता आले नाही." }
+                                            }
+                                        },
+                                        enabled = !busy,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)
+                                    ) { Text(if (busy) "कृपया थांबा..." else "Google खाते निवडा • Connect Drive", fontWeight = FontWeight.Bold) }
+                                    Text("STEP 1 — आधी Google Drive खाते जोडा", color = Gold, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                    Text("Google चा account chooser उघडेल. येथे योग्य Gmail निवडा आणि Drive access परवानगी द्या.", color = Muted, fontSize = 12.sp)
+                                    Button(
+                                        onClick = {
+                                            busy = true
+                                            message = "Google Drive जोडणी तपासत आहे..."
+                                            lifecycleScope.launch {
+                                                val result = withContext(Dispatchers.IO) { testGoogleDrive(apiBase, token!!) }
+                                                busy = false
+                                                result.onSuccess { message = it }.onFailure { message = it.message ?: "Google Drive तपासणी अयशस्वी." }
+                                            }
+                                        },
+                                        enabled = !busy,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)
+                                    ) { Text(if (busy) "कृपया थांबा..." else "Test Google Drive Connection", fontWeight = FontWeight.Bold) }
+                                    Button(
+                                        onClick = {
+                                            busy = true
+                                            message = "Encrypted test backup Drive वर upload आणि verify करत आहे..."
+                                            lifecycleScope.launch {
+                                                val result = withContext(Dispatchers.IO) { uploadAndVerifyDriveTest(apiBase, token!!) }
+                                                busy = false
+                                                result.onSuccess { message = it }.onFailure { message = it.message ?: "Encrypted Drive test अयशस्वी." }
+                                            }
+                                        },
+                                        enabled = !busy,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)
+                                    ) { Text(if (busy) "कृपया थांबा..." else "Encrypted Test Backup Upload + Verify", fontWeight = FontWeight.Bold) }
+                                    Button(
+                                        onClick = {
+                                            busy = true
+                                            message = "D1 Database मधील सर्व Tables आणि Records मोजत आहे..."
+                                            lifecycleScope.launch {
+                                                val result = withContext(Dispatchers.IO) { inspectDatabaseManifest(apiBase, token!!) }
+                                                busy = false
+                                                result.onSuccess { message = it }.onFailure { message = it.message ?: "Database audit अयशस्वी." }
+                                            }
+                                        },
+                                        enabled = !busy,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)
+                                    ) { Text(if (busy) "तपासणी सुरू..." else "Database Tables & Records तपासा", fontWeight = FontWeight.Bold) }
+                                    Button(
+                                        onClick = {
+                                            busy = true
+                                            message = "पूर्ण Salary Slip डेटाबेस encrypted करून Google Drive वर backup करत आहे..."
+                                            lifecycleScope.launch {
+                                                val result = withContext(Dispatchers.IO) { createFullDatabaseBackup(apiBase, token!!) }
+                                                busy = false
+                                                result.onSuccess { message = it }.onFailure { message = it.message ?: "Full database backup अयशस्वी." }
+                                            }
+                                        },
+                                        enabled = !busy,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)
+                                    ) { Text(if (busy) "Backup तयार होत आहे..." else "पूर्ण Database Backup Now", fontWeight = FontWeight.Bold) }
+                                    Button(
+                                        onClick = {
+                                            busy = true
+                                            lifecycleScope.launch {
+                                                val result = withContext(Dispatchers.IO) { logout(apiBase, token!!) }
+                                                tokenVault.clear()
+                                                prefs.edit().remove("session_token").apply()
+                                                token = null
+                                                busy = false
+                                                message = if (result.isSuccess) "Logout यशस्वी." else "स्थानिक session हटवले. Server logout प्रतिसाद मिळाला नाही."
+                                            }
+                                        },
+                                        enabled = !busy,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)
+                                    ) { Text("Logout", fontWeight = FontWeight.Bold) }
+                                    } else {
+                                        Text(when (activeScreen) { "employees" -> "कर्मचारी मास्टर"; "pay" -> "Pay Profile Setup"; "monthly" -> "Monthly Salary Bill"; "difference" -> "Difference Bill"; else -> "Reports & PDF" }, color = Gold, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                                         Text("हे मॉड्यूल पुढील विकास टप्प्यात विद्यमान API आणि Payroll Core शी जोडले जाईल.", color = Muted, fontSize = 13.sp)
                                         Button(onClick = { activeScreen = "home" }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)) { Text("मुख्य Dashboard") }
-                                    } else if (activeScreen == "backup") {
-                                    Text("Backup & Security", color = Gold, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                                    Button(onClick = { activeScreen = "home" }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Gold)) { Text("मुख्य Dashboard") }
-                                                                        Button(
-                                                                            onClick = {
-                                                                                busy = true
-                                                                                lifecycleScope.launch {
-                                                                                    val result = withContext(Dispatchers.IO) { startGoogleDriveOAuth(apiBase, token!!) }
-                                                                                    busy = false
-                                                                                    result.onSuccess { authorizationUrl ->
-                                                                                        startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(authorizationUrl)))
-                                                                                        message = "Google account निवडून Drive access परवानगी द्या. पूर्ण झाल्यावर App मध्ये परत या."
-                                                                                    }.onFailure { message = it.message ?: "Google Drive authorization सुरू करता आले नाही." }
-                                                                                }
-                                                                            },
-                                                                            enabled = !busy,
-                                                                            modifier = Modifier.fillMaxWidth(),
-                                                                            colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)
-                                                                        ) { Text(if (busy) "कृपया थांबा..." else "Google खाते निवडा • Connect Drive", fontWeight = FontWeight.Bold) }
-                                                                        Text("STEP 1 — आधी Google Drive खाते जोडा", color = Gold, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                                                                        Text("Google चा account chooser उघडेल. येथे योग्य Gmail निवडा आणि Drive access परवानगी द्या.", color = Muted, fontSize = 12.sp)
-                                                                        Button(
-                                                                            onClick = {
-                                                                                busy = true
-                                                                                message = "Google Drive जोडणी तपासत आहे..."
-                                                                                lifecycleScope.launch {
-                                                                                    val result = withContext(Dispatchers.IO) { testGoogleDrive(apiBase, token!!) }
-                                                                                    busy = false
-                                                                                    result.onSuccess { message = it }.onFailure { message = it.message ?: "Google Drive तपासणी अयशस्वी." }
-                                                                                }
-                                                                            },
-                                                                            enabled = !busy,
-                                                                            modifier = Modifier.fillMaxWidth(),
-                                                                            colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)
-                                                                        ) { Text(if (busy) "कृपया थांबा..." else "Test Google Drive Connection", fontWeight = FontWeight.Bold) }
-                                                                        Button(
-                                                                            onClick = {
-                                                                                busy = true
-                                                                                message = "Encrypted test backup Drive वर upload आणि verify करत आहे..."
-                                                                                lifecycleScope.launch {
-                                                                                    val result = withContext(Dispatchers.IO) { uploadAndVerifyDriveTest(apiBase, token!!) }
-                                                                                    busy = false
-                                                                                    result.onSuccess { message = it }.onFailure { message = it.message ?: "Encrypted Drive test अयशस्वी." }
-                                                                                }
-                                                                            },
-                                                                            enabled = !busy,
-                                                                            modifier = Modifier.fillMaxWidth(),
-                                                                            colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)
-                                                                        ) { Text(if (busy) "कृपया थांबा..." else "Encrypted Test Backup Upload + Verify", fontWeight = FontWeight.Bold) }
-                                                                        Button(
-                                                                            onClick = {
-                                                                                busy = true
-                                                                                message = "D1 Database मधील सर्व Tables आणि Records मोजत आहे..."
-                                                                                lifecycleScope.launch {
-                                                                                    val result = withContext(Dispatchers.IO) { inspectDatabaseManifest(apiBase, token!!) }
-                                                                                    busy = false
-                                                                                    result.onSuccess { message = it }.onFailure { message = it.message ?: "Database audit अयशस्वी." }
-                                                                                }
-                                                                            },
-                                                                            enabled = !busy,
-                                                                            modifier = Modifier.fillMaxWidth(),
-                                                                            colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)
-                                                                        ) { Text(if (busy) "तपासणी सुरू..." else "Database Tables & Records तपासा", fontWeight = FontWeight.Bold) }
-                                                                        Button(
-                                                                            onClick = {
-                                                                                busy = true
-                                                                                message = "पूर्ण Salary Slip डेटाबेस encrypted करून Google Drive वर backup करत आहे..."
-                                                                                lifecycleScope.launch {
-                                                                                    val result = withContext(Dispatchers.IO) { createFullDatabaseBackup(apiBase, token!!) }
-                                                                                    busy = false
-                                                                                    result.onSuccess { message = it }.onFailure { message = it.message ?: "Full database backup अयशस्वी." }
-                                                                                }
-                                                                            },
-                                                                            enabled = !busy,
-                                                                            modifier = Modifier.fillMaxWidth(),
-                                                                            colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)
-                                                                        ) { Text(if (busy) "Backup तयार होत आहे..." else "पूर्ण Database Backup Now", fontWeight = FontWeight.Bold) }
-                                                                        Button(
-                                                                            onClick = {
-                                                                                busy = true
-                                                                                lifecycleScope.launch {
-                                                                                    val result = withContext(Dispatchers.IO) { logout(apiBase, token!!) }
-                                                                                    tokenVault.clear()
-                                                                                    prefs.edit().remove("session_token").apply()
-                                                                                    token = null
-                                                                                    busy = false
-                                                                                    message = if (result.isSuccess) "Logout यशस्वी." else "स्थानिक session हटवले. Server logout प्रतिसाद मिळाला नाही."
-                                                                                }
-                                                                            },
-                                                                            enabled = !busy,
-                                                                            modifier = Modifier.fillMaxWidth(),
-                                                                            colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)
-                                                                        ) { Text("Logout", fontWeight = FontWeight.Bold) }
+                                    }
                                 }
                             }
                         }
