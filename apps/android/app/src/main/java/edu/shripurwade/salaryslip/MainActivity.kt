@@ -1123,12 +1123,12 @@ private fun ProfileHistorySection(title: String, rows: org.json.JSONArray?, fiel
     }
 }
 
-@Composable
 private data class PayrollRateRecord(
     val effectiveFrom: String, val daPercentBp: Int, val hraPercentBp: Int,
     val taAmount: Int, val groupInsuranceAmount: Int
 )
 
+@Composable
 private fun PayProfileSetupScreen(apiBase: String, token: String, onBack: () -> Unit) {
     var salaryMonth by remember { mutableStateOf(java.time.LocalDate.now().toString().take(7)) }
     var daPercent by remember { mutableStateOf("") }
@@ -1233,6 +1233,7 @@ private fun savePayrollRate(base: String, token: String, salaryMonth: String, da
     } finally { conn.disconnect() }
 }
 
+@Composable
 private fun DashboardHome(
     totalEmployees: Int,
     primaryEmployees: Int,
