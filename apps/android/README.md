@@ -156,3 +156,14 @@ The uploaded `Salary_Slip_System_V1_64_113.html` is the authoritative functional
 - Source commit: `756b15bbdc807451700fd5c5f668040762ef711b`.
 - CI and device testing are pending. Do not mark this workflow complete until both build and real-device/API validation pass.
 
+
+
+## Approved UI Theme — Navy / Gold 3D (2026-12-31)
+- Locked visual direction: Royal Navy Blue + Gold premium theme with high-contrast multicolour accents.
+- Primary buttons use a vertical gradient (light at top, dark at bottom), raised embossed depth, visible lower edge, highlight border, shadow, bold text and consistent minimum height.
+- Employee cards use a Golden Outline; metadata chips use thin differentiated cyan / gold / magenta outlines.
+- Exit confirmation uses corrected Marathi title `ॲप बंद करायचे आहे?`, horizontal Green Cancel (left) and Red Exit (right) buttons with large bold white text.
+- Dashboard module tiles use consistent dimensions and raised gradient treatment.
+- Custom Salary Slip System launcher icon and app label are set in AndroidManifest.
+- Preserve all payroll, employee, history, API and navigation behavior while evolving visual styling.
+- Latest theme commits: `5f40c8f`, `07d1514`, `e5bed64`, `c894e14`, `ddcdbf7`.
