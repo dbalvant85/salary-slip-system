@@ -91,6 +91,8 @@ class MainActivity : ComponentActivity() {
                 var selectedEmployeeProfile by remember { mutableStateOf<JSONObject?>(null) }
                 var profileLoading by remember { mutableStateOf(false) }
                 var profileError by remember { mutableStateOf("") }
+                var employeeSaving by remember { mutableStateOf(false) }
+                var employeeFormError by remember { mutableStateOf("") }
                 var message by remember { mutableStateOf(if (savedToken != null) "या डिव्हाइसवर encrypted session token उपलब्ध आहे. API वापरताना session validity तपासली जाईल." else "Administrator PIN वापरून लॉगिन करा.") }
 
                 Surface(Modifier.fillMaxSize(), color = Navy) {
@@ -363,6 +365,23 @@ class MainActivity : ComponentActivity() {
                                         )
                                     } else if (activeScreen == "employee-profile") {
                                         EmployeeProfileScreen(selectedEmployeeProfile, profileLoading, profileError) { activeScreen = "employees" }
+                                    } else if (activeScreen == "employee-add") {
+                                        EmployeeCreateScreen(employeeSaving, employeeFormError, { activeScreen = "employees" }) { payload ->
+                                            employeeSaving = true
+                                            employeeFormError = ""
+                                            lifecycleScope.launch {
+                                                val result = withContext(Dispatchers.IO) { createEmployee(apiBase, token!!, payload) }
+                                                employeeSaving = false
+                                                result.onSuccess {
+                                                    activeScreen = "employees"
+                                                    employeeLoading = true
+                                                    val refreshed = withContext(Dispatchers.IO) { fetchEmployees(apiBase, token!!) }
+                                                    employeeLoading = false
+                                                    refreshed.onSuccess { employees = it; employeeError = "" }
+                                                        .onFailure { employeeError = it.message ?: "यादी refresh अयशस्वी." }
+                                                }.onFailure { employeeFormError = it.message ?: "कर्मचारी जतन करता आला नाही." }
+                                            }
+                                        }
                                     } else {
                                         Text(when (activeScreen) { "pay" -> "Pay Profile Setup"; "monthly" -> "Monthly Salary Bill"; "difference" -> "Difference Bill"; else -> "Reports & PDF" }, color = Gold, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                                         Text("या विभागाची API जोडणी पुढील टप्प्यात केली जाईल. अपूर्ण सुविधा कार्यरत असल्याचा दावा केला जाणार नाही.", color = Muted, fontSize = 13.sp)
@@ -633,6 +652,7 @@ private fun EmployeeMasterScreen(
                 Text(if (loading) "लोड होत आहे..." else "↻ Refresh")
             }
             Button(onClick = onBack, colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Gold)) { Text("Dashboard") }
+            Button(onClick = { onOpenProfile(EmployeeRecord("__NEW__", "", "", "", "", "", 1)) }, colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)) { Text("+ कर्मचारी") }
         }
         if (error.isNotBlank()) Text(error, color = Color(0xFFFF8A80), fontSize = 12.sp)
         Text(visible.size.toString() + " / " + employees.size + " Active कर्मचारी", color = Gold, fontWeight = FontWeight.Bold)
