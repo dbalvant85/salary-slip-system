@@ -366,7 +366,32 @@ class MainActivity : ComponentActivity() {
                                             }
                                         )
                                     } else if (activeScreen == "employee-profile") {
-                                        EmployeeProfileScreen(selectedEmployeeProfile, profileLoading, profileError) { activeScreen = "employees" }
+                                        EmployeeProfileScreen(selectedEmployeeProfile, profileLoading, profileError, onBack = { activeScreen = "employees" }, onAddHistory = { employeeFormError = ""; activeScreen = "employee-history-add" })
+                                    } else if (activeScreen == "employee-history-add") {
+                                        EmployeeHistoryEntryScreen(
+                                            profile = selectedEmployeeProfile,
+                                            loading = employeeSaving,
+                                            error = employeeFormError,
+                                            onBack = { activeScreen = "employee-profile" },
+                                            onSave = { kind, payload ->
+                                                employeeSaving = true
+                                                employeeFormError = ""
+                                                val emp = selectedEmployeeProfile?.optJSONObject("employee")
+                                                val id = emp?.optString("id").orEmpty()
+                                                val version = emp?.optInt("row_version", 0) ?: 0
+                                                lifecycleScope.launch {
+                                                    val result = withContext(Dispatchers.IO) { addEmployeeHistory(apiBase, token!!, id, kind, version, payload) }
+                                                    employeeSaving = false
+                                                    result.onSuccess {
+                                                        profileLoading = true
+                                                        val refreshed = withContext(Dispatchers.IO) { fetchEmployeeProfile(apiBase, token!!, id) }
+                                                        profileLoading = false
+                                                        refreshed.onSuccess { selectedEmployeeProfile = it; activeScreen = "employee-profile" }
+                                                            .onFailure { employeeFormError = it.message ?: "Profile refresh अयशस्वी." }
+                                                    }.onFailure { employeeFormError = it.message ?: "History जतन करता आली नाही." }
+                                                }
+                                            }
+                                        )
                                     } else if (activeScreen == "employee-add") {
                                         EmployeeCreateScreen(employeeSaving, employeeFormError, { activeScreen = "employees" }) { payload ->
                                             employeeSaving = true
@@ -494,6 +519,22 @@ class MainActivity : ComponentActivity() {
                 val detailText = if (details != null) (0 until details.length()).joinToString("; ") { details.optString(it) } else ""
                 throw IllegalStateException(json.optString("error", "Employee create failed.") + if (detailText.isNotBlank()) ": " + detailText else "")
             }
+        } finally { conn.disconnect() }
+    }
+
+    private fun addEmployeeHistory(base: String, token: String, employeeId: String, kind: String, baseVersion: Int, payload: JSONObject): Result<Unit> = runCatching {
+        require(base.startsWith("https://")) { "सुरक्षित HTTPS API URL आवश्यक आहे." }
+        require(employeeId.isNotBlank() && baseVersion > 0) { "कर्मचारी Profile पुन्हा लोड करा." }
+        val body = JSONObject(payload.toString()).put("baseVersion", baseVersion)
+        val conn = URL(base.trim().trimEnd('/') + "/api/employees/" + employeeId + "/history/" + kind).openConnection() as HttpURLConnection
+        conn.requestMethod = "POST"; conn.connectTimeout = 15000; conn.readTimeout = 30000; conn.doOutput = true
+        conn.setRequestProperty("Authorization", "Bearer " + token); conn.setRequestProperty("Content-Type", "application/json")
+        conn.outputStream.use { it.write(body.toString().toByteArray(StandardCharsets.UTF_8)) }
+        try {
+            val code = conn.responseCode
+            val response = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() } ?: "{}"
+            val json = JSONObject(response)
+            if (code !in 200..299 || !json.optBoolean("created")) throw IllegalStateException(json.optString("error", "History API failed."))
         } finally { conn.disconnect() }
     }
 
@@ -703,6 +744,7 @@ private fun EmployeeCreateScreen(loading: Boolean, error: String, onBack: () -> 
         Text("नवीन कर्मचारी नोंदणी", color = Gold, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         Text("तारीख YYYY-MM-DD आणि वेतन प्रभावी महिना YYYY-MM स्वरूपात भरा.", color = Muted, fontSize = 12.sp)
         Button(onClick = onBack, colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Gold)) { Text("← Employee Master") }
+        Button(onClick = onAddHistory, colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)) { Text("+ Pay / Bank / Pension History") }
         OutlinedTextField(sevarth, { sevarth = it }, Modifier.fillMaxWidth(), label = { Text("Sevarth ID") }, singleLine = true)
         OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("कर्मचारी पूर्ण नाव (मराठी)") }, singleLine = true)
         OutlinedTextField(designation, { designation = it }, Modifier.fillMaxWidth(), label = { Text("Designation Code") }, singleLine = true)
@@ -724,7 +766,60 @@ private fun EmployeeCreateScreen(loading: Boolean, error: String, onBack: () -> 
     }
 }
 @Composable
-private fun EmployeeProfileScreen(profile: JSONObject?, loading: Boolean, error: String, onBack: () -> Unit) {
+private fun EmployeeHistoryEntryScreen(profile: JSONObject?, loading: Boolean, error: String, onBack: () -> Unit, onSave: (String, JSONObject) -> Unit) {
+    var kind by remember { mutableStateOf("pay") }
+    var date by remember { mutableStateOf("") }; var reason by remember { mutableStateOf("") }
+    var commission by remember { mutableStateOf("7TH_CPC") }; var basic by remember { mutableStateOf("") }
+    var grade by remember { mutableStateOf("") }; var level by remember { mutableStateOf("") }; var scale by remember { mutableStateOf("") }
+    var bank by remember { mutableStateOf("") }; var branch by remember { mutableStateOf("") }; var account by remember { mutableStateOf("") }; var ifsc by remember { mutableStateOf("") }
+    var pension by remember { mutableStateOf("GPF") }; var gpf by remember { mutableStateOf("") }; var dcps by remember { mutableStateOf("") }; var pran by remember { mutableStateOf("") }
+    Column(verticalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.fillMaxWidth()) {
+        Text("नवीन Service History", color = Gold, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Button(onClick = onBack, colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Gold)) { Text("← Profile") }
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            listOf("pay" to "Pay", "bank" to "Bank", "pension" to "Pension").forEach { (v,l) -> Button(onClick = { kind = v }, colors = ButtonDefaults.buttonColors(containerColor = if (kind == v) Gold else Ink, contentColor = if (kind == v) Navy else Color.White)) { Text(l) } }
+        }
+        OutlinedTextField(date, { date = it }, Modifier.fillMaxWidth(), label = { Text("प्रभावी दिनांक YYYY-MM-DD") }, singleLine = true)
+        if (kind == "pay") {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf("6TH_CPC" to "6th CPC", "7TH_CPC" to "7th CPC").forEach { (v,l) -> Button(onClick = { commission = v }, colors = ButtonDefaults.buttonColors(containerColor = if (commission == v) Gold else Ink, contentColor = if (commission == v) Navy else Color.White)) { Text(l) } } }
+            OutlinedTextField(basic, { basic = it.filter(Char::isDigit) }, Modifier.fillMaxWidth(), label = { Text("Basic Pay ₹") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+            if (commission == "6TH_CPC") OutlinedTextField(grade, { grade = it.filter(Char::isDigit) }, Modifier.fillMaxWidth(), label = { Text("Grade Pay ₹") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+            if (commission == "7TH_CPC") OutlinedTextField(level, { level = it }, Modifier.fillMaxWidth(), label = { Text("Pay Level") }, singleLine = true)
+            OutlinedTextField(scale, { scale = it }, Modifier.fillMaxWidth(), label = { Text("Pay Scale (optional)") }, singleLine = true)
+        } else if (kind == "bank") {
+            OutlinedTextField(bank, { bank = it }, Modifier.fillMaxWidth(), label = { Text("Bank Name") })
+            OutlinedTextField(branch, { branch = it }, Modifier.fillMaxWidth(), label = { Text("Branch Name") })
+            OutlinedTextField(account, { account = it.filter(Char::isDigit).take(24) }, Modifier.fillMaxWidth(), label = { Text("Account Number (encrypted by server)") }, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword))
+            OutlinedTextField(ifsc, { ifsc = it.uppercase().take(11) }, Modifier.fillMaxWidth(), label = { Text("IFSC") }, singleLine = true)
+            Text("खाते क्रमांक Server वर encrypted स्वरूपात साठवला जाईल.", color = Muted, fontSize = 11.sp)
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { listOf("GPF","DCPS","NPS","NOT_APPLICABLE").forEach { v -> Button(onClick = { pension = v }, colors = ButtonDefaults.buttonColors(containerColor = if (pension == v) Gold else Ink, contentColor = if (pension == v) Navy else Color.White)) { Text(v) } } }
+            if (pension == "GPF") OutlinedTextField(gpf, { gpf = it }, Modifier.fillMaxWidth(), label = { Text("GPF Account") }, visualTransformation = PasswordVisualTransformation())
+            if (pension == "DCPS") OutlinedTextField(dcps, { dcps = it }, Modifier.fillMaxWidth(), label = { Text("DCPS Account") }, visualTransformation = PasswordVisualTransformation())
+            if (pension == "NPS") OutlinedTextField(pran, { pran = it }, Modifier.fillMaxWidth(), label = { Text("PRAN") }, visualTransformation = PasswordVisualTransformation())
+        }
+        OutlinedTextField(reason, { reason = it }, Modifier.fillMaxWidth(), label = { Text("बदलाचे कारण (किमान 3 अक्षरे)") }, minLines = 2)
+        if (error.isNotBlank()) Text(error, color = Color(0xFFFF8A80), fontSize = 12.sp)
+        val validDate = date.matches(Regex("^\\d{4}-\\d{2}-\\d{2}$"))
+        val valid = when (kind) {
+            "pay" -> basic.toIntOrNull() != null && (commission == "7TH_CPC" && level.isNotBlank() || commission == "6TH_CPC" && grade.toIntOrNull() != null)
+            "bank" -> bank.isNotBlank() && branch.isNotBlank() && account.matches(Regex("^\\d{6,24}$")) && ifsc.matches(Regex("^[A-Z]{4}0[A-Z0-9]{6}$"))
+            else -> pension == "NOT_APPLICABLE" || (pension == "GPF" && gpf.isNotBlank()) || (pension == "DCPS" && dcps.isNotBlank()) || (pension == "NPS" && pran.isNotBlank())
+        }
+        Button(onClick = {
+            val payload = JSONObject().put("effectiveFrom", date.trim()).put("reason", reason.trim())
+            when (kind) {
+                "pay" -> payload.put("payCommission", commission).put("basicPay", basic.toInt()).put("gradePay", if (commission == "6TH_CPC") grade.toInt() else JSONObject.NULL).put("payLevel", level.ifBlank { JSONObject.NULL }).put("payScale", scale)
+                "bank" -> payload.put("bankName", bank.trim()).put("branchName", branch.trim()).put("accountNumber", account).put("ifsc", ifsc)
+                else -> payload.put("pensionType", pension).put("gpfAccount", gpf.ifBlank { JSONObject.NULL }).put("dcpsAccount", dcps.ifBlank { JSONObject.NULL }).put("pran", pran.ifBlank { JSONObject.NULL })
+            }
+            onSave(kind, payload)
+        }, enabled = !loading && validDate && reason.trim().length >= 3 && valid, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)) { Text(if (loading) "जतन होत आहे..." else "History जतन करा", fontWeight = FontWeight.Bold) }
+    }
+}
+
+@Composable
+private fun EmployeeProfileScreen(profile: JSONObject?, loading: Boolean, error: String, onBack: () -> Unit, onAddHistory: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
         Text("कर्मचारी Profile", color = Gold, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         Button(onClick = onBack, colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Gold)) { Text("← Employee Master") }
