@@ -77,3 +77,37 @@
     margin-bottom: 0 !important;
   }
 }
+
+/* Approved Salary Bill Reference Design — visual layout only; payroll values remain server-derived. */
+.salary-pdf-head{position:relative;text-align:center;margin:0 0 3mm!important;padding:0 14mm 2mm!important;border-bottom:1px solid #24364f}
+.salary-pdf-title{font-size:13pt!important;font-weight:800!important;margin:0 0 1mm!important}
+.salary-pdf-title span{right:-11mm!important;top:-1mm;border:1px solid #24364f;background:#e9eef7;padding:2mm 3mm;font-size:8pt!important}
+.salary-pdf-school{display:block!important;border:0!important;padding:0!important;text-align:center;font-size:10pt!important;font-weight:800!important}
+.salary-pdf-period{font-size:8pt!important;line-height:1.35;text-align:center;margin-top:1mm!important;color:#222}
+.salary-pdf-table{font-size:7.1pt!important;table-layout:fixed!important}
+.salary-pdf-table th,.salary-pdf-table td{padding:1.45mm .65mm!important;border:.45pt solid #596675!important;vertical-align:middle!important}
+.salary-pdf-table th{background:#f4f1e7!important;color:#111!important}
+.salary-pdf-table tfoot th{background:#e7edf7!important;font-weight:800!important}
+.salary-pdf-table .salary-person{text-align:left!important;font-weight:600!important}
+.salary-strong{font-weight:800!important}
+.salary-kirda{display:grid!important;grid-template-columns:1fr 1fr!important;gap:7mm!important;margin-top:4mm!important;align-items:start!important}
+.salary-kirda-part{min-width:0!important}
+.salary-kirda-part h4{font-size:8pt!important;text-align:center!important;margin:0 0 1.5mm!important;line-height:1.3}
+.salary-kirda-part table{width:100%!important;min-width:0!important;table-layout:fixed!important;border-collapse:collapse!important;font-size:7.1pt!important}
+.salary-kirda-part th,.salary-kirda-part td{border:.45pt solid #596675!important;padding:1.25mm 1mm!important;text-align:center!important;vertical-align:middle!important}
+.salary-kirda-part td:first-child{text-align:left!important}
+.salary-kirda-part td:last-child,.salary-kirda-part tfoot th:last-child{text-align:right!important;font-weight:700!important}
+.salary-kirda-part tfoot th{background:#e7edf7!important;font-weight:800!important}
+.salary-pdf-footer{margin-top:3mm!important;font-size:6.5pt!important}
+.salary-deduction-table{font-size:7.2pt!important;margin-top:2mm!important}
+.salary-deduction-table th,.salary-deduction-table td{padding:2mm .8mm!important;text-align:center!important}
+.salary-deduction-table tfoot th{background:#e7edf7!important}
+.salary-note{border:1px solid #aab3bf!important;margin-top:4mm!important;min-height:38mm!important;padding:2.5mm 3mm!important;font-size:8pt!important}
+.salary-note p{min-height:29mm!important;margin:1mm 0 0!important}
+@media screen and (max-width:850px){.salary-print-preview{display:block!important;overflow:hidden!important;padding:8px!important}.salary-print-page{zoom:calc((100vw - 105px)/1046px);margin:0 0 10px!important}.salary-print-page:last-child{margin-bottom:0!important}}
+@media print{
+ .salary-print-page{width:277mm!important;height:190mm!important;min-width:277mm!important;max-width:277mm!important;padding:5mm 5.5mm!important;overflow:hidden!important}
+ .salary-pdf-head{margin-bottom:3mm!important}
+ .salary-kirda{grid-template-columns:1fr 1fr!important;gap:7mm!important}
+ .salary-pdf-table,.salary-kirda-part table{width:100%!important;min-width:0!important;table-layout:fixed!important}
+}
