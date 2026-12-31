@@ -859,7 +859,7 @@ private fun EmployeeMasterScreen(
                 if (filtersExpanded) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text("कर्मचारी स्थिती", color = Muted, fontSize = 10.sp, modifier = Modifier.weight(1f))
-                        TextButton(onClick = { onStatusChange("ACTIVE"); onDepartmentChange("ALL"); onEmployeeClassFilterChange("ALL"); onDesignationFilterChange("ALL"); onQueryChange("") }) { Text("Reset all", color = Gold, fontSize = 10.sp) }
+                        Premium3DButton("↺ Reset", palette = "blue") { onStatusChange("ACTIVE"); onDepartmentChange("ALL"); onEmployeeClassFilterChange("ALL"); onDesignationFilterChange("ALL"); onQueryChange("") }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         listOf("ACTIVE" to "कार्यरत", "RETIRED" to "सेवानिवृत्त", "RELEASED" to "सेवामुक्त", "ALL" to "सर्व").forEach { (v,l) -> EmployeeFilterPill(l, status == v, Modifier.weight(1f)) { onStatusChange(v) } }
@@ -878,6 +878,10 @@ private fun EmployeeMasterScreen(
                             EmployeeFilterPill("सर्व पदे", designationFilter == "ALL") { onDesignationFilterChange("ALL") }
                             designations.forEach { v -> EmployeeFilterPill(v, designationFilter == v) { onDesignationFilterChange(v) } }
                         }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Premium3DButton("✓ फिल्टर लागू करा", modifier = Modifier.weight(1f), palette = "green") { filtersExpanded = false }
+                        Premium3DButton("फिल्टर बंद करा", modifier = Modifier.weight(1f), palette = "blue") { filtersExpanded = false }
                     }
                 }
             }
