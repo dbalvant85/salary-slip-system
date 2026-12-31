@@ -97,7 +97,7 @@ fun MonthlySalaryBillScreen(apiBase: String, token: String, onBack: () -> Unit) 
                 MonthlySummary("कपात", data.deductions, Modifier.weight(1f))
                 MonthlySummary("Net Salary", data.net, Modifier.weight(1f))
             }
-            Text("कर्मचारी तपशील (\${data.lines.size})", color = MonthlyGold, fontWeight = FontWeight.Bold)
+            Text("कर्मचारी तपशील (${data.lines.size})", color = MonthlyGold, fontWeight = FontWeight.Bold)
             LazyColumn(Modifier.fillMaxWidth().height(390.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 items(data.lines, key = { it.id }) { line ->
                     Card(
@@ -106,21 +106,21 @@ fun MonthlySalaryBillScreen(apiBase: String, token: String, onBack: () -> Unit) 
                     ) {
                         Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Text("\${line.order}. \${line.name}", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                                Text("₹\${monthlyMoney(line.net)}", color = MonthlyGold, fontWeight = FontWeight.ExtraBold)
+                                Text("${line.order}. ${line.name}", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                Text("₹${monthlyMoney(line.net)}", color = MonthlyGold, fontWeight = FontWeight.ExtraBold)
                             }
                             Text(line.designation, color = MonthlyMuted, fontSize = 11.sp)
-                            Text("Basic ₹\${monthlyMoney(line.basic)} | Grade Pay ₹\${monthlyMoney(line.grade)}", color = MonthlyMuted, fontSize = 11.sp)
-                            Text("DA ₹\${monthlyMoney(line.da)} | HRA ₹\${monthlyMoney(line.hra)} | TA ₹\${monthlyMoney(line.ta)}", color = MonthlyMuted, fontSize = 11.sp)
-                            Text("Gross ₹\${monthlyMoney(line.gross)}", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-                            Text("GPF ₹\${monthlyMoney(line.gpf)} | NDST ₹\${monthlyMoney(line.ndst)} | DCPS/NPS ₹\${monthlyMoney(line.dcps)}", color = MonthlyMuted, fontSize = 11.sp)
-                            Text("PT ₹\${monthlyMoney(line.pt)} | Insurance ₹\${monthlyMoney(line.insurance)} | इतर ₹\${monthlyMoney(line.other)}", color = MonthlyMuted, fontSize = 11.sp)
-                            Text("एकूण कपात ₹\${monthlyMoney(line.deductions)} | Net ₹\${monthlyMoney(line.net)}", color = MonthlyGold, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            Text("Basic ₹${monthlyMoney(line.basic)} | Grade Pay ₹${monthlyMoney(line.grade)}", color = MonthlyMuted, fontSize = 11.sp)
+                            Text("DA ₹${monthlyMoney(line.da)} | HRA ₹${monthlyMoney(line.hra)} | TA ₹${monthlyMoney(line.ta)}", color = MonthlyMuted, fontSize = 11.sp)
+                            Text("Gross ₹${monthlyMoney(line.gross)}", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                            Text("GPF ₹${monthlyMoney(line.gpf)} | NDST ₹${monthlyMoney(line.ndst)} | DCPS/NPS ₹${monthlyMoney(line.dcps)}", color = MonthlyMuted, fontSize = 11.sp)
+                            Text("PT ₹${monthlyMoney(line.pt)} | Insurance ₹${monthlyMoney(line.insurance)} | इतर ₹${monthlyMoney(line.other)}", color = MonthlyMuted, fontSize = 11.sp)
+                            Text("एकूण कपात ₹${monthlyMoney(line.deductions)} | Net ₹${monthlyMoney(line.net)}", color = MonthlyGold, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                         }
                     }
                 }
             }
-            Text("RTGS ₹\${monthlyMoney(data.rtgs)} | Cheque/NDST ₹\${monthlyMoney(data.cheque)}", color = MonthlyMuted, fontSize = 12.sp)
+            Text("RTGS ₹${monthlyMoney(data.rtgs)} | Cheque/NDST ₹${monthlyMoney(data.cheque)}", color = MonthlyMuted, fontSize = 12.sp)
             Button(
                 onClick = {
                     saving = true; error = ""; info = "Draft Bill जतन करत आहे..."
@@ -149,7 +149,7 @@ private fun MonthlySummary(label: String, amount: Int, modifier: Modifier = Modi
     Card(modifier, shape = RoundedCornerShape(11.dp), colors = CardDefaults.cardColors(containerColor = MonthlyInk)) {
         Column(Modifier.fillMaxWidth().padding(7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(label, color = MonthlyMuted, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
-            Text("₹\${monthlyMoney(amount)}", color = MonthlyGold, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+            Text("₹${monthlyMoney(amount)}", color = MonthlyGold, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
         }
     }
 }
