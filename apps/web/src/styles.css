@@ -303,3 +303,27 @@
  .salary-print-page:not(.salary-page-one) .salary-deduction-table th,
  .salary-print-page:not(.salary-page-one) .salary-deduction-table td{font-size:9.2pt!important}
 }
+
+/* Precisely scoped approved ledger cell padding/alignment only. */
+.salary-page-one .salary-kirda-part:first-child table th:first-child,
+.salary-page-one .salary-kirda-part:first-child table td:first-child{
+ padding-left:10pt!important;
+}
+.salary-page-one .salary-kirda-part:first-child table th:last-child,
+.salary-page-one .salary-kirda-part:first-child table td:last-child{
+ text-align:right!important;
+ padding-right:10pt!important;
+ font-variant-numeric:tabular-nums!important;
+}
+.salary-page-one .salary-kirda-part:last-child table th:first-child,
+.salary-page-one .salary-kirda-part:last-child table td:first-child{
+ text-align:left!important;
+ padding-left:10pt!important;
+}
+.salary-page-one .salary-kirda-part:last-child table th:last-child,
+.salary-page-one .salary-kirda-part:last-child table td:last-child{
+ text-align:right!important;
+ padding-right:10pt!important;
+ font-variant-numeric:tabular-nums!important;
+ white-space:nowrap!important;
+}
