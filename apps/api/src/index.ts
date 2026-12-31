@@ -1235,9 +1235,18 @@ export default {
     }
   }
   if (url.pathname === "/api/employees" && request.method === "GET") {
-    const today = new Date().toISOString().slice(0,10);
-    await env.DB.prepare("UPDATE employees SET status=CASE WHEN retirement_date<=?1 THEN 'RETIRED' ELSE 'ACTIVE' END,updated_at=?2,row_version=row_version+1 WHERE status IN ('ACTIVE','RETIRED') AND retirement_date IS NOT NULL AND status<>CASE WHEN retirement_date<=?1 THEN 'RETIRED' ELSE 'ACTIVE' END")
-      .bind(today,new Date().toISOString()).run();
+    const today = new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+    const retirementRows = await env.DB.prepare("SELECT id,date_of_birth,employee_class,retirement_date,status FROM employees WHERE status IN ('ACTIVE','RETIRED')").all<{id:string;date_of_birth:string;employee_class:EmployeeClass;retirement_date:string|null;status:string}>();
+    const retirementUpdates:D1PreparedStatement[]=[];
+    const now = new Date().toISOString();
+    for (const employee of retirementRows.results??[]) {
+      const calculated = calculateRetirementDate(employee.date_of_birth,employee.employee_class);
+      const nextStatus = calculated <= today ? 'RETIRED' : 'ACTIVE';
+      if (employee.retirement_date !== calculated || employee.status !== nextStatus) {
+        retirementUpdates.push(env.DB.prepare("UPDATE employees SET retirement_date=?1,status=?2,updated_at=?3,row_version=row_version+1 WHERE id=?4 AND status IN ('ACTIVE','RETIRED')").bind(calculated,nextStatus,now,employee.id));
+      }
+    }
+    if (retirementUpdates.length) await env.DB.batch(retirementUpdates);
     const department = url.searchParams.get("department");
     const status = url.searchParams.get("status") ?? "ACTIVE";
     if (department && !["PRIMARY","SECONDARY"].includes(department)) return json({error:"Invalid department"},400);
