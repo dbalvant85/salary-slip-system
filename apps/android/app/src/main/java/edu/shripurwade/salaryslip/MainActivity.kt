@@ -539,7 +539,7 @@ private fun DashboardHome(
                     ModuleTile("⇄", "Difference\nBill", Color(0xFFE1C5F0), Color(0xFF7615B6), onDifference, Modifier.weight(1f))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ModuleTile("$", "Pay Profile\nSetup", Color(0xFFF8DDAA), Color(0xFFB96A08), onPay, Modifier.weight(1f))
+                    ModuleTile("₹", "Pay Profile\nSetup", Color(0xFFF8DDAA), Color(0xFFB96A08), onPay, Modifier.weight(1f))
                     ModuleTile("▤", "Reports &\nHistory", Color(0xFFBDECE6), Color(0xFF087C75), onReports, Modifier.weight(1f))
                     ModuleTile("⚙", "Settings &\nBackup", Color(0xFFF3C4D6), Color(0xFFB51D58), onBackup, Modifier.weight(1f))
                 }
@@ -565,7 +565,7 @@ private fun DashboardHome(
             Modifier.fillMaxWidth().background(ink, RoundedCornerShape(20.dp)).border(2.dp, gold, RoundedCornerShape(20.dp)).padding(8.dp),
             horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically
         ) {
-            listOf("⌂\nHome", "♙\nEmployees", "$\nSalary", "▤\nReports", "⚙\nSettings").forEachIndexed { index, label ->
+            listOf("⌂\nHome", "♙\nEmployees", "₹\nSalary", "▤\nReports", "⚙\nSettings").forEachIndexed { index, label ->
                 Text(label, color = if (index == 0) Color(0xFFFFD36A) else Color.White, fontWeight = FontWeight.Bold,
                     fontSize = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     modifier = Modifier.clickable { when(index) { 1 -> onEmployees(); 2 -> onSalary(); 3 -> onReports(); 4 -> onBackup() } }.padding(5.dp))
