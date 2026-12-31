@@ -111,3 +111,8 @@
  .salary-kirda{grid-template-columns:1fr 1fr!important;gap:7mm!important}
  .salary-pdf-table,.salary-kirda-part table{width:100%!important;min-width:0!important;table-layout:fixed!important}
 }
+
+/* PDF page footer must not inherit the application's global 25px footer padding.
+   That padding inflated scrollHeight and kept the A4 capacity check permanently false. */
+.salary-print-page .salary-pdf-footer{padding:0!important;margin:3mm 0 0!important;line-height:1.2!important;min-height:0!important;height:auto!important}
+@media print{.salary-print-page .salary-pdf-footer{padding:0!important;margin:3mm 0 0!important}}
