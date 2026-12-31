@@ -5,6 +5,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
@@ -24,6 +26,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.charset.StandardCharsets
 import java.util.Locale
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 
 private val MonthlyNavy = Color(0xFF101D3A)
 private val MonthlyInk = Color(0xFF172B4A)
@@ -49,7 +53,11 @@ private data class MonthlyPreviewUi(
 
 @Composable
 fun MonthlySalaryBillScreen(apiBase: String, token: String, onBack: () -> Unit) {
-    var month by remember { mutableStateOf(java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM"))) }
+    var selectedYear by remember { mutableIntStateOf(LocalDate.now().year) }
+    var selectedMonth by remember { mutableIntStateOf(LocalDate.now().monthValue) }
+    var monthPickerOpen by remember { mutableStateOf(false) }
+    val month = String.format(Locale.US, "%04d-%02d", selectedYear, selectedMonth)
+    val monthLabel = LocalDate.of(selectedYear, selectedMonth, 1).format(DateTimeFormatter.ofPattern("MMM-yyyy", Locale.ENGLISH))
     var department by remember { mutableStateOf("PRIMARY") }
     var loading by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
@@ -63,13 +71,47 @@ fun MonthlySalaryBillScreen(apiBase: String, token: String, onBack: () -> Unit) 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(11.dp)) {
         Text("Monthly Salary Bill", color = MonthlyGold, fontWeight = FontWeight.Bold, fontSize = 21.sp)
         Text("Central API आणि अधिकृत Shared Payroll Core द्वारे गणना.", color = MonthlyMuted, fontSize = 12.sp)
-        OutlinedTextField(
-            value = month,
-            onValueChange = { month = it.filter { c -> c.isDigit() || c == '-' }.take(7); preview = null; draftId = ""; error = "" },
-            modifier = Modifier.fillMaxWidth(), label = { Text("वेतन महिना (YYYY-MM)") },
-            placeholder = { Text("2027-01") }, singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-        )
+        OutlinedButton(
+            onClick = { monthPickerOpen = true },
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
+        ) {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.Start) {
+                Text("वेतन महिना (MMM-YYYY)", color = MonthlyMuted, fontSize = 11.sp)
+                Text(monthLabel, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        if (monthPickerOpen) {
+            AlertDialog(
+                onDismissRequest = { monthPickerOpen = false },
+                containerColor = MonthlyInk,
+                titleContentColor = MonthlyGold,
+                textContentColor = MonthlyMuted,
+                title = { Text("वेतन महिना निवडा") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(onClick = { selectedYear = (selectedYear - 1).coerceAtLeast(2001) }, enabled = selectedYear > 2001) { Text("‹", color = MonthlyGold, fontSize = 24.sp) }
+                            Text(selectedYear.toString(), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                            TextButton(onClick = { selectedYear = (selectedYear + 1).coerceAtMost(2051) }, enabled = selectedYear < 2051) { Text("›", color = MonthlyGold, fontSize = 24.sp) }
+                        }
+                        LazyVerticalGrid(columns = GridCells.Fixed(3), modifier = Modifier.height(190.dp), verticalArrangement = Arrangement.spacedBy(6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(12) { index ->
+                                val monthNumber = index + 1
+                                val label = LocalDate.of(2000, monthNumber, 1).format(DateTimeFormatter.ofPattern("MMM", Locale.ENGLISH))
+                                val chosen = selectedMonth == monthNumber
+                                Button(
+                                    onClick = { selectedMonth = monthNumber; monthPickerOpen = false; preview = null; draftId = ""; error = ""; info = "निवडलेला महिना: ${label}-${selectedYear}" },
+                                    colors = ButtonDefaults.buttonColors(containerColor = if (chosen) MonthlyGold else MonthlyNavy, contentColor = if (chosen) MonthlyNavy else Color.White),
+                                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
+                                ) { Text(label, fontWeight = FontWeight.Bold) }
+                            }
+                        }
+                    }
+                },
+                confirmButton = { TextButton(onClick = { monthPickerOpen = false }) { Text("बंद करा", color = MonthlyGold) } }
+            )
+        }
         Text("विभाग", color = MonthlyMuted, fontWeight = FontWeight.SemiBold)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("PRIMARY" to "प्राथमिक", "SECONDARY" to "माध्यमिक").forEach { (code, label) ->
