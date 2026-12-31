@@ -754,59 +754,104 @@ private fun EmployeeMasterScreen(
     onRefresh: () -> Unit, onBack: () -> Unit,
     onOpenProfile: (EmployeeRecord) -> Unit
 ) {
-    val visible = employees.filter { employee ->
-        (department == "ALL" || employee.departmentCode == department) &&
-        (employeeClassFilter == "ALL" || employee.employeeClass == employeeClassFilter) &&
-        (designationFilter == "ALL" || employee.designation == designationFilter) &&
-        (query.isBlank() || employee.name.contains(query, true) || employee.sevarthId.contains(query, true))
+    val visible = employees.filter { e ->
+        (department == "ALL" || e.departmentCode == department) &&
+        (employeeClassFilter == "ALL" || e.employeeClass == employeeClassFilter) &&
+        (designationFilter == "ALL" || e.designation == designationFilter) &&
+        (query.isBlank() || e.name.contains(query, true) || e.sevarthId.contains(query, true))
     }
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-        Text("Employee Master", color = Gold, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        Text("Central Database मधील ${when(status) { "ACTIVE" -> "कार्यरत"; "RETIRED" -> "सेवानिवृत्त"; "RELEASED" -> "सेवामुक्त"; else -> "सर्व स्थिती" }} कर्मचारी", color = Muted, fontSize = 12.sp)
-        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            listOf("ACTIVE" to "कार्यरत", "RETIRED" to "सेवानिवृत्त", "RELEASED" to "सेवामुक्त", "ALL" to "सर्व").forEach { (value, label) ->
-                TextButton(onClick = { if (status != value) onStatusChange(value) }) { Text(if (status == value) "✓ $label" else label, color = if (status == value) Gold else Color.White, fontSize = 11.sp) }
+    val designations = employees.map { it.designation }.filter { it.isNotBlank() && it != "—" }.distinct().sorted()
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("EMPLOYEE DIRECTORY", color = Gold, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 2.sp)
+                Text("Employee Master", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
+                Text("कर्मचारी व्यवस्थापन • Central Database", color = Muted, fontSize = 12.sp)
             }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            listOf("ALL" to "सर्व", "PRIMARY" to "प्राथमिक", "SECONDARY" to "माध्यमिक").forEach { (value, label) ->
-                TextButton(onClick = { onDepartmentChange(value) }) {
-                    Text(if (department == value) "✓ " + label else label, color = if (department == value) Gold else Color.White)
-                }
+            Box(Modifier.background(Gold.copy(alpha = 0.14f), RoundedCornerShape(14.dp)).border(1.dp, Gold.copy(alpha = 0.45f), RoundedCornerShape(14.dp)).clickable(enabled = !loading, onClick = onRefresh).padding(horizontal = 13.dp, vertical = 11.dp)) {
+                Text(if (loading) "लोड..." else "↻", color = Gold, fontSize = 19.sp, fontWeight = FontWeight.Bold)
             }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-            listOf("ALL" to "सर्व वर्ग", "CLASS_3" to "वर्ग 3", "CLASS_4" to "वर्ग 4").forEach { (value, label) ->
-                TextButton(onClick = { onEmployeeClassFilterChange(value) }) { Text(if (employeeClassFilter == value) "✓ $label" else label, color = if (employeeClassFilter == value) Gold else Color.White, fontSize = 11.sp) }
-            }
-        }
-        val designations = employees.map { it.designation }.filter { it.isNotBlank() && it != "—" }.distinct().sorted()
-        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-            TextButton(onClick = { onDesignationFilterChange("ALL") }) { Text(if (designationFilter == "ALL") "✓ सर्व पदे" else "सर्व पदे", color = if (designationFilter == "ALL") Gold else Color.White, fontSize = 11.sp) }
-            designations.forEach { value -> TextButton(onClick = { onDesignationFilterChange(value) }) { Text(if (designationFilter == value) "✓ $value" else value, color = if (designationFilter == value) Gold else Color.White, fontSize = 11.sp) } }
         }
         OutlinedTextField(value = query, onValueChange = onQueryChange, modifier = Modifier.fillMaxWidth(),
-            label = { Text("नाव / Sevarth ID शोधा") }, singleLine = true)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = onRefresh, enabled = !loading, colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)) {
-                Text(if (loading) "लोड होत आहे..." else "↻ Refresh")
-            }
-            Button(onClick = onBack, colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Gold)) { Text("Dashboard") }
-            Button(onClick = { onOpenProfile(EmployeeRecord("__NEW__", "", "", "", "", "ACTIVE", "", 1)) }, colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)) { Text("+ कर्मचारी") }
-        }
-        if (error.isNotBlank()) Text(error, color = Color(0xFFFF8A80), fontSize = 12.sp)
-        Text(visible.size.toString() + " / " + employees.size + " कर्मचारी", color = Gold, fontWeight = FontWeight.Bold)
-        if (visible.isEmpty() && !loading) Text("नोंदी उपलब्ध नाहीत. API जोडणी आणि Employee Master Import तपासा.", color = Muted)
-        visible.forEach { employee ->
-            Card(modifier = Modifier.fillMaxWidth().clickable { onOpenProfile(employee) }, colors = CardDefaults.cardColors(containerColor = Ink), shape = RoundedCornerShape(14.dp)) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(employee.employeeOrder.toString() + ". " + employee.name, color = Color.White, fontWeight = FontWeight.Bold)
-                    Text("Sevarth ID: " + employee.sevarthId, color = Muted, fontSize = 12.sp)
-                    Text((if (employee.departmentCode == "PRIMARY") "प्राथमिक" else "माध्यमिक") + " • " + employee.designation + " • " + if (employee.employeeClass == "CLASS_4") "वर्ग 4" else "वर्ग 3", color = Gold, fontSize = 12.sp)
-                    Text(when(employee.status) { "RETIRED" -> "सेवानिवृत्त"; "RELEASED" -> "सेवामुक्त"; else -> "कार्यरत" }, color = Muted, fontSize = 11.sp)
+            label = { Text("नाव किंवा Sevarth ID शोधा") }, placeholder = { Text("Search employees...") },
+            singleLine = true, shape = RoundedCornerShape(16.dp))
+        Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF1B2B4B)), shape = RoundedCornerShape(18.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Gold.copy(alpha = 0.22f))) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("FILTERS", color = Gold, fontWeight = FontWeight.ExtraBold, fontSize = 11.sp, letterSpacing = 1.5.sp)
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = { onStatusChange("ACTIVE"); onDepartmentChange("ALL"); onEmployeeClassFilterChange("ALL"); onDesignationFilterChange("ALL"); onQueryChange("") }) { Text("Reset all", color = Muted, fontSize = 11.sp) }
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text("कर्मचारी स्थिती", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        listOf("ACTIVE" to "कार्यरत", "RETIRED" to "सेवानिवृत्त", "RELEASED" to "सेवामुक्त", "ALL" to "सर्व").forEach { (v,l) -> EmployeeFilterPill(l, status == v, Modifier.weight(1f)) { if(status != v) onStatusChange(v) } }
+                    }
+                }
+                Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.07f)))
+                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text("शाळा विभाग", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("ALL" to "सर्व", "PRIMARY" to "प्राथमिक", "SECONDARY" to "माध्यमिक").forEach { (v,l) -> EmployeeFilterPill(l, department == v, Modifier.weight(1f)) { onDepartmentChange(v) } }
+                    }
+                }
+                Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.07f)))
+                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text("कर्मचारी वर्ग", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("ALL" to "सर्व वर्ग", "CLASS_3" to "वर्ग 3", "CLASS_4" to "वर्ग 4").forEach { (v,l) -> EmployeeFilterPill(l, employeeClassFilter == v, Modifier.weight(1f)) { onEmployeeClassFilterChange(v) } }
+                    }
+                }
+                if (designations.isNotEmpty()) {
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.07f)))
+                    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Text("पद / DESIGNATION", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            EmployeeFilterPill("सर्व पदे", designationFilter == "ALL") { onDesignationFilterChange("ALL") }
+                            designations.forEach { v -> EmployeeFilterPill(v, designationFilter == v) { onDesignationFilterChange(v) } }
+                        }
+                    }
                 }
             }
         }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) { Text("कर्मचारी यादी", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold); Text("निवडलेल्या फिल्टरनुसार नोंदी", color = Muted, fontSize = 11.sp) }
+            Column(horizontalAlignment = Alignment.End) { Text(visible.size.toString(), color = Gold, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold); Text("of " + employees.size, color = Muted, fontSize = 10.sp) }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = onBack, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF263858), contentColor = Color.White), shape = RoundedCornerShape(13.dp)) { Text("Dashboard") }
+            Button(onClick = { onOpenProfile(EmployeeRecord("__NEW__", "", "", "", "", "ACTIVE", "", 1)) }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy), shape = RoundedCornerShape(13.dp)) { Text("+ नवीन कर्मचारी", fontWeight = FontWeight.Bold) }
+        }
+        if (error.isNotBlank()) Text(error, color = Color(0xFFFF8A80), fontSize = 12.sp)
+        if (visible.isEmpty() && !loading) {
+            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF1B2B4B)), shape = RoundedCornerShape(16.dp)) {
+                Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) { Text("⌕", color = Gold, fontSize = 32.sp); Text("कर्मचारी सापडले नाहीत", color = Color.White, fontWeight = FontWeight.Bold); Text("Filter किंवा Search बदलून पुन्हा प्रयत्न करा.", color = Muted, fontSize = 12.sp) }
+            }
+        }
+        visible.forEach { e ->
+            Card(modifier = Modifier.fillMaxWidth().clickable { onOpenProfile(e) }, colors = CardDefaults.cardColors(containerColor = Color(0xFF1B2B4B)), shape = RoundedCornerShape(16.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.07f))) {
+                Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Box(Modifier.size(42.dp).background(Gold.copy(alpha = 0.15f), RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) { Text(e.name.take(1).ifBlank { "क" }, color = Gold, fontSize = 19.sp, fontWeight = FontWeight.Bold) }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(e.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text("Sevarth ID: " + e.sevarthId, color = Muted, fontSize = 11.sp)
+                        Text((if (e.departmentCode == "PRIMARY") "प्राथमिक" else "माध्यमिक") + "  •  " + e.designation + "  •  " + if (e.employeeClass == "CLASS_4") "वर्ग 4" else "वर्ग 3", color = Gold, fontSize = 10.sp)
+                    }
+                    val stateLabel = when(e.status) { "RETIRED" -> "सेवानिवृत्त"; "RELEASED" -> "सेवामुक्त"; else -> "कार्यरत" }
+                    Box(Modifier.background(if(e.status == "ACTIVE") Color(0xFF1D6B50).copy(alpha = 0.25f) else Gold.copy(alpha = 0.12f), RoundedCornerShape(9.dp)).padding(horizontal = 8.dp, vertical = 5.dp)) { Text(stateLabel, color = if(e.status == "ACTIVE") Color(0xFF70D7A8) else Gold, fontSize = 9.sp, fontWeight = FontWeight.Bold) }
+                }
+            }
+        }
+        if (loading) Text("कर्मचारी माहिती लोड होत आहे...", color = Muted, fontSize = 11.sp)
+    }
+}
+
+@Composable
+private fun EmployeeFilterPill(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Box(modifier.clip(RoundedCornerShape(11.dp)).background(if (selected) Gold else Color(0xFF243654))
+        .border(1.dp, if (selected) Gold else Color.White.copy(alpha = 0.10f), RoundedCornerShape(11.dp))
+        .clickable(onClick = onClick).padding(horizontal = 9.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
+        Text((if (selected) "✓ " else "") + label, color = if (selected) Navy else Color(0xFFE3E9F3), fontSize = 10.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
     }
 }
 
