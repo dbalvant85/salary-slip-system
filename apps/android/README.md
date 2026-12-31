@@ -145,3 +145,14 @@ The uploaded `Salary_Slip_System_V1_64_113.html` is the authoritative functional
 - CI build and device validation are pending.
 - Still pending in Employee Master: edit workflow, pay/bank/pension history entry forms, lifecycle actions, and XLSX import/export. Do not mark Employee Master complete yet.
 
+
+## Android Pay / Bank / Pension History Entry — 2026-12-31
+
+- Added Profile action to open a new service-history entry screen with Pay, Bank and Pension sections.
+- Pay form supports 6th/7th CPC fields; Bank form validates account length and IFSC; Pension form supports GPF/DCPS/NPS/Not Applicable.
+- Writes use existing authenticated `POST /api/employees/:id/history/:kind` with employee `row_version`, effective date and reason. Server remains authoritative for validation, immutable chronology, encryption and audit.
+- Account identifiers are masked in the UI and sent only over HTTPS to the API for server-side encryption; never log or commit these values.
+- After save, Android reloads the employee profile from Central API.
+- Source commit: `756b15bbdc807451700fd5c5f668040762ef711b`.
+- CI and device testing are pending. Do not mark this workflow complete until both build and real-device/API validation pass.
+
