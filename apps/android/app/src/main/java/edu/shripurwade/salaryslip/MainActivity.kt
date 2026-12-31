@@ -382,7 +382,7 @@ class MainActivity : ComponentActivity() {
                                             }
                                         )
                                     } else if (activeScreen == "employee-profile") {
-                                        EmployeeProfileScreen(selectedEmployeeProfile, profileLoading, profileError, onBack = { activeScreen = "employees" }, onAddHistory = { employeeFormError = ""; activeScreen = "employee-history-add" }, onEdit = { employeeFormError = ""; activeScreen = "employee-edit" })
+                                        EmployeeProfileScreen(selectedEmployeeProfile, profileLoading, profileError, onBack = { activeScreen = "employees" }, onAddHistory = { employeeFormError = ""; activeScreen = "employee-history-add" }, onEdit = { employeeFormError = ""; activeScreen = "employee-edit" }, onLifecycle = { employeeFormError = ""; activeScreen = "employee-lifecycle" })
                                     } else if (activeScreen == "employee-edit") {
                                         EmployeeEditScreen(selectedEmployeeProfile, employeeSaving, employeeFormError, { activeScreen = "employee-profile" }) { payload ->
                                             employeeSaving = true
@@ -427,6 +427,25 @@ class MainActivity : ComponentActivity() {
                                                 }
                                             }
                                         )
+                                    } else if (activeScreen == "employee-lifecycle") {
+                                        EmployeeLifecycleScreen(selectedEmployeeProfile, employeeSaving, employeeFormError, { activeScreen = "employee-profile" }) { status, date, reason ->
+                                            employeeSaving = true
+                                            employeeFormError = ""
+                                            val emp = selectedEmployeeProfile?.optJSONObject("employee")
+                                            val id = emp?.optString("id").orEmpty()
+                                            val version = emp?.optInt("row_version", 0) ?: 0
+                                            lifecycleScope.launch {
+                                                val result = withContext(Dispatchers.IO) { updateEmployeeLifecycle(apiBase, token!!, id, version, status, date, reason) }
+                                                employeeSaving = false
+                                                result.onSuccess {
+                                                    profileLoading = true
+                                                    val refreshed = withContext(Dispatchers.IO) { fetchEmployeeProfile(apiBase, token!!, id) }
+                                                    profileLoading = false
+                                                    refreshed.onSuccess { selectedEmployeeProfile = it; activeScreen = "employee-profile" }
+                                                        .onFailure { employeeFormError = it.message ?: "Profile refresh अयशस्वी." }
+                                                }.onFailure { employeeFormError = it.message ?: "सेवा स्थिती बदलता आली नाही." }
+                                            }
+                                        }
                                     } else if (activeScreen == "employee-add") {
                                         EmployeeCreateScreen(employeeSaving, employeeFormError, { activeScreen = "employees" }) { payload ->
                                             employeeSaving = true
@@ -575,6 +594,23 @@ class MainActivity : ComponentActivity() {
                 val message = json.optString("error", if (code == 409) "कर्मचारी माहिती बदलली आहे. Profile पुन्हा उघडा." else "Employee update failed.")
                 throw IllegalStateException(message + if (detailText.isNotBlank()) ": " + detailText else "")
             }
+        } finally { conn.disconnect() }
+    }
+
+    private fun updateEmployeeLifecycle(base: String, token: String, employeeId: String, baseVersion: Int, status: String, effectiveDate: String, reason: String): Result<Unit> = runCatching {
+        require(base.startsWith("https://")) { "सुरक्षित HTTPS API URL आवश्यक आहे." }
+        require(employeeId.isNotBlank() && baseVersion > 0) { "कर्मचारी Profile पुन्हा लोड करा." }
+        require(status == "RETIRED" || status == "RELEASED") { "अवैध सेवा स्थिती." }
+        val body = JSONObject().put("baseVersion", baseVersion).put("status", status).put("effectiveDate", effectiveDate).put("reason", reason.trim())
+        val conn = URL(base.trim().trimEnd('/') + "/api/employees/" + employeeId + "/lifecycle").openConnection() as HttpURLConnection
+        conn.requestMethod = "POST"; conn.connectTimeout = 15000; conn.readTimeout = 30000; conn.doOutput = true
+        conn.setRequestProperty("Authorization", "Bearer " + token); conn.setRequestProperty("Content-Type", "application/json")
+        conn.outputStream.use { it.write(body.toString().toByteArray(StandardCharsets.UTF_8)) }
+        try {
+            val code = conn.responseCode
+            val response = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() } ?: "{}"
+            val json = JSONObject(response)
+            if (code !in 200..299 || !json.optBoolean("updated")) throw IllegalStateException(json.optString("error", "सेवा स्थिती बदल अयशस्वी."))
         } finally { conn.disconnect() }
     }
 
@@ -993,12 +1029,15 @@ private fun EmployeeHistoryEntryScreen(profile: JSONObject?, loading: Boolean, e
 }
 
 @Composable
-private fun EmployeeProfileScreen(profile: JSONObject?, loading: Boolean, error: String, onBack: () -> Unit, onAddHistory: () -> Unit, onEdit: () -> Unit) {
+private fun EmployeeProfileScreen(profile: JSONObject?, loading: Boolean, error: String, onBack: () -> Unit, onAddHistory: () -> Unit, onEdit: () -> Unit, onLifecycle: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
         Text("कर्मचारी Profile", color = Gold, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         Button(onClick = onBack, colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Gold)) { Text("← Employee Master") }
         Button(onClick = onEdit, colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)) { Text("✎ कर्मचारी माहिती संपादित करा") }
         Button(onClick = onAddHistory, colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Gold)) { Text("+ Pay / Bank / Pension History") }
+        if (profile?.optJSONObject("employee")?.optString("status") == "ACTIVE") {
+            Button(onClick = onLifecycle, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF7B3941), contentColor = Color.White)) { Text("सेवानिवृत्ती / सेवामुक्ती नोंदवा") }
+        }
         if (loading) Text("माहिती लोड होत आहे...", color = Muted)
         if (error.isNotBlank()) Text(error, color = Color(0xFFFF8A80))
         profile?.let { data ->
