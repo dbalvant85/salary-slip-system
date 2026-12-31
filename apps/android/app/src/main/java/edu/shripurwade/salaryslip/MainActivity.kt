@@ -650,6 +650,67 @@ private fun EmployeeMasterScreen(
 }
 
 @Composable
+private fun EmployeeProfileScreen(profile: JSONObject?, loading: Boolean, error: String, onBack: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+        Text("कर्मचारी Profile", color = Gold, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Button(onClick = onBack, colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Gold)) { Text("← Employee Master") }
+        if (loading) Text("माहिती लोड होत आहे...", color = Muted)
+        if (error.isNotBlank()) Text(error, color = Color(0xFFFF8A80))
+        profile?.let { data ->
+            val e = data.optJSONObject("employee")
+            if (e != null) {
+                Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Ink), shape = RoundedCornerShape(16.dp)) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text(e.optString("full_name_mr", "—"), color = Gold, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        ProfileLine("Sevarth ID", e.optString("sevarth_id", "—"))
+                        ProfileLine("कर्मचारी क्रमांक", e.optString("employee_order", "—"))
+                        ProfileLine("विभाग", e.optString("department_code", "—"))
+                        ProfileLine("पद", e.optString("designation_code", "—"))
+                        ProfileLine("वर्ग", e.optString("employee_class", "—"))
+                        ProfileLine("लिंग", e.optString("gender", "—"))
+                        ProfileLine("मोबाईल", e.optString("mobile", "—"))
+                        ProfileLine("जन्मतारीख", e.optString("date_of_birth", "—"))
+                        ProfileLine("नियुक्ती दिनांक", e.optString("appointment_date", "—"))
+                        ProfileLine("सेवा स्थिती", e.optString("status", "—"))
+                        ProfileLine("सेवानिवृत्ती दिनांक", e.optString("retirement_date", "—"))
+                    }
+                }
+                ProfileHistorySection("Pay History", data.optJSONArray("payHistory"), listOf("effective_from" to "प्रभावी दिनांक", "pay_commission" to "वेतन आयोग", "basic_pay" to "Basic Pay", "grade_pay" to "Grade Pay", "pay_level" to "Pay Level", "pay_scale" to "Pay Scale", "change_reason" to "बदलाचे कारण"))
+                ProfileHistorySection("Bank History", data.optJSONArray("bankHistory"), listOf("effective_from" to "प्रभावी दिनांक", "bank_name" to "बँक", "branch_name" to "शाखा", "ifsc" to "IFSC", "account_on_file" to "खाते तपशील उपलब्ध"))
+                ProfileHistorySection("Pension History", data.optJSONArray("pensionHistory"), listOf("effective_from" to "प्रभावी दिनांक", "pension_type" to "योजना", "has_gpf_account" to "GPF खाते", "has_dcps_account" to "DCPS खाते", "has_pran" to "PRAN उपलब्ध"))
+                ProfileHistorySection("Department Transfer History", data.optJSONArray("departmentHistory"), listOf("effective_date" to "दिनांक", "from_department_name" to "पूर्व विभाग", "to_department_name" to "नवीन विभाग", "transfer_reason" to "कारण"))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfileLine(label: String, value: String) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, color = Muted, fontSize = 12.sp)
+        Text(value.ifBlank { "—" }, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+@Composable
+private fun ProfileHistorySection(title: String, rows: org.json.JSONArray?, fields: List<Pair<String, String>>) {
+    Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Ink), shape = RoundedCornerShape(14.dp)) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text(title, color = Gold, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            if (rows == null || rows.length() == 0) Text("इतिहास उपलब्ध नाही.", color = Muted, fontSize = 12.sp)
+            else for (i in 0 until rows.length()) {
+                val item = rows.optJSONObject(i) ?: continue
+                fields.forEach { (key, label) ->
+                    val value = item.opt(key)
+                    if (value != null && value != JSONObject.NULL) ProfileLine(label, value.toString())
+                }
+                if (i < rows.length() - 1) Divider(color = Muted.copy(alpha = 0.25f))
+            }
+        }
+    }
+}
+
+@Composable
 private fun DashboardHome(
     totalEmployees: Int,
     primaryEmployees: Int,
