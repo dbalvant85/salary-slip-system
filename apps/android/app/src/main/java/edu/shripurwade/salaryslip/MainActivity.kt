@@ -490,9 +490,50 @@ class MainActivity : ComponentActivity() {
                         }
                         if (token == null || activeScreen == "backup") Text(message, color = Muted, fontSize = 12.sp)
                         if (activeScreen == "backup" || token == null) Text("Google Drive OAuth connection आणि encrypted backup status येथे दाखवला जाईल.", color = Muted, fontSize = 12.sp)
-                        Spacer(Modifier.weight(1f))
-                        if (token == null || activeScreen == "backup") Text("Package ID: edu.shripurwade.salaryslip", color = Muted, fontSize = 11.sp)
-                        if (token == null || activeScreen == "backup") Text("PIN किंवा session token logs/GitHub मध्ये साठवले जात नाहीत.", color = Muted, fontSize = 11.sp)
+                        if (token == null || activeScreen == "backup") Text("Package ID: edu.shripurwade.salaryslip", color = Muted, fontSize = 10.sp)
+                        if (token == null || activeScreen == "backup") Text("PIN किंवा session token logs/GitHub मध्ये साठवले जात नाहीत.", color = Muted, fontSize = 10.sp)
+                        if (token != null) {
+                            FixedBottomNavigation(
+                                selected = when (activeScreen) {
+                                    "employees", "employee-profile", "employee-edit", "employee-add", "employee-history-add", "employee-lifecycle" -> "employees"
+                                    "monthly", "difference", "pay" -> "salary"
+                                    "reports" -> "reports"
+                                    "backup" -> "settings"
+                                    else -> "home"
+                                },
+                                onSelect = { destination ->
+                                    when (destination) {
+                                        "employees" -> {
+                                            if (employees.isEmpty() && !employeeLoading) {
+                                                employeeLoading = true
+                                                lifecycleScope.launch {
+                                                    val result = withContext(Dispatchers.IO) { fetchEmployees(apiBase, token!!) }
+                                                    employeeLoading = false
+                                                    result.onSuccess { employees = it; employeeError = "" }.onFailure { employeeError = it.message ?: "कर्मचारी यादी मिळाली नाही." }
+                                                }
+                                            }
+                                            activeScreen = "employees"
+                                        }
+                                        "salary" -> activeScreen = "monthly"
+                                        "reports" -> activeScreen = "reports"
+                                        "settings" -> activeScreen = "backup"
+                                        else -> activeScreen = "home"
+                                    }
+                                }
+                            )
+                        }
+                    }
+                    if (showExitConfirmation) {
+                        PremiumConfirmDialog(
+                            title = "अॅप बंद करायचे आहे?",
+                            message = "तुम्हाला Salary Slip App मधून बाहेर पडायचे आहे का?",
+                            icon = "🚪",
+                            confirmLabel = "होय, बाहेर पडा",
+                            cancelLabel = "नाही, थांबा",
+                            confirmPalette = "red",
+                            onDismiss = { showExitConfirmation = false },
+                            onConfirm = { showExitConfirmation = false; this@MainActivity.finish() }
+                        )
                     }
                 }
             }
@@ -1326,6 +1367,36 @@ private fun savePayrollRate(base: String, token: String, salaryMonth: String, da
 }
 
 @Composable
+private fun FixedBottomNavigation(selected: String, onSelect: (String) -> Unit) {
+    val items = listOf(Triple("home", "⌂", "Home"), Triple("employees", "♙", "Employees"), Triple("salary", "₹", "Salary"), Triple("reports", "▤", "Reports"), Triple("settings", "⚙", "Settings"))
+    Row(Modifier.fillMaxWidth().shadow(9.dp, RoundedCornerShape(20.dp)).background(Color(0xFF18385F), RoundedCornerShape(20.dp)).border(2.dp, Color(0xFFD8B45A), RoundedCornerShape(20.dp)).padding(horizontal = 4.dp, vertical = 7.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+        items.forEach { (key, icon, label) ->
+            val active = selected == key
+            Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if (active) Color(0xFF2A4B70) else Color.Transparent).clickable { onSelect(key) }.padding(vertical = 5.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(icon, color = if (active) Color(0xFFFFD36A) else Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text(label, color = if (active) Color(0xFFFFD36A) else Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PremiumConfirmDialog(title: String, message: String, icon: String, confirmLabel: String, cancelLabel: String, confirmPalette: String = "gold", onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        val shape = RoundedCornerShape(28.dp)
+        Column(Modifier.fillMaxWidth(0.92f).shadow(22.dp, shape).clip(shape).background(Color(0xFFFFFEF6)).border(2.dp, Color(0xFFD8B45A), shape).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(15.dp)) {
+            Box(Modifier.size(78.dp).shadow(9.dp, RoundedCornerShape(22.dp)).background(Brush.verticalGradient(listOf(Color(0xFF65C7EE), Color(0xFF176A9F), Color(0xFF0B3D68))), RoundedCornerShape(22.dp)).border(2.dp, Color(0xFFE6D18A), RoundedCornerShape(22.dp)), contentAlignment = Alignment.Center) { Text(icon, fontSize = 34.sp) }
+            Text(title, color = Color(0xFF173452), fontSize = 23.sp, fontWeight = FontWeight.ExtraBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            Text(message, color = Color(0xFF52657A), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Premium3DButton(cancelLabel, modifier = Modifier.weight(1f), palette = "blue", onClick = onDismiss)
+                Premium3DButton(confirmLabel, modifier = Modifier.weight(1f), palette = confirmPalette, onClick = onConfirm)
+            }
+        }
+    }
+}
+
+@Composable
 private fun DashboardHome(
     totalEmployees: Int,
     primaryEmployees: Int,
@@ -1404,16 +1475,7 @@ private fun DashboardHome(
                 }
             }
         }
-        Row(
-            Modifier.fillMaxWidth().background(ink, RoundedCornerShape(20.dp)).border(2.dp, gold, RoundedCornerShape(20.dp)).padding(8.dp),
-            horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically
-        ) {
-            listOf("⌂\nHome", "♙\nEmployees", "₹\nSalary", "▤\nReports", "⚙\nSettings").forEachIndexed { index, label ->
-                Text(label, color = if (index == 0) Color(0xFFFFD36A) else Color.White, fontWeight = FontWeight.Bold,
-                    fontSize = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    modifier = Modifier.clickable { when(index) { 1 -> onEmployees(); 2 -> onSalary(); 3 -> onReports(); 4 -> onBackup() } }.padding(5.dp))
-            }
-        }
+
     }
 }
 
