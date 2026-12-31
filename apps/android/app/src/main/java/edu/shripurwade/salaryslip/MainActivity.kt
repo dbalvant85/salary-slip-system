@@ -308,9 +308,25 @@ class MainActivity : ComponentActivity() {
                                         modifier = Modifier.fillMaxWidth(),
                                         colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)
                                     ) { Text("Logout", fontWeight = FontWeight.Bold) }
+                                    } else if (activeScreen == "employees") {
+                                        EmployeeMasterScreen(
+                                            employees = employees, loading = employeeLoading, error = employeeError,
+                                            query = employeeQuery, onQueryChange = { employeeQuery = it },
+                                            department = employeeDepartment, onDepartmentChange = { employeeDepartment = it },
+                                            onRefresh = {
+                                                employeeLoading = true
+                                                lifecycleScope.launch {
+                                                    val result = withContext(Dispatchers.IO) { fetchEmployees(apiBase, token!!) }
+                                                    employeeLoading = false
+                                                    result.onSuccess { employees = it; employeeError = "" }
+                                                        .onFailure { employeeError = it.message ?: "कर्मचारी यादी मिळाली नाही." }
+                                                }
+                                            },
+                                            onBack = { activeScreen = "home" }
+                                        )
                                     } else {
-                                        Text(when (activeScreen) { "employees" -> "कर्मचारी मास्टर"; "pay" -> "Pay Profile Setup"; "monthly" -> "Monthly Salary Bill"; "difference" -> "Difference Bill"; else -> "Reports & PDF" }, color = Gold, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                                        Text("हे मॉड्यूल पुढील विकास टप्प्यात विद्यमान API आणि Payroll Core शी जोडले जाईल.", color = Muted, fontSize = 13.sp)
+                                        Text(when (activeScreen) { "pay" -> "Pay Profile Setup"; "monthly" -> "Monthly Salary Bill"; "difference" -> "Difference Bill"; else -> "Reports & PDF" }, color = Gold, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                                        Text("या विभागाची API जोडणी पुढील टप्प्यात केली जाईल. अपूर्ण सुविधा कार्यरत असल्याचा दावा केला जाणार नाही.", color = Muted, fontSize = 13.sp)
                                         Button(onClick = { activeScreen = "home" }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)) { Text("मुख्य Dashboard") }
                                     }
                                 }
@@ -526,8 +542,62 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+ 
+private data class EmployeeRecord(
+    val id: String, val name: String, val sevarthId: String,
+    val designation: String, val departmentCode: String,
+    val status: String, val employeeOrder: Int
+)
+
+@Composable
+private fun EmployeeMasterScreen(
+    employees: List<EmployeeRecord>, loading: Boolean, error: String,
+    query: String, onQueryChange: (String) -> Unit,
+    department: String, onDepartmentChange: (String) -> Unit,
+    onRefresh: () -> Unit, onBack: () -> Unit
+) {
+    val visible = employees.filter { employee ->
+        (department == "ALL" || employee.departmentCode == department) &&
+        (query.isBlank() || employee.name.contains(query, true) || employee.sevarthId.contains(query, true))
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+        Text("Employee Master", color = Gold, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text("Central Database मधील Active कर्मचारी", color = Muted, fontSize = 12.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            listOf("ALL" to "सर्व", "PRIMARY" to "प्राथमिक", "SECONDARY" to "माध्यमिक").forEach { (value, label) ->
+                TextButton(onClick = { onDepartmentChange(value) }) {
+                    Text(if (department == value) "✓ " + label else label, color = if (department == value) Gold else Color.White)
+                }
+            }
+        }
+        OutlinedTextField(value = query, onValueChange = onQueryChange, modifier = Modifier.fillMaxWidth(),
+            label = { Text("नाव / Sevarth ID शोधा") }, singleLine = true)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = onRefresh, enabled = !loading, colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)) {
+                Text(if (loading) "लोड होत आहे..." else "↻ Refresh")
+            }
+            Button(onClick = onBack, colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Gold)) { Text("Dashboard") }
+        }
+        if (error.isNotBlank()) Text(error, color = Color(0xFFFF8A80), fontSize = 12.sp)
+        Text(visible.size.toString() + " / " + employees.size + " Active कर्मचारी", color = Gold, fontWeight = FontWeight.Bold)
+        if (visible.isEmpty() && !loading) Text("नोंदी उपलब्ध नाहीत. API जोडणी आणि Employee Master Import तपासा.", color = Muted)
+        visible.forEach { employee ->
+            Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Ink), shape = RoundedCornerShape(14.dp)) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(employee.employeeOrder.toString() + ". " + employee.name, color = Color.White, fontWeight = FontWeight.Bold)
+                    Text("Sevarth ID: " + employee.sevarthId, color = Muted, fontSize = 12.sp)
+                    Text((if (employee.departmentCode == "PRIMARY") "प्राथमिक" else "माध्यमिक") + " • " + employee.designation, color = Gold, fontSize = 12.sp)
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun DashboardHome(
+    totalEmployees: Int,
+    primaryEmployees: Int,
+    secondaryEmployees: Int,
     onEmployees: () -> Unit,
     onSalary: () -> Unit,
     onDifference: () -> Unit,
@@ -558,11 +628,11 @@ private fun DashboardHome(
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SummaryTile("♙", "एकूण कर्मचारी", "—", "Active कर्मचारी", Color(0xFF4777A8), Modifier.weight(1f))
-            SummaryTile("P", "प्राथमिक", "—", "Active कर्मचारी", Color(0xFF2A9878), Modifier.weight(1f))
+            SummaryTile("♙", "एकूण कर्मचारी", totalEmployees.toString(), "Active कर्मचारी", Color(0xFF4777A8), Modifier.weight(1f))
+            SummaryTile("P", "प्राथमिक", primaryEmployees.toString(), "Active कर्मचारी", Color(0xFF2A9878), Modifier.weight(1f))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SummaryTile("S", "माध्यमिक", "—", "Active कर्मचारी", Color(0xFF8A61AE), Modifier.weight(1f))
+            SummaryTile("S", "माध्यमिक", secondaryEmployees.toString(), "Active कर्मचारी", Color(0xFF8A61AE), Modifier.weight(1f))
             SummaryTile("▤", "चालू महिन्याचे बिल", "स्थिती तपासा", "Monthly Salary Bill उघडा", Color(0xFFB78638), Modifier.weight(1f), onSalary)
         }
         Card(
