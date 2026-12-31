@@ -42,6 +42,14 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -1052,6 +1060,74 @@ private fun displayMonth(value: String): String = runCatching { java.time.YearMo
 
 private fun apiMonth(value: String): String? = runCatching { java.time.YearMonth.parse(value.trim(), java.time.format.DateTimeFormatter.ofPattern("MMM-uuuu", java.util.Locale.ENGLISH)).format(java.time.format.DateTimeFormatter.ofPattern("uuuu-MM")) }.getOrNull()
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DatePickerField(value: String, label: String, onValueChange: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val initial = remember(value) { runCatching { java.time.LocalDate.parse(apiDate(value) ?: "").atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli() }.getOrNull() }
+    val state = rememberDatePickerState(initialSelectedDateMillis = initial)
+    OutlinedTextField(
+        value = value, onValueChange = {}, readOnly = true, modifier = Modifier.fillMaxWidth().clickable { open = true },
+        label = { Text(label) }, placeholder = { Text("DD-MM-YYYY") },
+        trailingIcon = { Text("▦", color = Gold, modifier = Modifier.clickable { open = true }.padding(10.dp), fontSize = 20.sp) },
+        singleLine = true
+    )
+    if (open) DatePickerDialog(
+        onDismissRequest = { open = false },
+        confirmButton = { TextButton(onClick = {
+            state.selectedDateMillis?.let { millis ->
+                val date = java.time.Instant.ofEpochMilli(millis).atZone(java.time.ZoneOffset.UTC).toLocalDate()
+                onValueChange(date.format(java.time.format.DateTimeFormatter.ofPattern("dd-MM-uuuu")))
+            }
+            open = false
+        }) { Text("निवडा", color = Gold, fontWeight = FontWeight.Bold) } },
+        dismissButton = { TextButton(onClick = { open = false }) { Text("रद्द करा", color = Color.White) } },
+        colors = androidx.compose.material3.DatePickerDefaults.colors(containerColor = Ink)
+    ) { DatePicker(state = state, showModeToggle = true) }
+}
+
+@Composable
+private fun MonthYearPickerField(value: String, label: String, onValueChange: (String) -> Unit) {
+    val current = remember(value) { runCatching { java.time.YearMonth.parse(apiMonth(value) ?: "") }.getOrDefault(java.time.YearMonth.now()) }
+    var open by remember { mutableStateOf(false) }
+    var month by remember(open) { mutableIntStateOf(current.monthValue) }
+    var year by remember(open) { mutableIntStateOf(current.year) }
+    OutlinedTextField(
+        value = value, onValueChange = {}, readOnly = true, modifier = Modifier.fillMaxWidth().clickable { open = true },
+        label = { Text(label) }, placeholder = { Text("MMM-YYYY") },
+        trailingIcon = { Text("▦", color = Gold, modifier = Modifier.clickable { open = true }.padding(10.dp), fontSize = 20.sp) },
+        singleLine = true
+    )
+    if (open) AlertDialog(
+        onDismissRequest = { open = false },
+        containerColor = Ink,
+        title = { Text("महिना आणि वर्ष निवडा", color = Gold, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("वर्ष", color = Color.White, fontWeight = FontWeight.SemiBold)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    TextButton(onClick = { year = (year - 1).coerceAtLeast(1900) }) { Text("−", color = Gold, fontSize = 22.sp) }
+                    Text(year.toString(), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    TextButton(onClick = { year = (year + 1).coerceAtMost(2200) }) { Text("+", color = Gold, fontSize = 22.sp) }
+                }
+                Text("महिना", color = Color.White, fontWeight = FontWeight.SemiBold)
+                val months = listOf("Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec")
+                for (row in 0..3) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for (col in 0..2) {
+                        val m = row * 3 + col + 1
+                        Premium3DButton(months[m - 1], modifier = Modifier.weight(1f).height(38.dp), palette = if (month == m) "gold" else "blue", fontSize = 11.sp) { month = m }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = {
+            onValueChange(java.time.YearMonth.of(year, month).format(java.time.format.DateTimeFormatter.ofPattern("MMM-uuuu", java.util.Locale.ENGLISH)))
+            open = false
+        }) { Text("निवडा", color = Gold, fontWeight = FontWeight.Bold) } },
+        dismissButton = { TextButton(onClick = { open = false }) { Text("रद्द करा", color = Color.White) } }
+    )
+}
+
 @Composable
 private fun EmployeeCreateScreen(loading: Boolean, error: String, onBack: () -> Unit, onSave: (JSONObject) -> Unit) {
     var sevarth by remember { mutableStateOf("") }; var name by remember { mutableStateOf("") }; var designation by remember { mutableStateOf("") }
@@ -1072,9 +1148,9 @@ private fun EmployeeCreateScreen(loading: Boolean, error: String, onBack: () -> 
         OutlinedTextField(order, { order = it.filter(Char::isDigit).take(4) }, Modifier.fillMaxWidth(), label = { Text("विभागातील कर्मचारी क्रमांक") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
         OutlinedTextField(gender, { gender = it }, Modifier.fillMaxWidth(), label = { Text("लिंग (ऐच्छिक)") }, singleLine = true)
         OutlinedTextField(mobile, { mobile = it.filter(Char::isDigit).take(10) }, Modifier.fillMaxWidth(), label = { Text("मोबाईल (ऐच्छिक, 10 अंक)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone))
-        OutlinedTextField(dob, { dob = it }, Modifier.fillMaxWidth(), label = { Text("जन्मतारीख DD-MM-YYYY") }, placeholder = { Text("31-12-2026") }, singleLine = true)
-        OutlinedTextField(appointment, { appointment = it }, Modifier.fillMaxWidth(), label = { Text("नियुक्ती दिनांक DD-MM-YYYY") }, placeholder = { Text("31-12-2026") }, singleLine = true)
-        OutlinedTextField(salaryMonth, { salaryMonth = it }, Modifier.fillMaxWidth(), label = { Text("वेतन प्रभावी महिना YYYY-MM") }, singleLine = true)
+        DatePickerField(dob, "जन्मतारीख", { dob = it })
+        DatePickerField(appointment, "नियुक्ती दिनांक", { appointment = it })
+        MonthYearPickerField(salaryMonth, "वेतन प्रभावी महिना", { salaryMonth = it })
         if (error.isNotBlank()) Text(error, color = Color(0xFFFF8A80), fontSize = 12.sp)
         Button(onClick = {
             val payload = JSONObject().put("id", java.util.UUID.randomUUID().toString()).put("sevarthId", sevarth.trim()).put("fullNameMr", name.trim()).put("designationCode", designation.trim()).put("departmentCode", department).put("employeeClass", employeeClass).put("employeeOrder", order.toIntOrNull() ?: 0).put("gender", gender.trim().ifBlank { JSONObject.NULL }).put("mobile", mobile.trim().ifBlank { JSONObject.NULL }).put("dateOfBirth", apiDate(dob)).put("appointmentDate", apiDate(appointment)).put("salaryEffectiveMonth", apiMonth(salaryMonth)).put("status", "ACTIVE")
@@ -1109,9 +1185,9 @@ private fun EmployeeEditScreen(profile: JSONObject?, loading: Boolean, error: St
         }
         OutlinedTextField(gender, { gender = it }, Modifier.fillMaxWidth(), label = { Text("लिंग (ऐच्छिक)") }, singleLine = true)
         OutlinedTextField(mobile, { mobile = it.filter(Char::isDigit).take(10) }, Modifier.fillMaxWidth(), label = { Text("मोबाईल (ऐच्छिक, 10 अंक)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone))
-        OutlinedTextField(dob, { dob = it }, Modifier.fillMaxWidth(), label = { Text("जन्मतारीख DD-MM-YYYY") }, singleLine = true)
-        OutlinedTextField(appointment, { appointment = it }, Modifier.fillMaxWidth(), label = { Text("नियुक्ती दिनांक DD-MM-YYYY") }, singleLine = true)
-        OutlinedTextField(salaryMonth, { salaryMonth = it }, Modifier.fillMaxWidth(), label = { Text("वेतन प्रभावी महिना YYYY-MM") }, singleLine = true)
+        DatePickerField(dob, "जन्मतारीख", { dob = it })
+        DatePickerField(appointment, "नियुक्ती दिनांक", { appointment = it })
+        MonthYearPickerField(salaryMonth, "वेतन प्रभावी महिना", { salaryMonth = it })
         if (error.isNotBlank()) Text(error, color = Color(0xFFFF8A80), fontSize = 12.sp)
         val valid = employee != null && sevarth.isNotBlank() && name.isNotBlank() && designation.isNotBlank() &&
             employeeClass in listOf("CLASS_3", "CLASS_4") && apiDate(dob) != null &&
@@ -1148,7 +1224,7 @@ private fun EmployeeHistoryEntryScreen(profile: JSONObject?, loading: Boolean, e
         Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             listOf("pay" to "Pay", "bank" to "Bank", "pension" to "Pension").forEach { (v,l) -> Button(onClick = { kind = v }, colors = ButtonDefaults.buttonColors(containerColor = if (kind == v) Gold else Ink, contentColor = if (kind == v) Navy else Color.White)) { Text(l) } }
         }
-        OutlinedTextField(date, { date = it }, Modifier.fillMaxWidth(), label = { Text("प्रभावी दिनांक DD-MM-YYYY") }, placeholder = { Text("31-12-2026") }, singleLine = true)
+        DatePickerField(date, "प्रभावी दिनांक", { date = it })
         if (kind == "pay") {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf("6TH_CPC" to "6th CPC", "7TH_CPC" to "7th CPC").forEach { (v,l) -> Button(onClick = { commission = v }, colors = ButtonDefaults.buttonColors(containerColor = if (commission == v) Gold else Ink, contentColor = if (commission == v) Navy else Color.White)) { Text(l) } } }
             OutlinedTextField(basic, { basic = it.filter(Char::isDigit) }, Modifier.fillMaxWidth(), label = { Text("Basic Pay ₹") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
@@ -1208,7 +1284,7 @@ private fun EmployeeLifecycleScreen(profile: JSONObject?, loading: Boolean, erro
             Button(onClick = { status = "RETIRED" }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = if(status == "RETIRED") Gold else Ink, contentColor = if(status == "RETIRED") Navy else Color.White)) { Text("सेवानिवृत्त") }
             Button(onClick = { status = "RELEASED" }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = if(status == "RELEASED") Gold else Ink, contentColor = if(status == "RELEASED") Navy else Color.White)) { Text("सेवामुक्त") }
         }
-        OutlinedTextField(value = effectiveDate, onValueChange = { effectiveDate = it }, modifier = Modifier.fillMaxWidth(), label = { Text("प्रभावी दिनांक (DD-MM-YYYY)") }, placeholder = { Text("31-12-2026") }, singleLine = true, shape = RoundedCornerShape(12.dp))
+        DatePickerField(effectiveDate, "प्रभावी दिनांक", { effectiveDate = it })
         OutlinedTextField(value = reason, onValueChange = { reason = it }, modifier = Modifier.fillMaxWidth(), label = { Text("कारण (अनिवार्य)") }, placeholder = { Text("सेवानिवृत्ती / सेवामुक्तीचे कारण") }, minLines = 3, shape = RoundedCornerShape(12.dp))
         if (error.isNotBlank()) Text(error, color = Color(0xFFFF8A80), fontSize = 12.sp)
         Text("टीप: ही प्रक्रिया कर्मचारी स्थिती बदलते. एकदा जतन झाल्यावर कर्मचारी Active यादीत दिसणार नाही.", color = Muted, fontSize = 11.sp)
@@ -1371,7 +1447,7 @@ private fun PayProfileSetupScreen(apiBase: String, token: String, onBack: () -> 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Pay Profile Setup", color = Gold, fontWeight = FontWeight.Bold, fontSize = 21.sp)
         Text("DA, HRA, TA आणि Group Insurance चे प्रभावी दिनांकानुसार दर. जुने दर बदलण्याऐवजी नवीन effective date आवश्यक आहे.", color = Muted, fontSize = 12.sp)
-        OutlinedTextField(value = salaryMonth, onValueChange = { salaryMonth = it; exists = false }, modifier = Modifier.fillMaxWidth(), label = { Text("दर लागू होण्याचा महिना (MMM-YYYY)") }, singleLine = true)
+        MonthYearPickerField(salaryMonth, "दर लागू होण्याचा महिना", { salaryMonth = it; exists = false })
         Button(onClick = { loadRate() }, enabled = !loading && !saving, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Gold)) { Text(if (loading) "दर तपासत आहे..." else "या महिन्याचे लागू दर पाहा") }
         if (exists) {
             Text("हा दर संच आधीपासून अस्तित्वात आहे. ऐतिहासिक दर immutable आहेत.", color = Gold, fontSize = 12.sp)
