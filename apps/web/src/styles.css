@@ -60,3 +60,20 @@
  .salary-print-page{background:#fff!important;background-image:none!important}
  .salary-print-page .salary-income-table th,.salary-print-page .salary-deduction-table th,.salary-print-page .salary-kirda tfoot th,.salary-print-page .salary-kirda tfoot td{print-color-adjust:exact!important;-webkit-print-color-adjust:exact!important}
 }
+
+/* Mobile/tablet: fit the landscape PDF preview to the available screen width.
+   The underlying print page keeps its exact A4 landscape dimensions. */
+@media screen and (max-width: 850px) {
+  .salary-print-preview {
+    display: block !important;
+    overflow: hidden !important;
+    padding: 8px !important;
+  }
+  .salary-print-page {
+    zoom: calc((100vw - 105px) / 1046px);
+    margin: 0 0 10px 0 !important;
+  }
+  .salary-print-page:last-child {
+    margin-bottom: 0 !important;
+  }
+}
