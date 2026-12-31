@@ -1497,11 +1497,11 @@ private fun SummaryTile(icon: String, title: String, value: String, caption: Str
 
 @Composable
 private fun ModuleTile(icon: String, title: String, bg: Color, accent: Color, onClick: () -> Unit, modifier: Modifier) {
-    Card(modifier = modifier.height(112.dp).clickable { onClick() }.border(1.5.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(18.dp)),
-        shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = bg)) {
-        Column(Modifier.fillMaxSize().padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+    val shape = RoundedCornerShape(18.dp)
+    Box(modifier.height(112.dp).shadow(8.dp, shape).clip(shape).background(accent.copy(alpha = 0.92f), shape).border(1.6.dp, Color(0xFFFFE6A0), shape).clickable { onClick() }.padding(bottom = 4.dp)) {
+        Column(Modifier.fillMaxSize().clip(shape).background(Brush.verticalGradient(listOf(bg, bg.copy(red = bg.red * 0.88f, green = bg.green * 0.88f, blue = bg.blue * 0.88f), accent.copy(alpha = 0.78f)))).border(1.dp, Color.White.copy(alpha = 0.65f), shape).padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             Text(icon, color = accent, fontSize = 31.sp, fontWeight = FontWeight.ExtraBold)
-            Text(title, color = Color(0xFF19324E), fontWeight = FontWeight.ExtraBold, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            Text(title, color = Color(0xFF142544), fontWeight = FontWeight.ExtraBold, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         }
     }
 }
