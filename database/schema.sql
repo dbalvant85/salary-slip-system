@@ -19,6 +19,8 @@ CREATE TABLE employees (
   employee_class TEXT NOT NULL CHECK (employee_class IN ('CLASS_3','CLASS_4')),
   gender TEXT,
   mobile TEXT,
+  aadhaar_encrypted TEXT,
+  pan_encrypted TEXT,
   date_of_birth TEXT NOT NULL,
   appointment_date TEXT NOT NULL,
   salary_effective_month TEXT NOT NULL,
