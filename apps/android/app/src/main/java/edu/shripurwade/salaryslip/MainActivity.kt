@@ -107,6 +107,17 @@ class MainActivity : ComponentActivity() {
                 var employeeFormError by remember { mutableStateOf("") }
                 var message by remember { mutableStateOf(if (savedToken != null) "या डिव्हाइसवर encrypted session token उपलब्ध आहे. API वापरताना session validity तपासली जाईल." else "Administrator PIN वापरून लॉगिन करा.") }
 
+                LaunchedEffect(token, apiBase) {
+                    val activeToken = token
+                    if (activeToken != null && apiBase.startsWith("https://") && employees.isEmpty() && !employeeLoading) {
+                        employeeLoading = true
+                        val result = withContext(Dispatchers.IO) { fetchEmployees(apiBase, activeToken, "ACTIVE") }
+                        employeeLoading = false
+                        result.onSuccess { employees = it; employeeError = "" }
+                            .onFailure { employeeError = it.message ?: "Dashboard कर्मचारी संख्या मिळाली नाही." }
+                    }
+                }
+
                 BackHandler(enabled = token != null) {
                     when (activeScreen) {
                         "employee-edit", "employee-history-add", "employee-lifecycle" -> activeScreen = "employee-profile"
@@ -1451,8 +1462,7 @@ private fun DashboardHome(
             Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("☰", color = gold, fontSize = 25.sp, modifier = Modifier.clickable { onReports() })
                 Text("वेतन व्यवस्थापन", color = Color(0xFFFFC94D), fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
-                Text("☁ Backup", color = ink, fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.background(Color(0xFFFFF7DF), RoundedCornerShape(14.dp)).clickable { onBackup() }.padding(horizontal = 10.dp, vertical = 10.dp))
+                Premium3DButton("☁ Backup", palette = "gold", fontSize = 10.sp) { onBackup() }
                 Text("A", color = gold, fontWeight = FontWeight.Bold, fontSize = 20.sp,
                     modifier = Modifier.border(2.dp, gold, RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 7.dp))
             }
