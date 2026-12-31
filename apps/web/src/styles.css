@@ -116,3 +116,47 @@
    That padding inflated scrollHeight and kept the A4 capacity check permanently false. */
 .salary-print-page .salary-pdf-footer{padding:0!important;margin:3mm 0 0!important;line-height:1.2!important;min-height:0!important;height:auto!important}
 @media print{.salary-print-page .salary-pdf-footer{padding:0!important;margin:3mm 0 0!important}}
+
+/* Medium-school Page 1: keep both ledger tables equal-width and fit the 12-row roster. */
+.salary-page-one .salary-kirda{
+ display:grid!important;
+ grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;
+ gap:4mm!important;
+ width:100%!important;
+}
+.salary-page-one .salary-kirda-part{
+ display:block!important;
+ width:100%!important;
+ min-width:0!important;
+ max-width:100%!important;
+}
+.salary-page-one .salary-kirda-part table{
+ display:table!important;
+ width:100%!important;
+ min-width:0!important;
+ max-width:100%!important;
+ table-layout:fixed!important;
+}
+.salary-page-one .salary-pdf-table th,
+.salary-page-one .salary-pdf-table td{
+ padding:.72mm .45mm!important;
+ font-size:6.15pt!important;
+ line-height:1.08!important;
+}
+.salary-page-one .salary-pdf-head{margin-bottom:2mm!important}
+.salary-page-one .salary-pdf-title{font-size:11pt!important;margin-bottom:.8mm!important}
+.salary-page-one .salary-pdf-school{font-size:8pt!important}
+.salary-page-one .salary-pdf-period{font-size:6.8pt!important;line-height:1.15!important}
+.salary-page-one .salary-kirda{margin-top:2mm!important}
+.salary-page-one .salary-kirda-part h4{font-size:7pt!important;margin:0 0 .8mm!important;line-height:1.12!important}
+.salary-page-one .salary-kirda-part th,
+.salary-page-one .salary-kirda-part td{
+ padding:.7mm .55mm!important;
+ font-size:6.1pt!important;
+ line-height:1.08!important;
+ overflow-wrap:anywhere!important;
+}
+.salary-page-one .salary-pdf-footer{margin-top:1.5mm!important}
+@media print{
+ .salary-page-one .salary-kirda{grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;gap:4mm!important}
+}
