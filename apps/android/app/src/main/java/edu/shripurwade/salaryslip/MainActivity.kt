@@ -330,6 +330,8 @@ class MainActivity : ComponentActivity() {
                                         modifier = Modifier.fillMaxWidth(),
                                         colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)
                                     ) { Text("Logout", fontWeight = FontWeight.Bold) }
+                                    } else if (activeScreen == "pay") {
+                                        PayProfileSetupScreen(apiBase = apiBase, token = token!!, onBack = { activeScreen = "home" })
                                     } else if (activeScreen == "employees") {
                                         EmployeeMasterScreen(
                                             employees = employees, loading = employeeLoading, error = employeeError,
@@ -1122,6 +1124,115 @@ private fun ProfileHistorySection(title: String, rows: org.json.JSONArray?, fiel
 }
 
 @Composable
+private data class PayrollRateRecord(
+    val effectiveFrom: String, val daPercentBp: Int, val hraPercentBp: Int,
+    val taAmount: Int, val groupInsuranceAmount: Int
+)
+
+private fun PayProfileSetupScreen(apiBase: String, token: String, onBack: () -> Unit) {
+    var salaryMonth by remember { mutableStateOf(java.time.LocalDate.now().toString().take(7)) }
+    var daPercent by remember { mutableStateOf("") }
+    var hraPercent by remember { mutableStateOf("10") }
+    var taAmount by remember { mutableStateOf("1350") }
+    var insuranceAmount by remember { mutableStateOf("0") }
+    var loading by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+    var info by remember { mutableStateOf("महिन्याचे लागू दर तपासण्यासाठी महिना निवडा.") }
+    var exists by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    fun loadRate() {
+        if (!salaryMonth.matches(Regex("\\d{4}-(0[1-9]|1[0-2])"))) { error = "महिना YYYY-MM स्वरूपात भरा."; return }
+        loading = true; error = ""; info = "दर तपासत आहे..."
+        scope.launch {
+            val result = withContext(Dispatchers.IO) { fetchPayrollRate(apiBase, token, salaryMonth) }
+            loading = false
+            result.onSuccess { rate ->
+                if (rate == null) {
+                    exists = false
+                    info = "या महिन्यासाठी लागू दर सापडले नाहीत. नवीन दर संच तयार करू शकता."
+                } else {
+                    exists = true
+                    daPercent = "%.2f".format(java.util.Locale.US, rate.daPercentBp / 100.0)
+                    hraPercent = "%.2f".format(java.util.Locale.US, rate.hraPercentBp / 100.0)
+                    taAmount = rate.taAmount.toString()
+                    insuranceAmount = rate.groupInsuranceAmount.toString()
+                    info = "या महिन्यासाठी लागू दर संच मिळाला. प्रभावी दिनांक: " + rate.effectiveFrom + ". ऐतिहासिक दर immutable आहेत."
+                }
+            }.onFailure { error = it.message ?: "दर मिळवता आले नाहीत." }
+        }
+    }
+
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Pay Profile Setup", color = Gold, fontWeight = FontWeight.Bold, fontSize = 21.sp)
+        Text("DA, HRA, TA आणि Group Insurance चे प्रभावी दिनांकानुसार दर. जुने दर बदलण्याऐवजी नवीन effective date आवश्यक आहे.", color = Muted, fontSize = 12.sp)
+        OutlinedTextField(value = salaryMonth, onValueChange = { salaryMonth = it; exists = false }, modifier = Modifier.fillMaxWidth(), label = { Text("दर लागू होण्याचा महिना (YYYY-MM)") }, singleLine = true)
+        Button(onClick = { loadRate() }, enabled = !loading && !saving, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Gold)) { Text(if (loading) "दर तपासत आहे..." else "या महिन्याचे लागू दर पाहा") }
+        if (exists) {
+            Text("हा दर संच आधीपासून अस्तित्वात आहे. ऐतिहासिक दर immutable आहेत.", color = Gold, fontSize = 12.sp)
+        } else {
+            OutlinedTextField(value = daPercent, onValueChange = { daPercent = it.filter { ch -> ch.isDigit() || ch == '.' }.take(8) }, modifier = Modifier.fillMaxWidth(), label = { Text("DA दर (%)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+            OutlinedTextField(value = hraPercent, onValueChange = { hraPercent = it.filter { ch -> ch.isDigit() || ch == '.' }.take(8) }, modifier = Modifier.fillMaxWidth(), label = { Text("HRA दर (%)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+            OutlinedTextField(value = taAmount, onValueChange = { taAmount = it.filter(Char::isDigit).take(8) }, modifier = Modifier.fillMaxWidth(), label = { Text("TA रक्कम (₹)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+            OutlinedTextField(value = insuranceAmount, onValueChange = { insuranceAmount = it.filter(Char::isDigit).take(8) }, modifier = Modifier.fillMaxWidth(), label = { Text("Group Insurance (₹)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+            Button(onClick = {
+                val da = daPercent.toDoubleOrNull(); val hra = hraPercent.toDoubleOrNull()
+                val ta = taAmount.toIntOrNull(); val gi = insuranceAmount.toIntOrNull()
+                if (da == null || hra == null || ta == null || gi == null || da < 0 || hra < 0 || ta < 0 || gi < 0 || da * 100 > Int.MAX_VALUE || hra * 100 > Int.MAX_VALUE) {
+                    error = "सर्व दर वैध व शून्य किंवा त्यापेक्षा जास्त असावेत."
+                } else {
+                    saving = true; error = ""; info = "नवीन दर संच जतन करत आहे..."
+                    scope.launch {
+                        val result = withContext(Dispatchers.IO) { savePayrollRate(apiBase, token, salaryMonth, (da * 100).toInt(), (hra * 100).toInt(), ta, gi) }
+                        saving = false
+                        result.onSuccess { info = "नवीन दर संच यशस्वीपणे जतन झाला. Audit नोंद तयार झाली."; exists = true }
+                            .onFailure { error = it.message ?: "दर जतन करता आले नाहीत." }
+                    }
+                }
+            }, enabled = !saving && !loading && !exists, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)) {
+                Text(if (saving) "जतन करत आहे..." else "नवीन दर संच जतन करा", fontWeight = FontWeight.Bold)
+            }
+        }
+        if (error.isNotBlank()) Text(error, color = Color(0xFFFF8A80), fontSize = 12.sp)
+        if (info.isNotBlank()) Text(info, color = Muted, fontSize = 12.sp)
+        Text("Server effective-date क्रम, duplicate तारीख आणि immutable historical rates तपासतो. यशस्वी नोंद audit log मध्ये जाते.", color = Muted, fontSize = 11.sp)
+        Button(onClick = onBack, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Gold)) { Text("मुख्य Dashboard") }
+    }
+}
+
+private fun fetchPayrollRate(base: String, token: String, salaryMonth: String): Result<PayrollRateRecord?> = runCatching {
+    require(base.startsWith("https://")) { "सुरक्षित HTTPS API URL आवश्यक आहे." }
+    val url = base.trim().trimEnd('/') + "/api/payroll/rates?salaryMonth=" + java.net.URLEncoder.encode(salaryMonth, "UTF-8")
+    val conn = URL(url).openConnection() as HttpURLConnection
+    conn.requestMethod = "GET"; conn.connectTimeout = 15000; conn.readTimeout = 20000
+    conn.setRequestProperty("Authorization", "Bearer " + token); conn.setRequestProperty("Accept", "application/json")
+    try {
+        val code = conn.responseCode
+        val body = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() } ?: "{}"
+        val json = JSONObject(body)
+        if (code !in 200..299) throw IllegalStateException(json.optString("error", "Payroll rate API HTTP " + code))
+        val rate = json.optJSONObject("rate") ?: return@runCatching null
+        PayrollRateRecord(rate.optString("effective_from"), rate.optInt("da_percent_bp"), rate.optInt("hra_percent_bp"), rate.optInt("ta_amount"), rate.optInt("group_insurance_amount"))
+    } finally { conn.disconnect() }
+}
+
+private fun savePayrollRate(base: String, token: String, salaryMonth: String, daBp: Int, hraBp: Int, ta: Int, insurance: Int): Result<Unit> = runCatching {
+    require(base.startsWith("https://")) { "सुरक्षित HTTPS API URL आवश्यक आहे." }
+    require(salaryMonth.matches(Regex("\\d{4}-(0[1-9]|1[0-2])"))) { "महिना YYYY-MM स्वरूपात असावा." }
+    val conn = URL(base.trim().trimEnd('/') + "/api/payroll/rates").openConnection() as HttpURLConnection
+    conn.requestMethod = "POST"; conn.connectTimeout = 15000; conn.readTimeout = 25000; conn.doOutput = true
+    conn.setRequestProperty("Authorization", "Bearer " + token); conn.setRequestProperty("Content-Type", "application/json")
+    val payload = JSONObject().put("effectiveFrom", "$salaryMonth-01").put("daPercentBp", daBp).put("hraPercentBp", hraBp).put("taAmount", ta).put("groupInsuranceAmount", insurance)
+    try {
+        conn.outputStream.use { it.write(payload.toString().toByteArray(StandardCharsets.UTF_8)) }
+        val code = conn.responseCode
+        val body = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() } ?: "{}"
+        val json = JSONObject(body)
+        if (code !in 200..299 || !json.optBoolean("created")) throw IllegalStateException(json.optString("error", "Payroll rate save failed (HTTP " + code + ")."))
+    } finally { conn.disconnect() }
+}
+
 private fun DashboardHome(
     totalEmployees: Int,
     primaryEmployees: Int,
