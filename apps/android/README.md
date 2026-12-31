@@ -134,3 +134,14 @@ The uploaded `Salary_Slip_System_V1_64_113.html` is the authoritative functional
 - Add pay/bank/pension history-entry forms wired to the existing guarded history POST endpoints.
 - Add employee XLSX import preview/commit and export.
 - Validate against non-production data; do not use real employee details in tests or commits.
+
+
+## Employee Master create workflow — 2026-12-31
+
+- Added a native Android employee registration form with required identity, department, employee class/order, date and salary-effective-month fields.
+- The form submits to the existing authenticated `POST /api/employees` Central API; server validation, department roster ordering, uniqueness constraints and audit writes remain authoritative.
+- On successful create, Android refreshes the Active employee list from the API. API errors are shown in the form; no local-only employee record is created.
+- Source commits: `c848759f13821b838adb9cd589affc5511954d81`, `b9fe8358cba4f90707db6e7ad64c3360b89ce304`, `cddc5add40cc7ac1bc71d5b669b2aa9d44367f6d`.
+- CI build and device validation are pending.
+- Still pending in Employee Master: edit workflow, pay/bank/pension history entry forms, lifecycle actions, and XLSX import/export. Do not mark Employee Master complete yet.
+
