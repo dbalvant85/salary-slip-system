@@ -115,3 +115,22 @@ The uploaded `Salary_Slip_System_V1_64_113.html` is the authoritative functional
 - Add / edit / lifecycle changes with optimistic concurrency and audit.
 - XLSX template / import preview / commit and export workflows.
 - Verify against a non-production test database before release.
+
+
+## Employee Profile read workflow — 2026-12-31
+
+- Employee list cards open the authenticated `GET /api/employees/:id/profile` endpoint.
+- Profile response displays employee identity/service fields plus pay, bank, pension and department-transfer history.
+- Bank account number and encrypted pension identifiers are intentionally never returned by the API; UI displays only safe metadata/availability flags.
+- Added loading/error states and return navigation to Employee Master.
+- Android Release CI passed after replacing an unavailable Compose `Divider` with a native 1dp separator.
+- Verified CI run: https://github.com/dbalvant85/salary-slip-system/actions/runs/52956928268
+- Commit: `53fde506fae6181ab6e4f6256dac9f19a7a7e2ad`
+- Signed APK artifact: `salary-slip-android-release`, artifact ID `18326996112` (expires 2027-01-30).
+- The profile/history workflow still requires on-device verification against the test environment before being marked accepted.
+
+### Employee Master remaining work
+- Add employee create/edit and active/retired lifecycle screens with concurrency checks and audit reason.
+- Add pay/bank/pension history-entry forms wired to the existing guarded history POST endpoints.
+- Add employee XLSX import preview/commit and export.
+- Validate against non-production data; do not use real employee details in tests or commits.
