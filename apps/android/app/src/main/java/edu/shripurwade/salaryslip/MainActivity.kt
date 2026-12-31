@@ -914,7 +914,7 @@ private fun EmployeeMasterScreen(
                 Text(if (loading) "…" else "↻", color = Gold, fontSize = 22.sp, fontWeight = FontWeight.Bold)
             }
         }
-        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF1B2B4B)), border = androidx.compose.foundation.BorderStroke(1.dp, Gold.copy(alpha = 0.22f))) {
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF1B2B4B)), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFB9F5D2))) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -939,7 +939,7 @@ private fun EmployeeMasterScreen(
         OutlinedTextField(value = query, onValueChange = onQueryChange, modifier = Modifier.fillMaxWidth(),
             label = { Text("नाव किंवा Sevarth ID शोधा") }, placeholder = { Text("कर्मचारी शोधा…") },
             singleLine = true, shape = RoundedCornerShape(16.dp), leadingIcon = { Text("⌕", color = Gold, fontSize = 22.sp) })
-        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(17.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF1B2B4B)), border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.08f))) {
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(17.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF1B2B4B)), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFB9F5D2))) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(Modifier.fillMaxWidth().clickable { filtersExpanded = !filtersExpanded }, verticalAlignment = Alignment.CenterVertically) {
                     Text("⚙", color = Gold, fontSize = 17.sp)
@@ -1009,18 +1009,18 @@ private fun EmployeeMasterScreen(
             val stateLabel = when(e.status) { "RETIRED" -> "सेवानिवृत्त"; "RELEASED" -> "सेवामुक्त"; else -> "कार्यरत" }
             val stateColor = if (e.status == "ACTIVE") Color(0xFF65D6A2) else Gold
             Card(modifier = Modifier.fillMaxWidth().clickable { onOpenProfile(e) }, colors = CardDefaults.cardColors(containerColor = Color(0xFF1B2B4B)), shape = RoundedCornerShape(18.dp), border = androidx.compose.foundation.BorderStroke(1.8.dp, Color(0xFFD8B45A))) {
-                Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 17.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Box(Modifier.size(48.dp).background(Gold.copy(alpha = 0.15f), RoundedCornerShape(15.dp)).border(1.dp, Gold.copy(alpha = 0.28f), RoundedCornerShape(15.dp)), contentAlignment = Alignment.Center) {
                             Text(e.name.take(1).ifBlank { "क" }, color = Gold, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(e.name, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
-                            Text("SEVARTH ID  •  " + e.sevarthId, color = Muted, fontSize = 10.sp, letterSpacing = 0.4.sp)
+                            Text(e.name, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, lineHeight = 24.sp, maxLines = 3)
+                            Text("SEVARTH ID  •  " + e.sevarthId, color = Color(0xFFD5E0F0), fontSize = 13.sp, letterSpacing = 0.4.sp)
                         }
                         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Box(Modifier.background(stateColor.copy(alpha = 0.13f), RoundedCornerShape(8.dp)).border(1.dp, stateColor.copy(alpha = 0.25f), RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 5.dp)) {
-                                Text(stateLabel, color = stateColor, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                Text(stateLabel, color = stateColor, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
                             Text("›", color = Gold, fontSize = 22.sp)
                         }
@@ -1368,14 +1368,14 @@ private fun EmployeeProfileScreen(profile: JSONObject?, loading: Boolean, error:
                     "COOK" -> "स्वयंपाकी"
                     else -> e.optString("designation_code", "—").replace('_', ' ').takeUnless { it == "null" }.orEmpty().ifBlank { "—" }
                 }
-                Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF1B3153)), shape = RoundedCornerShape(20.dp), border = androidx.compose.foundation.BorderStroke(1.7.dp, Gold)) {
-                    Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF1B3153)), shape = RoundedCornerShape(20.dp), border = androidx.compose.foundation.BorderStroke(2.dp, Color(0xFF9BFFC5))) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 19.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
                             Box(Modifier.size(54.dp).background(Color(0xFF304765), RoundedCornerShape(16.dp)).border(1.5.dp, Gold, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
                                 Text("श्री", color = Gold, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
                             }
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text(e.optString("full_name_mr", "—"), color = Color.White, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2)
+                                Text(e.optString("full_name_mr", "—"), color = Color.White, fontSize = 21.sp, lineHeight = 27.sp, fontWeight = FontWeight.ExtraBold, maxLines = 3)
                                 Text("Sevarth ID : " + e.optString("sevarth_id", "—"), color = Color(0xFFD5E0F0), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                             }
                             Box(Modifier.background(if (status == "ACTIVE") Color(0xFF087A4A) else Color(0xFF8E5B12), RoundedCornerShape(10.dp)).border(1.dp, Color(0xFFB9F5D2), RoundedCornerShape(10.dp)).padding(horizontal = 9.dp, vertical = 6.dp)) {
@@ -1383,8 +1383,8 @@ private fun EmployeeProfileScreen(profile: JSONObject?, loading: Boolean, error:
                             }
                         }
                         Box(Modifier.fillMaxWidth().height(1.dp).background(Gold.copy(alpha = 0.35f)))
-                        Text("वैयक्तिक व सेवा माहिती", color = Gold, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
-                        Column(Modifier.fillMaxWidth().background(Color(0xFF142846), RoundedCornerShape(13.dp)).padding(horizontal = 11.dp, vertical = 5.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        Text("वैयक्तिक व सेवा माहिती", color = Gold, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                        Column(Modifier.fillMaxWidth().background(Color(0xFF142846), RoundedCornerShape(16.dp)).padding(horizontal = 15.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             ProfileLine("कर्मचारी क्रमांक", e.optString("employee_order", "—"))
                             ProfileLine("विभाग", dept)
                             ProfileLine("पद", designation)
@@ -1612,7 +1612,7 @@ private fun DashboardHome(
         ) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("☰", color = gold, fontSize = 24.sp, modifier = Modifier.clickable { onReports() })
-                Text("वेतन व्यवस्थापन प्रणाली", color = Color(0xFFFFD36A), fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, modifier = Modifier.weight(1f))
+                Text("वेतन व्यवस्थापन", color = Color(0xFFFFD36A), fontSize = 18.sp, lineHeight = 23.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, modifier = Modifier.weight(1f))
                 Box(Modifier.size(42.dp).border(2.dp, gold, RoundedCornerShape(50)), contentAlignment = Alignment.Center) { Text("A", color = gold, fontWeight = FontWeight.Bold, fontSize = 19.sp) }
             }
         }
@@ -1697,9 +1697,9 @@ private fun ModuleTile(icon: String, title: String, bg: Color, accent: Color, on
         title.contains("Settings") -> listOf(Color(0xFFFFA6B0), Color(0xFFE6384F), Color(0xFF94152E))
         else -> listOf(Color(0xFF9BFFC5), Color(0xFF18B66A), Color(0xFF056238))
     }
-    Box(modifier.height(116.dp).shadow(10.dp, shape).clip(shape).background(palette.last(), shape).border(1.6.dp, Color(0xFFFFE6A0), shape).clickable { onClick() }.padding(bottom = 5.dp)) {
+    Box(modifier.height(132.dp).shadow(10.dp, shape).clip(shape).background(palette.last(), shape).border(1.6.dp, Color(0xFFFFE6A0), shape).clickable { onClick() }.padding(bottom = 5.dp)) {
         Column(Modifier.fillMaxSize().clip(shape).background(Brush.verticalGradient(palette)).border(1.dp, Color.White.copy(alpha = 0.72f), shape).padding(horizontal = 5.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            Text(icon, color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
+            Text(icon, color = Color.White, fontSize = 36.sp, fontWeight = FontWeight.ExtraBold)
             Text(title, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         }
     }
