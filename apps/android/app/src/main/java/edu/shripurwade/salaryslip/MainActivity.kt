@@ -1029,6 +1029,33 @@ private fun EmployeeHistoryEntryScreen(profile: JSONObject?, loading: Boolean, e
 }
 
 @Composable
+private fun EmployeeLifecycleScreen(profile: JSONObject?, loading: Boolean, error: String, onBack: () -> Unit, onSave: (String, String, String) -> Unit) {
+    var status by remember { mutableStateOf("RETIRED") }
+    var effectiveDate by remember { mutableStateOf("") }
+    var reason by remember { mutableStateOf("") }
+    val dateValid = effectiveDate.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))
+    val valid = dateValid && reason.trim().length >= 3
+    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("सेवा स्थिती बदल", color = Gold, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text(profile?.optJSONObject("employee")?.optString("full_name_mr", "कर्मचारी") ?: "कर्मचारी", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        Text("ही नोंद अधिकृत असून Audit History मध्ये जतन होईल. कृपया तपशील तपासूनच पुढे जा.", color = Muted, fontSize = 12.sp)
+        Button(onClick = onBack, colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Gold)) { Text("← Profile वर परत") }
+        Text("नवीन सेवा स्थिती", color = Muted, fontSize = 12.sp)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { status = "RETIRED" }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = if(status == "RETIRED") Gold else Ink, contentColor = if(status == "RETIRED") Navy else Color.White)) { Text("सेवानिवृत्त") }
+            Button(onClick = { status = "RELEASED" }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = if(status == "RELEASED") Gold else Ink, contentColor = if(status == "RELEASED") Navy else Color.White)) { Text("सेवामुक्त") }
+        }
+        OutlinedTextField(value = effectiveDate, onValueChange = { effectiveDate = it }, modifier = Modifier.fillMaxWidth(), label = { Text("प्रभावी दिनांक (YYYY-MM-DD)") }, placeholder = { Text("2026-12-31") }, singleLine = true, shape = RoundedCornerShape(12.dp))
+        OutlinedTextField(value = reason, onValueChange = { reason = it }, modifier = Modifier.fillMaxWidth(), label = { Text("कारण (अनिवार्य)") }, placeholder = { Text("सेवानिवृत्ती / सेवामुक्तीचे कारण") }, minLines = 3, shape = RoundedCornerShape(12.dp))
+        if (error.isNotBlank()) Text(error, color = Color(0xFFFF8A80), fontSize = 12.sp)
+        Text("टीप: ही प्रक्रिया कर्मचारी स्थिती बदलते. एकदा जतन झाल्यावर कर्मचारी Active यादीत दिसणार नाही.", color = Muted, fontSize = 11.sp)
+        Button(onClick = { onSave(status, effectiveDate.trim(), reason.trim()) }, enabled = !loading && valid, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy), shape = RoundedCornerShape(13.dp)) {
+            Text(if(loading) "जतन होत आहे..." else "सेवा स्थिती जतन करा", fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
 private fun EmployeeProfileScreen(profile: JSONObject?, loading: Boolean, error: String, onBack: () -> Unit, onAddHistory: () -> Unit, onEdit: () -> Unit, onLifecycle: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
         Text("कर्मचारी Profile", color = Gold, fontSize = 22.sp, fontWeight = FontWeight.Bold)
