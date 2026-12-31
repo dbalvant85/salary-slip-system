@@ -62,3 +62,38 @@ Retain the working secure session/backup foundation and implement the authentica
 - The additional payroll modules are navigation placeholders at this milestone; their API-backed workflows are not yet complete.
 - Source commits: `1ec69389f8ccf4522caf510c1be8352616b5b71d` and `de6df769a0542ea36b8b94a5b095b31e5fef7b39`.
 - A new Android CI build is required before distributing this dashboard update.
+
+
+## Android parity acceptance plan — HTML V1.64.113
+
+The uploaded `Salary_Slip_System_V1_64_113.html` is the authoritative functional and UI reference. Android must implement native workflows with the same business rules; matching the dashboard appearance alone is not acceptance.
+
+### Required feature groups
+
+| Group | Required Android workflow | Acceptance evidence |
+|---|---|---|
+| Dashboard | Live active employee counts by department, monthly bill status, module navigation, quick actions | Authenticated API response and navigation tests |
+| Employee Master | List, search, department/status filters, add/edit/archive/restore, profile/history, safe XLSX template/import/export | API integration tests, validation/conflict tests |
+| Monthly Salary Bill | Master load, previous-month copy, auto-generate, component inputs, calculations, bulk adjustments, draft save, preview, Excel/PDF export | Shared payroll-core fixtures and reconciled totals |
+| Pay Profile Setup | Basic/Grade Pay history, July increment, DA/HRA rates, TA, GPF, DCPS/NPS, NDST, PT, IT, insurance and other deductions | Effective-date and month-boundary tests |
+| Difference Bill | Six DRAWN/DUE history workspaces, monthly calculation, saved history, detailed/department/consolidated reports | Reference cases and report total reconciliation |
+| Reports & History | Draft/final history, preview, versioning, re-export, audit trail | Immutable final-lock and audit tests |
+| Settings & Backup | Admin security, PIN recovery, Drive OAuth, encrypted backup/verify/restore, database audit, sync | Security, backup integrity and restore tests |
+
+### Implementation order and release gates
+
+1. **Foundation and Employee Master:** authenticate, fetch employees from `/api/employees`, show real dashboard counts, list/search/filter employees, and connect employee profile/history APIs.
+2. **Pay Profile Setup:** implement effective-dated pay and deduction workspaces against existing API/schema; do not create local-only shadow data.
+3. **Monthly Salary Bill:** call shared `packages/payroll-core` through the API; implement copy/auto-generate, adjustments, draft and review workflow.
+4. **Difference Bill:** implement DRAWN/DUE history and calculation using approved rules; preserve locked report layouts and required titles.
+5. **Reports, Final Lock and Backup:** complete PDF/Excel output, audit, lock/unlock authorization, backup and restore.
+6. **Parity verification:** test every user-visible control, API failure, offline/conflict case, month boundary and calculation fixture before release APK.
+
+### Non-negotiable acceptance rules
+
+- No placeholder-only controls in a release. A control is either fully functional or visibly marked as not yet available and excluded from release acceptance.
+- Never invent employee counts or payroll values; display API-backed values or a clear unavailable/error state.
+- Use the existing Central API/database and shared payroll core. Do not fork calculations in Android.
+- Preserve the approved HTML V1.64.113 and all locked PDF/report rules; do not modify the HTML as part of Android work.
+- Do not claim feature parity until each row above has implementation and test evidence.
+- Keep synthetic test data only; no real employee, bank, PIN, OTP, credential or production backup data in GitHub.
