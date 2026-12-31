@@ -69,7 +69,7 @@ import android.util.Base64
 private val Navy = Color(0xFF101D3A)
 private val Gold = Color(0xFFD8B45A)
 private val Ink = Color(0xFF17233F)
-private val Muted = Color(0xFF9AA8C2)
+private val Muted = Color(0xFFC2CEE0)
 
 class MainActivity : ComponentActivity() {
     private val prefs by lazy { getSharedPreferences("salary_slip_secure_prefs", MODE_PRIVATE) }
@@ -1192,37 +1192,58 @@ private fun EmployeeLifecycleScreen(profile: JSONObject?, loading: Boolean, erro
 
 @Composable
 private fun EmployeeProfileScreen(profile: JSONObject?, loading: Boolean, error: String, onBack: () -> Unit, onAddHistory: () -> Unit, onEdit: () -> Unit, onLifecycle: () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-        Text("कर्मचारी Profile", color = Gold, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            Premium3DButton("← Directory", modifier = Modifier.weight(1f), palette = "blue", onClick = onBack)
-            Premium3DButton("✎ Edit", modifier = Modifier.weight(1f), onClick = onEdit)
+    Column(verticalArrangement = Arrangement.spacedBy(13.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text("EMPLOYEE RECORD  /  SERVICE PROFILE", color = Gold, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.5.sp)
+            Text("कर्मचारी Profile", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Premium3DButton("← Directory", modifier = Modifier.weight(1f), palette = "blue", onClick = onBack)
+            Premium3DButton("✎ Edit", modifier = Modifier.weight(1f), palette = "gold", onClick = onEdit)
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Premium3DButton("+ Service History", modifier = Modifier.weight(1f), palette = "purple", onClick = onAddHistory)
             if (profile?.optJSONObject("employee")?.optString("status") == "ACTIVE") {
-                Premium3DButton("Retirement / Release", modifier = Modifier.weight(1f), palette = "red", onClick = onLifecycle)
+                Premium3DButton("Retirement / Release", modifier = Modifier.weight(1f), palette = "red", fontSize = 11.sp, onClick = onLifecycle)
             }
         }
-        if (loading) Text("माहिती लोड होत आहे...", color = Muted)
-        if (error.isNotBlank()) Text(error, color = Color(0xFFFF8A80))
+        if (loading) Text("माहिती लोड होत आहे...", color = Muted, fontWeight = FontWeight.SemiBold)
+        if (error.isNotBlank()) Text(error, color = Color(0xFFFF8A80), fontWeight = FontWeight.SemiBold)
         profile?.let { data ->
             val e = data.optJSONObject("employee")
             if (e != null) {
-                Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Ink), shape = RoundedCornerShape(16.dp)) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Text(e.optString("full_name_mr", "—"), color = Gold, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                        ProfileLine("Sevarth ID", e.optString("sevarth_id", "—"))
-                        ProfileLine("कर्मचारी क्रमांक", e.optString("employee_order", "—"))
-                        ProfileLine("विभाग", e.optString("department_code", "—"))
-                        ProfileLine("पद", e.optString("designation_code", "—"))
-                        ProfileLine("वर्ग", e.optString("employee_class", "—"))
-                        ProfileLine("लिंग", e.optString("gender", "—"))
-                        ProfileLine("मोबाईल", e.optString("mobile", "—"))
-                        ProfileLine("जन्मतारीख", e.optString("date_of_birth", "—"))
-                        ProfileLine("नियुक्ती दिनांक", e.optString("appointment_date", "—"))
-                        ProfileLine("सेवा स्थिती", e.optString("status", "—"))
-                        ProfileLine("सेवानिवृत्ती दिनांक", e.optString("retirement_date", "—"))
+                val status = e.optString("status", "")
+                val dept = when (e.optString("department_code")) { "PRIMARY" -> "प्राथमिक विभाग"; "SECONDARY" -> "माध्यमिक विभाग"; else -> e.optString("department_code", "—").takeUnless { it == "null" }.orEmpty().ifBlank { "—" } }
+                val empClass = when (e.optString("employee_class")) { "CLASS_3" -> "वर्ग 3"; "CLASS_4" -> "वर्ग 4"; else -> "—" }
+                val gender = when (e.optString("gender")) { "MALE" -> "पुरुष"; "FEMALE" -> "महिला"; else -> e.optString("gender", "—").takeUnless { it == "null" }.orEmpty().ifBlank { "—" } }
+                val designation = e.optString("designation_code", "—").replace('_', ' ')
+                Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF1B3153)), shape = RoundedCornerShape(20.dp), border = androidx.compose.foundation.BorderStroke(1.7.dp, Gold)) {
+                    Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+                            Box(Modifier.size(54.dp).background(Color(0xFF304765), RoundedCornerShape(16.dp)).border(1.5.dp, Gold, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
+                                Text("श्री", color = Gold, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
+                            }
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(e.optString("full_name_mr", "—"), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+                                Text("Sevarth ID : " + e.optString("sevarth_id", "—"), color = Color(0xFFD5E0F0), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                            Box(Modifier.background(if (status == "ACTIVE") Color(0xFF087A4A) else Color(0xFF8E5B12), RoundedCornerShape(10.dp)).border(1.dp, Color(0xFFB9F5D2), RoundedCornerShape(10.dp)).padding(horizontal = 9.dp, vertical = 6.dp)) {
+                                Text(if (status == "ACTIVE") "कार्यरत" else if (status == "RETIRED") "सेवानिवृत्त" else if (status == "RELEASED") "सेवामुक्त" else "—", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        Box(Modifier.fillMaxWidth().height(1.dp).background(Gold.copy(alpha = 0.35f)))
+                        Text("वैयक्तिक व सेवा माहिती", color = Gold, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+                        Column(Modifier.fillMaxWidth().background(Color(0xFF142846), RoundedCornerShape(13.dp)).padding(horizontal = 11.dp, vertical = 5.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            ProfileLine("कर्मचारी क्रमांक", e.optString("employee_order", "—"))
+                            ProfileLine("विभाग", dept)
+                            ProfileLine("पद", designation)
+                            ProfileLine("कर्मचारी वर्ग", empClass)
+                            ProfileLine("लिंग", gender)
+                            ProfileLine("मोबाईल", e.optString("mobile", "—"))
+                            ProfileLine("जन्मतारीख", e.optString("date_of_birth", "—"))
+                            ProfileLine("नियुक्ती दिनांक", e.optString("appointment_date", "—"))
+                            ProfileLine("सेवानिवृत्ती दिनांक", e.optString("retirement_date").takeUnless { it == "null" }.orEmpty().ifBlank { "—" })
+                        }
                     }
                 }
                 ProfileHistorySection("Pay History", data.optJSONArray("payHistory"), listOf("effective_from" to "प्रभावी दिनांक", "pay_commission" to "वेतन आयोग", "basic_pay" to "Basic Pay", "grade_pay" to "Grade Pay", "pay_level" to "Pay Level", "pay_scale" to "Pay Scale", "change_reason" to "बदलाचे कारण"))
@@ -1236,25 +1257,27 @@ private fun EmployeeProfileScreen(profile: JSONObject?, loading: Boolean, error:
 
 @Composable
 private fun ProfileLine(label: String, value: String) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, color = Muted, fontSize = 12.sp)
-        Text(value.ifBlank { "—" }, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = Color(0xFFB9C9DE), fontSize = 11.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(0.9f))
+        Text(value.ifBlank { "—" }, color = Color(0xFFF7F9FF), fontSize = 11.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.weight(1.1f))
     }
 }
 
 @Composable
 private fun ProfileHistorySection(title: String, rows: org.json.JSONArray?, fields: List<Pair<String, String>>) {
-    Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Ink), shape = RoundedCornerShape(14.dp)) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text(title, color = Gold, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-            if (rows == null || rows.length() == 0) Text("इतिहास उपलब्ध नाही.", color = Muted, fontSize = 12.sp)
+    Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF1B3153)), shape = RoundedCornerShape(16.dp), border = androidx.compose.foundation.BorderStroke(1.2.dp, Gold.copy(alpha = 0.78f))) {
+        Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Text(title, color = Color(0xFFFFD36A), fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
+            if (rows == null || rows.length() == 0) Text("इतिहास उपलब्ध नाही.", color = Color(0xFFB9C9DE), fontSize = 12.sp, fontWeight = FontWeight.Medium)
             else for (i in 0 until rows.length()) {
                 val item = rows.optJSONObject(i) ?: continue
-                fields.forEach { (key, label) ->
-                    val value = item.opt(key)
-                    if (value != null && value != JSONObject.NULL) ProfileLine(label, value.toString())
+                Column(Modifier.fillMaxWidth().background(Color(0xFF142846), RoundedCornerShape(11.dp)).padding(horizontal = 10.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    fields.forEach { (key, label) ->
+                        val value = item.opt(key)
+                        if (value != null && value != JSONObject.NULL) ProfileLine(label, value.toString())
+                    }
                 }
-                if (i < rows.length() - 1) Box(Modifier.fillMaxWidth().height(1.dp).background(Muted.copy(alpha = 0.25f)))
+                if (i < rows.length() - 1) Box(Modifier.fillMaxWidth().height(1.dp).background(Gold.copy(alpha = 0.22f)))
             }
         }
     }
@@ -1485,12 +1508,12 @@ private fun DashboardHome(
 
 @Composable
 private fun SummaryTile(icon: String, title: String, value: String, caption: String, accent: Color, modifier: Modifier, onClick: () -> Unit = {}) {
-    Card(modifier = modifier.clickable { onClick() }.border(2.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(18.dp)),
-        shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFFFFFEFF))) {
-        Column(Modifier.fillMaxWidth().padding(vertical = 10.dp, horizontal = 5.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text("$icon  $title", color = Color(0xFF344967), fontWeight = FontWeight.Bold, fontSize = 12.sp)
-            Text(value, color = Color(0xFF193B62), fontWeight = FontWeight.ExtraBold, fontSize = 25.sp)
-            Text(caption, color = Color(0xFF8893A3), fontSize = 9.sp)
+    val shape = RoundedCornerShape(18.dp)
+    Box(modifier.heightIn(min = 132.dp).shadow(7.dp, shape).clip(shape).background(accent.copy(alpha = 0.9f), shape).border(1.5.dp, Color(0xFFE5D29B), shape).clickable { onClick() }.padding(bottom = 4.dp)) {
+        Column(Modifier.fillMaxWidth().clip(shape).background(Brush.verticalGradient(listOf(Color(0xFFFFFEFF), Color(0xFFF1F5FA), accent.copy(alpha = 0.18f)))).border(1.dp, accent.copy(alpha = 0.45f), shape).padding(vertical = 13.dp, horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text("$icon  $title", color = Color(0xFF263E5C), fontWeight = FontWeight.ExtraBold, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            Text(value, color = Color(0xFF17385F), fontWeight = FontWeight.ExtraBold, fontSize = 26.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            Text(caption, color = Color(0xFF52657A), fontSize = 10.sp, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         }
     }
 }
