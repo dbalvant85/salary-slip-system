@@ -100,6 +100,7 @@ CREATE TABLE monthly_employee_inputs (
   ndst_amount INTEGER NOT NULL DEFAULT 0 CHECK (ndst_amount >= 0),
   gpf_amount INTEGER NOT NULL DEFAULT 0 CHECK (gpf_amount >= 0),
   income_tax_amount INTEGER NOT NULL DEFAULT 0 CHECK (income_tax_amount >= 0),
+  group_insurance_amount INTEGER NOT NULL DEFAULT 0 CHECK (group_insurance_amount >= 0),
   other_deductions_amount INTEGER NOT NULL DEFAULT 0 CHECK (other_deductions_amount >= 0),
   other_allowances_amount INTEGER NOT NULL DEFAULT 0,
   approved_difference_amount INTEGER NOT NULL DEFAULT 0,
