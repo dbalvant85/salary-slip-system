@@ -1011,9 +1011,6 @@ private fun EmployeeMasterScreen(
             Card(modifier = Modifier.fillMaxWidth().clickable { onOpenProfile(e) }, colors = CardDefaults.cardColors(containerColor = Color(0xFF1B2B4B)), shape = RoundedCornerShape(18.dp), border = androidx.compose.foundation.BorderStroke(1.8.dp, Color(0xFFD8B45A))) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 17.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Box(Modifier.size(48.dp).background(Gold.copy(alpha = 0.15f), RoundedCornerShape(15.dp)).border(1.dp, Gold.copy(alpha = 0.28f), RoundedCornerShape(15.dp)), contentAlignment = Alignment.Center) {
-                            Text(e.name.take(1).ifBlank { "क" }, color = Gold, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
-                        }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(e.name, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, lineHeight = 24.sp, maxLines = 3)
                             Text("SEVARTH ID  •  " + e.sevarthId, color = Color(0xFFD5E0F0), fontSize = 13.sp, letterSpacing = 0.4.sp)
@@ -1022,7 +1019,6 @@ private fun EmployeeMasterScreen(
                             Box(Modifier.background(stateColor.copy(alpha = 0.13f), RoundedCornerShape(8.dp)).border(1.dp, stateColor.copy(alpha = 0.25f), RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 5.dp)) {
                                 Text(stateLabel, color = stateColor, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
-                            Text("›", color = Gold, fontSize = 22.sp)
                         }
                     }
                     Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.07f)))
@@ -1371,15 +1367,12 @@ private fun EmployeeProfileScreen(profile: JSONObject?, loading: Boolean, error:
                 Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF1B3153)), shape = RoundedCornerShape(20.dp), border = androidx.compose.foundation.BorderStroke(2.dp, Color(0xFF9BFFC5))) {
                     Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 19.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
-                            Box(Modifier.size(54.dp).background(Color(0xFF304765), RoundedCornerShape(16.dp)).border(1.5.dp, Gold, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
-                                Text("श्री", color = Gold, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
-                            }
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 Text(e.optString("full_name_mr", "—"), color = Color.White, fontSize = 21.sp, lineHeight = 27.sp, fontWeight = FontWeight.ExtraBold, maxLines = 3)
-                                Text("Sevarth ID : " + e.optString("sevarth_id", "—"), color = Color(0xFFD5E0F0), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                Text("Sevarth ID : " + e.optString("sevarth_id", "—"), color = Color(0xFFD5E0F0), fontSize = 15.sp, fontWeight = FontWeight.Bold, lineHeight = 21.sp)
                             }
                             Box(Modifier.background(if (status == "ACTIVE") Color(0xFF087A4A) else Color(0xFF8E5B12), RoundedCornerShape(10.dp)).border(1.dp, Color(0xFFB9F5D2), RoundedCornerShape(10.dp)).padding(horizontal = 9.dp, vertical = 6.dp)) {
-                                Text(if (status == "ACTIVE") "कार्यरत" else if (status == "RETIRED") "सेवानिवृत्त" else if (status == "RELEASED") "सेवामुक्त" else "—", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                Text(if (status == "ACTIVE") "कार्यरत" else if (status == "RETIRED") "सेवानिवृत्त" else if (status == "RELEASED") "सेवामुक्त" else "—", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
                             }
                         }
                         Box(Modifier.fillMaxWidth().height(1.dp).background(Gold.copy(alpha = 0.35f)))
@@ -1411,9 +1404,12 @@ private fun EmployeeProfileScreen(profile: JSONObject?, loading: Boolean, error:
 @Composable
 private fun ProfileLine(label: String, value: String) {
     val displayValue = value.takeUnless { it.isBlank() || it.equals("null", ignoreCase = true) } ?: "—"
-    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, color = Color(0xFFB9C9DE), fontSize = 11.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(0.9f))
-        Text(displayValue, color = Color(0xFFF7F9FF), fontSize = 11.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.weight(1.1f))
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 11.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, color = Color(0xFFD5E0F0), fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(0.9f))
+            Text(displayValue, color = Color.White, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.ExtraBold, textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.weight(1.1f))
+        }
+        Box(Modifier.fillMaxWidth().height(0.7.dp).background(Color(0xFF7189A8).copy(alpha = 0.35f)))
     }
 }
 
