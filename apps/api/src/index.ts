@@ -29,6 +29,17 @@ type EmployeeCreate = {
   retirementDate?: string | null; retirementReason?: string | null;
 };
 type EmployeeUpdate = Omit<EmployeeCreate, "id" | "status" | "retirementDate" | "retirementReason"> & { baseVersion: number };
+function calculateRetirementDate(dateOfBirth: string, employeeClass: EmployeeClass): string {
+  const dob = new Date(dateOfBirth + "T00:00:00.000Z");
+  if (!Number.isFinite(dob.getTime())) throw new Error("Invalid date of birth.");
+  const retirementAge = employeeClass === "CLASS_3" ? 58 : 60;
+  const retirementYear = dob.getUTCFullYear() + retirementAge;
+  const retirementMonth = dob.getUTCMonth();
+  const retirementDate = dob.getUTCDate() === 1
+    ? new Date(Date.UTC(retirementYear, retirementMonth, 0))
+    : new Date(Date.UTC(retirementYear, retirementMonth + 1, 0));
+  return retirementDate.toISOString().slice(0, 10);
+}
 const corsHeaders = {
   "access-control-allow-origin": "*",
   "access-control-allow-methods": "GET, POST, OPTIONS",
@@ -1224,6 +1235,9 @@ export default {
     }
   }
   if (url.pathname === "/api/employees" && request.method === "GET") {
+    const today = new Date().toISOString().slice(0,10);
+    await env.DB.prepare("UPDATE employees SET status=CASE WHEN retirement_date<=?1 THEN 'RETIRED' ELSE 'ACTIVE' END,updated_at=?2,row_version=row_version+1 WHERE status IN ('ACTIVE','RETIRED') AND retirement_date IS NOT NULL AND status<>CASE WHEN retirement_date<=?1 THEN 'RETIRED' ELSE 'ACTIVE' END")
+      .bind(today,new Date().toISOString()).run();
     const department = url.searchParams.get("department");
     const status = url.searchParams.get("status") ?? "ACTIVE";
     if (department && !["PRIMARY","SECONDARY"].includes(department)) return json({error:"Invalid department"},400);
@@ -1491,11 +1505,13 @@ export default {
     const updated = env.DB.prepare(`UPDATE employees SET
       sevarth_id=?1,department_id=?2,employee_order=?3,full_name_mr=?4,designation_code=?5,
       employee_class=?6,gender=?7,mobile=?8,date_of_birth=?9,appointment_date=?10,
-      salary_effective_month=?11,row_version=row_version+1,updated_at=?12
-      WHERE id=?13 AND row_version=?14 AND status='ACTIVE'`)
+      salary_effective_month=?11,retirement_date=?12,status=CASE WHEN ?12<=date('now') THEN 'RETIRED' ELSE 'ACTIVE' END,
+      row_version=row_version+1,updated_at=?13
+      WHERE id=?14 AND row_version=?15 AND status='ACTIVE'`)
       .bind(body.sevarthId.trim(),department.id,body.employeeOrder,body.fullNameMr.trim(),
         body.designationCode,body.employeeClass,body.gender ?? null,body.mobile ?? null,
-        body.dateOfBirth,body.appointmentDate,body.salaryEffectiveMonth,now,id,body.baseVersion);
+        body.dateOfBirth,body.appointmentDate,body.salaryEffectiveMonth,
+        calculateRetirementDate(body.dateOfBirth,body.employeeClass),now,id,body.baseVersion);
     const audit = env.DB.prepare(`INSERT INTO audit_events
       (id,actor_id,entity_type,entity_id,action,after_json,reason,occurred_at)
       SELECT ?1,'administrator','EMPLOYEE',?2,'UPDATE',?3,'Administrator-approved master update',?4
@@ -1571,8 +1587,9 @@ export default {
         WHERE EXISTS (SELECT 1 FROM departments WHERE id=?3 AND row_version=?17)`)
         .bind(body.id,body.sevarthId.trim(),department.id,body.employeeOrder,body.fullNameMr.trim(),
           body.designationCode,body.employeeClass,body.gender ?? null,body.mobile ?? null,
-          body.dateOfBirth,body.appointmentDate,body.salaryEffectiveMonth,body.status ?? "ACTIVE",
-          body.retirementDate ?? null,body.retirementReason ?? null,now,departmentNextVersion),
+          body.dateOfBirth,body.appointmentDate,body.salaryEffectiveMonth,
+          calculateRetirementDate(body.dateOfBirth,body.employeeClass) <= new Date().toISOString().slice(0,10) ? "RETIRED" : "ACTIVE",
+          calculateRetirementDate(body.dateOfBirth,body.employeeClass),body.retirementReason ?? null,now,departmentNextVersion),
       env.DB.prepare(`INSERT INTO employee_department_history
         (id,employee_id,from_department_id,to_department_id,effective_date,transfer_reason,approved_by,approved_at)
         SELECT ?1,?2,?3,?3,?4,'Initial department assignment','administrator',?5
