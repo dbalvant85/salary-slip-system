@@ -1533,15 +1533,17 @@ private fun DashboardHome(
 @Composable
 private fun SummaryTile(icon: String, title: String, value: String, caption: String, accent: Color, modifier: Modifier, onClick: () -> Unit = {}) {
     val shape = RoundedCornerShape(18.dp)
-    Box(modifier.heightIn(min = 132.dp).shadow(7.dp, shape).clip(shape).background(accent.copy(alpha = 0.9f), shape).border(1.5.dp, Color(0xFFE5D29B), shape).clickable { onClick() }.padding(bottom = 4.dp)) {
-        Column(Modifier.fillMaxWidth().clip(shape).background(Brush.verticalGradient(listOf(Color(0xFFFFFEFF), Color(0xFFF1F5FA), accent.copy(alpha = 0.18f)))).border(1.dp, accent.copy(alpha = 0.45f), shape).padding(vertical = 13.dp, horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text("$icon  $title", color = Color(0xFF263E5C), fontWeight = FontWeight.ExtraBold, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2)
+    Box(modifier.height(132.dp).shadow(7.dp, shape).clip(shape).background(accent.copy(alpha = 0.9f), shape).border(1.5.dp, Color(0xFFE5D29B), shape).clickable { onClick() }.padding(bottom = 4.dp)) {
+        Column(Modifier.fillMaxSize().clip(shape).background(Brush.verticalGradient(listOf(Color(0xFFFFFEFF), Color(0xFFF1F5FA), accent.copy(alpha = 0.18f)))).border(1.dp, accent.copy(alpha = 0.45f), shape).padding(vertical = 12.dp, horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("$icon  $title", color = Color(0xFF263E5C), fontWeight = FontWeight.ExtraBold, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2, lineHeight = 15.sp)
             if (title == "चालू महिन्याचे बिल") {
                 Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                     Text(caption, color = Color(0xFF17385F), fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, lineHeight = 19.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
             } else {
-                Text(value, color = Color(0xFF17385F), fontWeight = FontWeight.ExtraBold, fontSize = 26.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                    Text(value, color = Color(0xFF17385F), fontWeight = FontWeight.ExtraBold, fontSize = 26.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                }
                 Text(caption, color = Color(0xFF344B66), fontSize = 11.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
         }
