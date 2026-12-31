@@ -203,7 +203,19 @@ class MainActivity : ComponentActivity() {
                                                     val result = withContext(Dispatchers.IO) { fetchEmployees(apiBase, token!!) }
                                                     employeeLoading = false
                                                     result.onSuccess { employees = it; employeeError = "" }
-                                                        .onFailure { employeeError = it.message ?: "कर्मचारी यादी मिळाली नाही." }
+                                                        .onFailure { failure ->
+                                                            val detail = failure.message ?: "कर्मचारी यादी मिळाली नाही."
+                                                            if (detail.contains("HTTP 401") || detail.contains("Session expired", ignoreCase = true) || detail.contains("invalid", ignoreCase = true)) {
+                                                                tokenVault.clear()
+                                                                prefs.edit().remove("session_token").apply()
+                                                                token = null
+                                                                setupMode = false
+                                                                activeScreen = "home"
+                                                                employees = emptyList()
+                                                                employeeError = ""
+                                                                message = "Session कालबाह्य झाले आहे. कृपया Administrator PIN ने पुन्हा Login करा."
+                                                            } else employeeError = detail
+                                                        }
                                                 }
                                             },
                                             onSalary = { activeScreen = "monthly" },
@@ -319,7 +331,19 @@ class MainActivity : ComponentActivity() {
                                                     val result = withContext(Dispatchers.IO) { fetchEmployees(apiBase, token!!) }
                                                     employeeLoading = false
                                                     result.onSuccess { employees = it; employeeError = "" }
-                                                        .onFailure { employeeError = it.message ?: "कर्मचारी यादी मिळाली नाही." }
+                                                        .onFailure { failure ->
+                                                            val detail = failure.message ?: "कर्मचारी यादी मिळाली नाही."
+                                                            if (detail.contains("HTTP 401") || detail.contains("Session expired", ignoreCase = true) || detail.contains("invalid", ignoreCase = true)) {
+                                                                tokenVault.clear()
+                                                                prefs.edit().remove("session_token").apply()
+                                                                token = null
+                                                                setupMode = false
+                                                                activeScreen = "home"
+                                                                employees = emptyList()
+                                                                employeeError = ""
+                                                                message = "Session कालबाह्य झाले आहे. कृपया Administrator PIN ने पुन्हा Login करा."
+                                                            } else employeeError = detail
+                                                        }
                                                 }
                                             },
                                             onBack = { activeScreen = "home" }
