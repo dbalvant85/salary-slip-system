@@ -744,7 +744,7 @@ private fun EmployeeCreateScreen(loading: Boolean, error: String, onBack: () -> 
         Text("नवीन कर्मचारी नोंदणी", color = Gold, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         Text("तारीख YYYY-MM-DD आणि वेतन प्रभावी महिना YYYY-MM स्वरूपात भरा.", color = Muted, fontSize = 12.sp)
         Button(onClick = onBack, colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Gold)) { Text("← Employee Master") }
-        Button(onClick = onAddHistory, colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)) { Text("+ Pay / Bank / Pension History") }
+        
         OutlinedTextField(sevarth, { sevarth = it }, Modifier.fillMaxWidth(), label = { Text("Sevarth ID") }, singleLine = true)
         OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("कर्मचारी पूर्ण नाव (मराठी)") }, singleLine = true)
         OutlinedTextField(designation, { designation = it }, Modifier.fillMaxWidth(), label = { Text("Designation Code") }, singleLine = true)
@@ -823,6 +823,7 @@ private fun EmployeeProfileScreen(profile: JSONObject?, loading: Boolean, error:
     Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
         Text("कर्मचारी Profile", color = Gold, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         Button(onClick = onBack, colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Gold)) { Text("← Employee Master") }
+        Button(onClick = onAddHistory, colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)) { Text("+ Pay / Bank / Pension History") }
         if (loading) Text("माहिती लोड होत आहे...", color = Muted)
         if (error.isNotBlank()) Text(error, color = Color(0xFFFF8A80))
         profile?.let { data ->
