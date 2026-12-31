@@ -52,7 +52,7 @@ private data class MonthlyPreviewUi(
 )
 
 @Composable
-fun MonthlySalaryBillScreen(apiBase: String, token: String, onBack: () -> Unit) {
+fun MonthlySalaryBillScreen(apiBase: String, token: String, onBack: () -> Unit, onOpenRates: () -> Unit) {
     var selectedYear by remember { mutableIntStateOf(LocalDate.now().year) }
     var selectedMonth by remember { mutableIntStateOf(LocalDate.now().monthValue) }
     var monthPickerOpen by remember { mutableStateOf(false) }
@@ -182,7 +182,15 @@ fun MonthlySalaryBillScreen(apiBase: String, token: String, onBack: () -> Unit) 
             ) { Text(if (saving) "Draft जतन होत आहे..." else if (draftId.isNotBlank()) "Draft जतन झाला" else "Draft Bill जतन करा", fontWeight = FontWeight.Bold) }
             if (draftId.isNotBlank()) Text("Bill Run ID: $draftId", color = MonthlyMuted, fontSize = 10.sp)
         }
-        if (error.isNotBlank()) Text(error, color = Color(0xFFFF8A80), fontSize = 12.sp)
+        if (error.isNotBlank()) {
+            Text(error, color = Color(0xFFFF8A80), fontSize = 12.sp)
+            if (error.contains("DA/HRA/TA") || error.contains("दर उपलब्ध नाहीत")) {
+                Button(onClick = onOpenRates, modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = MonthlyGold, contentColor = MonthlyNavy)) {
+                    Text("Pay Profile Setup मध्ये दर सेट करा", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
         Text(info, color = MonthlyMuted, fontSize = 12.sp)
         Button(onClick = onBack, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = MonthlyInk, contentColor = MonthlyGold)) {
             Text("मुख्य Dashboard")
