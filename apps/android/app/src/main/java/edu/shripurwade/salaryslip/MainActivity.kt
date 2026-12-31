@@ -142,7 +142,7 @@ class MainActivity : ComponentActivity() {
                             shape = RoundedCornerShape(20.dp),
                             colors = CardDefaults.cardColors(containerColor = Ink)
                         ) {
-                            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 30.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 if (token == null) {
                                     Text("Administrator Login", color = Gold, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                                     OutlinedTextField(
@@ -1242,7 +1242,7 @@ private fun EmployeeProfileScreen(profile: JSONObject?, loading: Boolean, error:
                                 Text("श्री", color = Gold, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
                             }
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text(e.optString("full_name_mr", "—"), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+                                Text(e.optString("full_name_mr", "—"), color = Color.White, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2)
                                 Text("Sevarth ID : " + e.optString("sevarth_id", "—"), color = Color(0xFFD5E0F0), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                             }
                             Box(Modifier.background(if (status == "ACTIVE") Color(0xFF087A4A) else Color(0xFF8E5B12), RoundedCornerShape(10.dp)).border(1.dp, Color(0xFFB9F5D2), RoundedCornerShape(10.dp)).padding(horizontal = 9.dp, vertical = 6.dp)) {
@@ -1475,12 +1475,11 @@ private fun DashboardHome(
             shape = RoundedCornerShape(22.dp),
             colors = CardDefaults.cardColors(containerColor = ink)
         ) {
-            Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("☰", color = gold, fontSize = 25.sp, modifier = Modifier.clickable { onReports() })
-                Text("वेतन व्यवस्थापन", color = Color(0xFFFFC94D), fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
-                Premium3DButton("☁ Backup", palette = "gold", fontSize = 10.sp) { onBackup() }
-                Text("A", color = gold, fontWeight = FontWeight.Bold, fontSize = 20.sp,
-                    modifier = Modifier.border(2.dp, gold, RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 7.dp))
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("☰", color = gold, fontSize = 24.sp, modifier = Modifier.clickable { onReports() })
+                Text("वेतन\\nव्यवस्थापन", color = Color(0xFFFFC94D), fontSize = 18.sp, lineHeight = 21.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, modifier = Modifier.weight(1f))
+                Premium3DButton("☁ Backup", modifier = Modifier.width(92.dp), palette = "gold", fontSize = 9.sp) { onBackup() }
+                Box(Modifier.size(42.dp).border(2.dp, gold, RoundedCornerShape(50)), contentAlignment = Alignment.Center) { Text("A", color = gold, fontWeight = FontWeight.Bold, fontSize = 19.sp) }
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1498,7 +1497,7 @@ private fun DashboardHome(
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("मुख्य विभाग", color = titleBrown, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, modifier = Modifier.weight(1f))
-                    Text("सर्व महत्त्वाच्या सुविधा", color = ink, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text("सर्व महत्त्वाच्या सुविधा", color = Color(0xFFD5E0F0), fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ModuleTile("♙", "Employee\nMaster", Color(0xFFB8E9D1), Color(0xFF087A4A), onEmployees, Modifier.weight(1f))
