@@ -1072,8 +1072,8 @@ private fun EmployeeCreateScreen(loading: Boolean, error: String, onBack: () -> 
         OutlinedTextField(order, { order = it.filter(Char::isDigit).take(4) }, Modifier.fillMaxWidth(), label = { Text("विभागातील कर्मचारी क्रमांक") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
         OutlinedTextField(gender, { gender = it }, Modifier.fillMaxWidth(), label = { Text("लिंग (ऐच्छिक)") }, singleLine = true)
         OutlinedTextField(mobile, { mobile = it.filter(Char::isDigit).take(10) }, Modifier.fillMaxWidth(), label = { Text("मोबाईल (ऐच्छिक, 10 अंक)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone))
-        OutlinedTextField(dob, { dob = it }, Modifier.fillMaxWidth(), label = { Text("जन्मतारीख DD-MM-YYYY") }, singleLine = true)
-        OutlinedTextField(appointment, { appointment = it }, Modifier.fillMaxWidth(), label = { Text("नियुक्ती दिनांक DD-MM-YYYY") }, singleLine = true)
+        OutlinedTextField(dob, { dob = it }, Modifier.fillMaxWidth(), label = { Text("जन्मतारीख DD-MM-YYYY") }, placeholder = { Text("31-12-2026") }, singleLine = true)
+        OutlinedTextField(appointment, { appointment = it }, Modifier.fillMaxWidth(), label = { Text("नियुक्ती दिनांक DD-MM-YYYY") }, placeholder = { Text("31-12-2026") }, singleLine = true)
         OutlinedTextField(salaryMonth, { salaryMonth = it }, Modifier.fillMaxWidth(), label = { Text("वेतन प्रभावी महिना YYYY-MM") }, singleLine = true)
         if (error.isNotBlank()) Text(error, color = Color(0xFFFF8A80), fontSize = 12.sp)
         Button(onClick = {
@@ -1148,7 +1148,7 @@ private fun EmployeeHistoryEntryScreen(profile: JSONObject?, loading: Boolean, e
         Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             listOf("pay" to "Pay", "bank" to "Bank", "pension" to "Pension").forEach { (v,l) -> Button(onClick = { kind = v }, colors = ButtonDefaults.buttonColors(containerColor = if (kind == v) Gold else Ink, contentColor = if (kind == v) Navy else Color.White)) { Text(l) } }
         }
-        OutlinedTextField(date, { date = it }, Modifier.fillMaxWidth(), label = { Text("प्रभावी दिनांक DD-MM-YYYY") }, singleLine = true)
+        OutlinedTextField(date, { date = it }, Modifier.fillMaxWidth(), label = { Text("प्रभावी दिनांक DD-MM-YYYY") }, placeholder = { Text("31-12-2026") }, singleLine = true)
         if (kind == "pay") {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf("6TH_CPC" to "6th CPC", "7TH_CPC" to "7th CPC").forEach { (v,l) -> Button(onClick = { commission = v }, colors = ButtonDefaults.buttonColors(containerColor = if (commission == v) Gold else Ink, contentColor = if (commission == v) Navy else Color.White)) { Text(l) } } }
             OutlinedTextField(basic, { basic = it.filter(Char::isDigit) }, Modifier.fillMaxWidth(), label = { Text("Basic Pay ₹") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
@@ -1173,7 +1173,7 @@ private fun EmployeeHistoryEntryScreen(profile: JSONObject?, loading: Boolean, e
         }
         OutlinedTextField(reason, { reason = it }, Modifier.fillMaxWidth(), label = { Text("बदलाचे कारण (किमान 3 अक्षरे)") }, minLines = 2)
         if (error.isNotBlank()) Text(error, color = Color(0xFFFF8A80), fontSize = 12.sp)
-        val validDate = date.matches(Regex("^\\d{2}-\\d{2}-\\d{4}$"))
+        val validDate = apiDate(date) != null
         val valid = when (kind) {
             "pay" -> basic.toIntOrNull() != null && (commission == "7TH_CPC" && level.isNotBlank() || commission == "6TH_CPC" && grade.toIntOrNull() != null)
             "bank" -> bank.isNotBlank() && branch.isNotBlank() && account.matches(Regex("^\\d{6,24}$")) && ifsc.matches(Regex("^[A-Z]{4}0[A-Z0-9]{6}$"))
@@ -1208,7 +1208,7 @@ private fun EmployeeLifecycleScreen(profile: JSONObject?, loading: Boolean, erro
             Button(onClick = { status = "RETIRED" }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = if(status == "RETIRED") Gold else Ink, contentColor = if(status == "RETIRED") Navy else Color.White)) { Text("सेवानिवृत्त") }
             Button(onClick = { status = "RELEASED" }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = if(status == "RELEASED") Gold else Ink, contentColor = if(status == "RELEASED") Navy else Color.White)) { Text("सेवामुक्त") }
         }
-        OutlinedTextField(value = effectiveDate, onValueChange = { effectiveDate = it }, modifier = Modifier.fillMaxWidth(), label = { Text("प्रभावी दिनांक (DD-MM-YYYY)") }, placeholder = { Text("2026-12-31") }, singleLine = true, shape = RoundedCornerShape(12.dp))
+        OutlinedTextField(value = effectiveDate, onValueChange = { effectiveDate = it }, modifier = Modifier.fillMaxWidth(), label = { Text("प्रभावी दिनांक (DD-MM-YYYY)") }, placeholder = { Text("31-12-2026") }, singleLine = true, shape = RoundedCornerShape(12.dp))
         OutlinedTextField(value = reason, onValueChange = { reason = it }, modifier = Modifier.fillMaxWidth(), label = { Text("कारण (अनिवार्य)") }, placeholder = { Text("सेवानिवृत्ती / सेवामुक्तीचे कारण") }, minLines = 3, shape = RoundedCornerShape(12.dp))
         if (error.isNotBlank()) Text(error, color = Color(0xFFFF8A80), fontSize = 12.sp)
         Text("टीप: ही प्रक्रिया कर्मचारी स्थिती बदलते. एकदा जतन झाल्यावर कर्मचारी Active यादीत दिसणार नाही.", color = Muted, fontSize = 11.sp)
@@ -1275,9 +1275,9 @@ private fun EmployeeProfileScreen(profile: JSONObject?, loading: Boolean, error:
                             ProfileLine("कर्मचारी वर्ग", empClass)
                             ProfileLine("लिंग", gender)
                             ProfileLine("मोबाईल", e.optString("mobile", "—"))
-                            ProfileLine("जन्मतारीख", e.optString("date_of_birth", "—"))
-                            ProfileLine("नियुक्ती दिनांक", e.optString("appointment_date", "—"))
-                            ProfileLine("सेवानिवृत्ती दिनांक", e.optString("retirement_date").takeUnless { it == "null" }.orEmpty().ifBlank { "—" })
+                            ProfileLine("जन्मतारीख", displayDate(e.optString("date_of_birth", "—")))
+                            ProfileLine("नियुक्ती दिनांक", displayDate(e.optString("appointment_date", "—")))
+                            ProfileLine("सेवानिवृत्ती दिनांक", displayDate(e.optString("retirement_date").takeUnless { it == "null" }.orEmpty().ifBlank { "—" }))
                         }
                     }
                 }
@@ -1318,7 +1318,7 @@ private fun ProfileHistorySection(title: String, rows: org.json.JSONArray?, fiel
                     Column(Modifier.fillMaxWidth().background(Color(0xFF142846), RoundedCornerShape(11.dp)).padding(horizontal = 10.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                         fields.forEach { (key, label) ->
                             val value = item.opt(key)
-                            if (value != null && value != JSONObject.NULL) ProfileLine(label, value.toString())
+                            if (value != null && value != JSONObject.NULL) ProfileLine(label, if (key in listOf("effective_from", "effective_date")) displayDate(value.toString()) else value.toString())
                         }
                     }
                     if (i < count - 1) Box(Modifier.fillMaxWidth().height(1.dp).background(Gold.copy(alpha = 0.22f)))
