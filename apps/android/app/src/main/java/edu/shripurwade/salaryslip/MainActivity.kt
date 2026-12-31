@@ -924,22 +924,22 @@ private fun EmployeeMasterScreen(
                 }
                 if (filtersExpanded) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("कर्मचारी स्थिती", color = Muted, fontSize = 10.sp, modifier = Modifier.weight(1f))
-                        Premium3DButton("↺ Reset", palette = "blue") { onStatusChange("ACTIVE"); onDepartmentChange("ALL"); onEmployeeClassFilterChange("ALL"); onDesignationFilterChange("ALL"); onQueryChange("") }
+                        Text("कर्मचारी स्थिती", color = Color(0xFFD5E0F0), fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, modifier = Modifier.weight(1f))
+                        Premium3DButton("↺ Reset", modifier = Modifier.width(82.dp).heightIn(min = 38.dp), palette = "blue", fontSize = 10.sp) { onStatusChange("ACTIVE"); onDepartmentChange("ALL"); onEmployeeClassFilterChange("ALL"); onDesignationFilterChange("ALL"); onQueryChange("") }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         listOf("ACTIVE" to "कार्यरत", "RETIRED" to "सेवानिवृत्त", "RELEASED" to "सेवामुक्त", "ALL" to "सर्व").forEach { (v,l) -> EmployeeFilterPill(l, status == v, Modifier.weight(1f)) { onStatusChange(v) } }
                     }
-                    Text("शाळा विभाग", color = Muted, fontSize = 10.sp)
+                    Text("शाळा विभाग", color = Color(0xFFD5E0F0), fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf("ALL" to "सर्व", "PRIMARY" to "प्राथमिक", "SECONDARY" to "माध्यमिक").forEach { (v,l) -> EmployeeFilterPill(l, department == v, Modifier.weight(1f)) { onDepartmentChange(v) } }
                     }
-                    Text("कर्मचारी वर्ग", color = Muted, fontSize = 10.sp)
+                    Text("कर्मचारी वर्ग", color = Color(0xFFD5E0F0), fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf("ALL" to "सर्व वर्ग", "CLASS_3" to "वर्ग 3", "CLASS_4" to "वर्ग 4").forEach { (v,l) -> EmployeeFilterPill(l, employeeClassFilter == v, Modifier.weight(1f)) { onEmployeeClassFilterChange(v) } }
                     }
                     if (designations.isNotEmpty()) {
-                        Text("पद / DESIGNATION", color = Muted, fontSize = 10.sp)
+                        Text("पद / DESIGNATION", color = Color(0xFFD5E0F0), fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             EmployeeFilterPill("सर्व पदे", designationFilter == "ALL") { onDesignationFilterChange("ALL") }
                             designations.forEach { v -> EmployeeFilterPill(v, designationFilter == v) { onDesignationFilterChange(v) } }
@@ -1018,8 +1018,8 @@ private fun EmployeeMasterScreen(
 private fun EmployeeFilterPill(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val colors = if (selected) listOf(Color(0xFFFFE9A0), Color(0xFFD8A936), Color(0xFF98651A)) else listOf(Color(0xFF344B70), Color(0xFF172944), Color(0xFF0D1B32))
     val shape = RoundedCornerShape(12.dp)
-    Box(modifier.shadow(5.dp, shape).clip(shape).background(Brush.verticalGradient(colors)).border(1.dp, if (selected) Color(0xFFFFE8A0) else Color(0xFF6E88AC), shape).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 11.dp), contentAlignment = Alignment.Center) {
-        Text((if (selected) "✓ " else "") + label, color = if (selected) Color(0xFF101D3A) else Color(0xFFEAF1FC), fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+    Box(modifier.heightIn(min = 36.dp).shadow(4.dp, shape).clip(shape).background(Brush.verticalGradient(colors)).border(1.dp, if (selected) Color(0xFFFFE8A0) else Color(0xFF6E88AC), shape).clickable(onClick = onClick).padding(horizontal = 6.dp, vertical = 7.dp), contentAlignment = Alignment.Center) {
+        Text((if (selected) "✓ " else "") + label, color = if (selected) Color(0xFF101D3A) else Color(0xFFF4F7FF), fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
     }
 }
 
@@ -1475,10 +1475,9 @@ private fun DashboardHome(
             shape = RoundedCornerShape(22.dp),
             colors = CardDefaults.cardColors(containerColor = ink)
         ) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("☰", color = gold, fontSize = 24.sp, modifier = Modifier.clickable { onReports() })
-                Text("वेतन\\nव्यवस्थापन", color = Color(0xFFFFC94D), fontSize = 18.sp, lineHeight = 21.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, modifier = Modifier.weight(1f))
-                Premium3DButton("☁ Backup", modifier = Modifier.width(92.dp), palette = "gold", fontSize = 9.sp) { onBackup() }
+                Text("वेतन व्यवस्थापन प्रणाली", color = Color(0xFFFFD36A), fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, modifier = Modifier.weight(1f))
                 Box(Modifier.size(42.dp).border(2.dp, gold, RoundedCornerShape(50)), contentAlignment = Alignment.Center) { Text("A", color = gold, fontWeight = FontWeight.Bold, fontSize = 19.sp) }
             }
         }
@@ -1536,9 +1535,13 @@ private fun SummaryTile(icon: String, title: String, value: String, caption: Str
     val shape = RoundedCornerShape(18.dp)
     Box(modifier.heightIn(min = 132.dp).shadow(7.dp, shape).clip(shape).background(accent.copy(alpha = 0.9f), shape).border(1.5.dp, Color(0xFFE5D29B), shape).clickable { onClick() }.padding(bottom = 4.dp)) {
         Column(Modifier.fillMaxWidth().clip(shape).background(Brush.verticalGradient(listOf(Color(0xFFFFFEFF), Color(0xFFF1F5FA), accent.copy(alpha = 0.18f)))).border(1.dp, accent.copy(alpha = 0.45f), shape).padding(vertical = 13.dp, horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text("$icon  $title", color = Color(0xFF263E5C), fontWeight = FontWeight.ExtraBold, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-            Text(value, color = Color(0xFF17385F), fontWeight = FontWeight.ExtraBold, fontSize = 26.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-            Text(caption, color = Color(0xFF52657A), fontSize = 10.sp, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            Text("$icon  $title", color = Color(0xFF263E5C), fontWeight = FontWeight.ExtraBold, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2)
+            if (title == "चालू महिन्याचे बिल") {
+                Text(caption, color = Color(0xFF17385F), fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, lineHeight = 19.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth().weight(1f).wrapContentHeight(Alignment.CenterVertically))
+            } else {
+                Text(value, color = Color(0xFF17385F), fontWeight = FontWeight.ExtraBold, fontSize = 26.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                Text(caption, color = Color(0xFF344B66), fontSize = 11.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            }
         }
     }
 }
@@ -1547,11 +1550,13 @@ private fun SummaryTile(icon: String, title: String, value: String, caption: Str
 private fun ModuleTile(icon: String, title: String, bg: Color, accent: Color, onClick: () -> Unit, modifier: Modifier) {
     val shape = RoundedCornerShape(18.dp)
     val palette = when {
-        accent.red > 0.35f && accent.blue > 0.5f -> listOf(Color(0xFFE1C1FF), Color(0xFF9149E0), Color(0xFF4B208E))
-        accent.red > 0.5f && accent.green > 0.25f && accent.blue < 0.2f -> listOf(Color(0xFFFFF0B5), Color(0xFFE0B43D), Color(0xFF8E5B12))
-        accent.red > 0.5f && accent.green < 0.3f -> listOf(Color(0xFFFFA6B0), Color(0xFFE6384F), Color(0xFF94152E))
-        accent.green > 0.35f -> listOf(Color(0xFF9BFFC5), Color(0xFF18B66A), Color(0xFF056238))
-        else -> listOf(Color(0xFF8BDFFF), Color(0xFF1688D9), Color(0xFF064A91))
+        title.contains("Employee") || title.contains("कर्मचारी") -> listOf(Color(0xFF8BDFFF), Color(0xFF1688D9), Color(0xFF064A91))
+        title.contains("Monthly") || title.contains("PDF") -> listOf(Color(0xFF9DF5F0), Color(0xFF12A8A0), Color(0xFF075A62))
+        title.contains("Difference") || title.contains("मागील") -> listOf(Color(0xFFE1C1FF), Color(0xFF9149E0), Color(0xFF4B208E))
+        title.contains("Pay Profile") -> listOf(Color(0xFFFFF0B5), Color(0xFFE0B43D), Color(0xFF8E5B12))
+        title.contains("Reports") -> listOf(Color(0xFF8BDFFF), Color(0xFF1688D9), Color(0xFF064A91))
+        title.contains("Settings") -> listOf(Color(0xFFFFA6B0), Color(0xFFE6384F), Color(0xFF94152E))
+        else -> listOf(Color(0xFF9BFFC5), Color(0xFF18B66A), Color(0xFF056238))
     }
     Box(modifier.height(116.dp).shadow(10.dp, shape).clip(shape).background(palette.last(), shape).border(1.6.dp, Color(0xFFFFE6A0), shape).clickable { onClick() }.padding(bottom = 5.dp)) {
         Column(Modifier.fillMaxSize().clip(shape).background(Brush.verticalGradient(palette)).border(1.dp, Color.White.copy(alpha = 0.72f), shape).padding(horizontal = 5.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
