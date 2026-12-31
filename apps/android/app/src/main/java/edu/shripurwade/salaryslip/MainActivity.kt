@@ -704,7 +704,7 @@ private fun ProfileHistorySection(title: String, rows: org.json.JSONArray?, fiel
                     val value = item.opt(key)
                     if (value != null && value != JSONObject.NULL) ProfileLine(label, value.toString())
                 }
-                if (i < rows.length() - 1) Divider(color = Muted.copy(alpha = 0.25f))
+                if (i < rows.length() - 1) Box(Modifier.fillMaxWidth().height(1.dp).background(Muted.copy(alpha = 0.25f)))
             }
         }
     }
