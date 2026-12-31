@@ -1227,7 +1227,14 @@ private fun EmployeeProfileScreen(profile: JSONObject?, loading: Boolean, error:
                 val dept = when (e.optString("department_code")) { "PRIMARY" -> "प्राथमिक विभाग"; "SECONDARY" -> "माध्यमिक विभाग"; else -> e.optString("department_code", "—").takeUnless { it == "null" }.orEmpty().ifBlank { "—" } }
                 val empClass = when (e.optString("employee_class")) { "CLASS_3" -> "वर्ग 3"; "CLASS_4" -> "वर्ग 4"; else -> "—" }
                 val gender = when (e.optString("gender")) { "MALE" -> "पुरुष"; "FEMALE" -> "महिला"; else -> e.optString("gender", "—").takeUnless { it == "null" }.orEmpty().ifBlank { "—" } }
-                val designation = e.optString("designation_code", "—").replace('_', ' ')
+                val designation = when (e.optString("designation_code")) {
+                    "HEADMASTER" -> "मुख्याध्यापक"
+                    "TEACHER_MALE", "TEACHER_FEMALE" -> "शिक्षक"
+                    "ATTENDANT" -> "शिपाई"
+                    "CLERK" -> "लिपिक"
+                    "COOK" -> "स्वयंपाकी"
+                    else -> e.optString("designation_code", "—").replace('_', ' ').takeUnless { it == "null" }.orEmpty().ifBlank { "—" }
+                }
                 Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF1B3153)), shape = RoundedCornerShape(20.dp), border = androidx.compose.foundation.BorderStroke(1.7.dp, Gold)) {
                     Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
@@ -1268,9 +1275,10 @@ private fun EmployeeProfileScreen(profile: JSONObject?, loading: Boolean, error:
 
 @Composable
 private fun ProfileLine(label: String, value: String) {
+    val displayValue = value.takeUnless { it.isBlank() || it.equals("null", ignoreCase = true) } ?: "—"
     Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, color = Color(0xFFB9C9DE), fontSize = 11.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(0.9f))
-        Text(value.ifBlank { "—" }, color = Color(0xFFF7F9FF), fontSize = 11.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.weight(1.1f))
+        Text(displayValue, color = Color(0xFFF7F9FF), fontSize = 11.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.weight(1.1f))
     }
 }
 
