@@ -160,3 +160,9 @@
 @media print{
  .salary-page-one .salary-kirda{grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;gap:4mm!important}
 }
+
+/* Reference PDF header: month in a centered rounded capsule, FY directly beneath. */
+.salary-pdf-period{display:flex!important;flex-direction:column!important;align-items:center!important;gap:.6mm!important;margin-top:1mm!important;line-height:1.2!important}
+.salary-pdf-month{display:inline-block!important;border:1px solid #596675!important;border-radius:3mm!important;padding:1mm 4mm!important;font-weight:700!important;background:#fff!important}
+.salary-pdf-fy{display:block!important;font-size:7.2pt!important}
+@media print{.salary-pdf-month{border:1px solid #596675!important;border-radius:3mm!important}}
