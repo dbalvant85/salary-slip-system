@@ -1451,7 +1451,7 @@ private data class PayrollRateRecord(
 @Composable
 private fun PayProfileSetupScreen(apiBase: String, token: String, onBack: () -> Unit) {
     var salaryMonth by remember { mutableStateOf(displayMonth(java.time.LocalDate.now().toString().take(7))) }
-    var daPercent by remember { mutableStateOf("") }
+    var daPercent by remember { mutableStateOf("60") }
     var hraPercent by remember { mutableStateOf("10") }
     var taAmount by remember { mutableStateOf("1350") }
     var insuranceAmount by remember { mutableStateOf("0") }
