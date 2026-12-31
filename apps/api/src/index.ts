@@ -1269,6 +1269,8 @@ export default {
     const employee = await env.DB.prepare(`SELECT e.id,e.sevarth_id,e.employee_order,e.full_name_mr,
       e.designation_code,e.employee_class,e.gender,e.mobile,e.date_of_birth,e.appointment_date,
       e.salary_effective_month,e.status,e.retirement_date,e.retirement_reason,e.row_version,
+      CASE WHEN e.aadhaar_encrypted IS NULL THEN 0 ELSE 1 END AS has_aadhaar,
+      CASE WHEN e.pan_encrypted IS NULL THEN 0 ELSE 1 END AS has_pan,
       d.code AS department_code FROM employees e JOIN departments d ON d.id=e.department_id WHERE e.id=?1`)
       .bind(id).first();
     if (!employee) return json({error:"Employee not found."},404);
@@ -1284,6 +1286,25 @@ export default {
         WHERE h.employee_id=?1 ORDER BY h.effective_date DESC`).bind(id).all()
     ]);
     return json({employee,payHistory:pay.results ?? [],bankHistory:bank.results ?? [],pensionHistory:pension.results ?? [],departmentHistory:departmentHistory.results ?? []});
+  }
+  const identityMatch = url.pathname.match(/^\/api\/employees\/([A-Za-z0-9-]+)\/identity$/);
+  if (identityMatch && request.method === "POST") {
+    const id=identityMatch[1]; let body:any; try { body=await request.json(); } catch { return json({error:"Invalid JSON"},400); }
+    if (!body || typeof body.aadhaar!=="string" || !/^\d{12}$/.test(body.aadhaar) || typeof body.pan!=="string" || !/^[A-Z]{5}\d{4}[A-Z]$/.test(body.pan.trim().toUpperCase()) || typeof body.adminPin!=="string" || !/^\d{6,12}$/.test(body.adminPin) || typeof body.reason!=="string" || body.reason.trim().length<3) return json({error:"Valid Aadhaar, PAN, Administrator PIN and reason are required."},400);
+    const state=await env.DB.prepare("SELECT failed_attempts,locked_until FROM administrator_auth_state WHERE id='administrator'").first<{failed_attempts:number;locked_until:string|null}>(); const now=new Date().toISOString();
+    if(state?.locked_until && state.locked_until>now) return json({error:"Administrator PIN temporarily locked."},423);
+    const credential=await env.DB.prepare("SELECT pin_salt,pin_hash,hash_iterations FROM administrator_credentials WHERE id='administrator'").first<{pin_salt:string;pin_hash:string;hash_iterations:number}>();
+    if(!credential) return json({error:"Administrator setup is required."},503);
+    if(!await verifyAdministratorPin(body.adminPin,credential.pin_salt,credential.pin_hash,credential.hash_iterations)) {
+      await env.DB.prepare("INSERT INTO administrator_auth_state (id,failed_attempts,locked_until,updated_at) VALUES ('administrator',1,NULL,?1) ON CONFLICT(id) DO UPDATE SET failed_attempts=failed_attempts+1,locked_until=CASE WHEN failed_attempts+1>=5 THEN strftime('%Y-%m-%dT%H:%M:%fZ','now','+30 seconds') ELSE NULL END,updated_at=excluded.updated_at").bind(now).run(); return json({error:"Incorrect Administrator PIN."},401);
+    }
+    if(!env.DATA_ENCRYPTION_KEYS && !env.DATA_ENCRYPTION_KEY) return json({error:"Sensitive-data encryption is not configured."},503);
+    const employee=await env.DB.prepare("SELECT row_version FROM employees WHERE id=?1").bind(id).first<{row_version:number}>(); if(!employee) return json({error:"Employee not found."},404);
+    let ae:string,pe:string; try { ae=env.DATA_ENCRYPTION_KEYS?await encryptSensitiveValueWithKeyring(body.aadhaar,env.DATA_ENCRYPTION_KEYS):await encryptSensitiveValue(body.aadhaar,env.DATA_ENCRYPTION_KEY!); pe=env.DATA_ENCRYPTION_KEYS?await encryptSensitiveValueWithKeyring(body.pan.trim().toUpperCase(),env.DATA_ENCRYPTION_KEYS):await encryptSensitiveValue(body.pan.trim().toUpperCase(),env.DATA_ENCRYPTION_KEY!); } catch { return json({error:"Identity encryption failed; no data was saved."},503); }
+    const update=env.DB.prepare("UPDATE employees SET aadhaar_encrypted=?1,pan_encrypted=?2,row_version=row_version+1,updated_at=?3 WHERE id=?4 AND row_version=?5").bind(ae,pe,now,id,employee.row_version);
+    const audit=env.DB.prepare("INSERT INTO audit_events (id,actor_id,entity_type,entity_id,action,after_json,reason,occurred_at) VALUES (?1,'administrator','EMPLOYEE_IDENTITY',?2,'IDENTITY_UPDATE',?3,?4,?5)").bind(crypto.randomUUID(),id,JSON.stringify({aadhaar:"encrypted",pan:"encrypted"}),body.reason.trim(),now);
+    try { const results=await env.DB.batch([update,audit]); if(!(results[0]?.meta?.changes??0)) return json({error:"Employee changed concurrently. Reload and retry."},409); } catch { return json({error:"Identity details could not be saved."},409); }
+    return json({saved:true,hasAadhaar:true,hasPan:true});
   }
   if (historyMatch && request.method === "POST") {
     const id = historyMatch[1], kind = historyMatch[2];
