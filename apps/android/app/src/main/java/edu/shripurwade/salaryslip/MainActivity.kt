@@ -1522,10 +1522,10 @@ private fun SummaryTile(icon: String, title: String, value: String, caption: Str
 private fun ModuleTile(icon: String, title: String, bg: Color, accent: Color, onClick: () -> Unit, modifier: Modifier) {
     val shape = RoundedCornerShape(18.dp)
     val palette = when {
-        accent.blue > accent.red && accent.blue > accent.green -> listOf(Color(0xFF8BDFFF), Color(0xFF1688D9), Color(0xFF064A91))
+        accent.red > 0.3f && accent.blue > 0.4f && accent.red > accent.green -> listOf(Color(0xFFE1C1FF), Color(0xFF9149E0), Color(0xFF4B208E))
         accent.green > accent.red && accent.green > accent.blue -> listOf(Color(0xFF9BFFC5), Color(0xFF18B66A), Color(0xFF056238))
-        accent.red > accent.blue && accent.red > accent.green && accent.blue > 0.25f -> listOf(Color(0xFFE1C1FF), Color(0xFF9149E0), Color(0xFF4B208E))
         accent.red > accent.green && accent.red > accent.blue -> listOf(Color(0xFFFFA6B0), Color(0xFFE6384F), Color(0xFF94152E))
+        accent.blue > accent.red && accent.blue > accent.green -> listOf(Color(0xFF8BDFFF), Color(0xFF1688D9), Color(0xFF064A91))
         else -> listOf(Color(0xFFFFF0B5), Color(0xFFE0B43D), Color(0xFF8E5B12))
     }
     Box(modifier.height(116.dp).shadow(10.dp, shape).clip(shape).background(palette.last(), shape).border(1.6.dp, Color(0xFFFFE6A0), shape).clickable { onClick() }.padding(bottom = 5.dp)) {
