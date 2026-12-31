@@ -512,7 +512,7 @@ class MainActivity : ComponentActivity() {
                                             }
                                         }
                                     } else if (activeScreen == "monthly") {
-                                        MonthlySalaryBillScreen(apiBase = apiBase, token = token!!, onBack = { activeScreen = "home" })
+                                        MonthlySalaryBillScreen(apiBase = apiBase, token = token!!, onBack = { activeScreen = "home" }, onOpenRates = { activeScreen = "pay" })
                                     } else {
                                         Text(when (activeScreen) { "pay" -> "Pay Profile Setup"; "difference" -> "Difference Bill"; else -> "Reports & PDF" }, color = Gold, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                                         Text("या विभागाची API जोडणी पुढील टप्प्यात केली जाईल. अपूर्ण सुविधा कार्यरत असल्याचा दावा केला जाणार नाही.", color = Muted, fontSize = 13.sp)
