@@ -420,7 +420,17 @@ class MainActivity : ComponentActivity() {
                                             }
                                         )
                                     } else if (activeScreen == "employee-profile") {
-                                        EmployeeProfileScreen(selectedEmployeeProfile, profileLoading, profileError, onBack = { activeScreen = "employees" }, onAddHistory = { employeeFormError = ""; activeScreen = "employee-history-add" }, onEdit = { employeeFormError = ""; activeScreen = "employee-edit" }, onLifecycle = { employeeFormError = ""; activeScreen = "employee-lifecycle" })
+                                        EmployeeProfileScreen(selectedEmployeeProfile, profileLoading, profileError, onBack = { activeScreen = "employees" }, onAddHistory = { employeeFormError = ""; activeScreen = "employee-history-add" }, onEdit = { employeeFormError = ""; activeScreen = "employee-edit" }, onLifecycle = { employeeFormError = ""; activeScreen = "employee-lifecycle" }, onIdentity = { employeeFormError = ""; activeScreen = "employee-identity" })
+                                    } else if (activeScreen == "employee-identity") {
+                                        EmployeeIdentityScreen(employeeSaving, employeeFormError, { activeScreen = "employee-profile" }) { aadhaar, pan, pin, reason ->
+                                            employeeSaving=true; employeeFormError=""
+                                            val id=selectedEmployeeProfile?.optJSONObject("employee")?.optString("id").orEmpty()
+                                            lifecycleScope.launch {
+                                                val result=withContext(Dispatchers.IO) { saveEmployeeIdentity(apiBase,token!!,id,aadhaar,pan,pin,reason) }
+                                                employeeSaving=false
+                                                result.onSuccess { profileLoading=true; val refreshed=withContext(Dispatchers.IO) { fetchEmployeeProfile(apiBase,token!!,id) }; profileLoading=false; refreshed.onSuccess { selectedEmployeeProfile=it; activeScreen="employee-profile" }.onFailure { employeeFormError=it.message ?: "Profile refresh failed." } }.onFailure { employeeFormError=it.message ?: "Identity save failed." }
+                                            }
+                                        }
                                     } else if (activeScreen == "employee-edit") {
                                         EmployeeEditScreen(selectedEmployeeProfile, employeeSaving, employeeFormError, { activeScreen = "employee-profile" }) { payload ->
                                             employeeSaving = true
@@ -709,7 +719,17 @@ class MainActivity : ComponentActivity() {
         } finally { conn.disconnect() }
     }
 
-    private fun fetchEmployeeProfile(base: String, token: String, employeeId: String): Result<JSONObject> = runCatching {
+    private fun saveEmployeeIdentity(base:String, token:String, employeeId:String, aadhaar:String, pan:String, pin:String, reason:String):Result<Unit> = runCatching {
+    require(base.startsWith("https://")) { "सुरक्षित HTTPS API URL आवश्यक आहे." }
+    val conn=(URL(base.trim().trimEnd('/')+"/api/employees/"+employeeId+"/identity").openConnection() as HttpURLConnection)
+    conn.requestMethod="POST"; conn.doOutput=true; conn.connectTimeout=15000; conn.readTimeout=20000
+    conn.setRequestProperty("Authorization","Bearer "+token); conn.setRequestProperty("Content-Type","application/json")
+    val payload=JSONObject().put("aadhaar",aadhaar).put("pan",pan.uppercase()).put("adminPin",pin).put("reason",reason).toString()
+    conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+    val code=conn.responseCode; val body=(if(code in 200..299)conn.inputStream else conn.errorStream)?.bufferedReader()?.use{it.readText()}?:"{}"
+    conn.disconnect(); val result=JSONObject(body); if(code !in 200..299) throw IllegalStateException(result.optString("error","Identity save failed.")); Unit
+}
+private fun fetchEmployeeProfile(base: String, token: String, employeeId: String): Result<JSONObject> = runCatching {
         require(base.startsWith("https://")) { "सुरक्षित HTTPS API URL आवश्यक आहे." }
         val conn = (URL(base.trim().trimEnd('/') + "/api/employees/" + employeeId + "/profile").openConnection() as HttpURLConnection)
         conn.requestMethod = "GET"
@@ -1294,7 +1314,25 @@ private fun EmployeeLifecycleScreen(profile: JSONObject?, loading: Boolean, erro
 }
 
 @Composable
-private fun EmployeeProfileScreen(profile: JSONObject?, loading: Boolean, error: String, onBack: () -> Unit, onAddHistory: () -> Unit, onEdit: () -> Unit, onLifecycle: () -> Unit) {
+private fun EmployeeIdentityScreen(loading:Boolean,error:String,onBack:()->Unit,onSave:(String,String,String,String)->Unit) {
+    var aadhaar by remember { mutableStateOf("") }; var pan by remember { mutableStateOf("") }; var pin by remember { mutableStateOf("") }; var reason by remember { mutableStateOf("कर्मचारी ओळखपत्र माहिती अद्ययावत") }
+    Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(11.dp)) {
+        Text("Identity & Documents",color=Gold,fontSize=22.sp,fontWeight=FontWeight.ExtraBold)
+        Text("Aadhaar आणि PAN क्रमांक encrypted स्वरूपात साठवले जातील.",color=Color(0xFFD5E0F0),fontSize=12.sp)
+        OutlinedTextField(aadhaar,{aadhaar=it.filter(Char::isDigit).take(12)},Modifier.fillMaxWidth(),label={Text("Aadhaar Number (12 digits)")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.NumberPassword))
+        OutlinedTextField(pan,{pan=it.uppercase().filter(Char::isLetterOrDigit).take(10)},Modifier.fillMaxWidth(),label={Text("PAN Card Number")},singleLine=true)
+        OutlinedTextField(pin,{pin=it.filter(Char::isDigit).take(12)},Modifier.fillMaxWidth(),label={Text("Administrator PIN")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.NumberPassword))
+        OutlinedTextField(reason,{reason=it},Modifier.fillMaxWidth(),label={Text("बदलाचे कारण")},minLines=2)
+        if(error.isNotBlank()) Text(error,color=Color(0xFFFF8A80),fontSize=12.sp)
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(9.dp)) {
+            Premium3DButton("Cancel",modifier=Modifier.weight(1f),palette="blue",onClick=onBack)
+            Premium3DButton(if(loading)"Saving..." else "Save Securely",modifier=Modifier.weight(1f),palette="green",enabled=!loading && aadhaar.length==12 && pan.matches(Regex("[A-Z]{5}[0-9]{4}[A-Z]")) && pin.length in 6..12 && reason.trim().length>=3,onClick={onSave(aadhaar,pan,pin,reason.trim())})
+        }
+    }
+}
+
+@Composable
+private fun EmployeeProfileScreen(profile: JSONObject?, loading: Boolean, error: String, onBack: () -> Unit, onAddHistory: () -> Unit, onEdit: () -> Unit, onLifecycle: () -> Unit, onIdentity: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(13.dp), modifier = Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text("EMPLOYEE RECORD  /  SERVICE PROFILE", color = Gold, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.5.sp)
@@ -1303,6 +1341,9 @@ private fun EmployeeProfileScreen(profile: JSONObject?, loading: Boolean, error:
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Premium3DButton("← Directory", modifier = Modifier.weight(1f), palette = "blue", onClick = onBack)
             Premium3DButton("✎ Edit", modifier = Modifier.weight(1f), palette = "gold", onClick = onEdit)
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Premium3DButton("Identity Details", modifier = Modifier.weight(1f), palette = "green", onClick = onIdentity)
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Premium3DButton("+ Service History", modifier = Modifier.weight(1f), palette = "purple", onClick = onAddHistory)
@@ -1350,6 +1391,8 @@ private fun EmployeeProfileScreen(profile: JSONObject?, loading: Boolean, error:
                             ProfileLine("कर्मचारी वर्ग", empClass)
                             ProfileLine("लिंग", gender)
                             ProfileLine("मोबाईल", e.optString("mobile", "—"))
+                            ProfileLine("Aadhaar", if(e.optInt("has_aadhaar",0)==1) "नोंदवले आहे ••••" else "उपलब्ध नाही")
+                            ProfileLine("PAN", if(e.optInt("has_pan",0)==1) "नोंदवले आहे ••••" else "उपलब्ध नाही")
                             ProfileLine("जन्मतारीख", displayDate(e.optString("date_of_birth", "—")))
                             ProfileLine("नियुक्ती दिनांक", displayDate(e.optString("appointment_date", "—")))
                             ProfileLine("सेवानिवृत्ती दिनांक", displayDate(e.optString("retirement_date").takeUnless { it == "null" }.orEmpty().ifBlank { "—" }))
