@@ -650,6 +650,35 @@ private fun EmployeeMasterScreen(
 }
 
 @Composable
+private fun EmployeeCreateScreen(loading: Boolean, error: String, onBack: () -> Unit, onSave: (JSONObject) -> Unit) {
+    var sevarth by remember { mutableStateOf("") }; var name by remember { mutableStateOf("") }; var designation by remember { mutableStateOf("") }
+    var department by remember { mutableStateOf("PRIMARY") }; var employeeClass by remember { mutableStateOf("CLASS_3") }; var order by remember { mutableStateOf("1") }
+    var gender by remember { mutableStateOf("") }; var mobile by remember { mutableStateOf("") }; var dob by remember { mutableStateOf("") }; var appointment by remember { mutableStateOf("") }; var salaryMonth by remember { mutableStateOf("") }
+    Column(verticalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.fillMaxWidth()) {
+        Text("नवीन कर्मचारी नोंदणी", color = Gold, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text("तारीख YYYY-MM-DD आणि वेतन प्रभावी महिना YYYY-MM स्वरूपात भरा.", color = Muted, fontSize = 12.sp)
+        Button(onClick = onBack, colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Gold)) { Text("← Employee Master") }
+        OutlinedTextField(sevarth, { sevarth = it }, Modifier.fillMaxWidth(), label = { Text("Sevarth ID") }, singleLine = true)
+        OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("कर्मचारी पूर्ण नाव (मराठी)") }, singleLine = true)
+        OutlinedTextField(designation, { designation = it }, Modifier.fillMaxWidth(), label = { Text("Designation Code") }, singleLine = true)
+        Text("विभाग", color = Muted)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("PRIMARY" to "प्राथमिक", "SECONDARY" to "माध्यमिक").forEach { (v,l) -> Button(onClick = { department = v }, colors = ButtonDefaults.buttonColors(containerColor = if (department == v) Gold else Ink, contentColor = if (department == v) Navy else Color.White)) { Text(l) } } }
+        Text("कर्मचारी वर्ग", color = Muted)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("CLASS_3" to "वर्ग 3", "CLASS_4" to "वर्ग 4").forEach { (v,l) -> Button(onClick = { employeeClass = v }, colors = ButtonDefaults.buttonColors(containerColor = if (employeeClass == v) Gold else Ink, contentColor = if (employeeClass == v) Navy else Color.White)) { Text(l) } } }
+        OutlinedTextField(order, { order = it.filter(Char::isDigit).take(4) }, Modifier.fillMaxWidth(), label = { Text("विभागातील कर्मचारी क्रमांक") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+        OutlinedTextField(gender, { gender = it }, Modifier.fillMaxWidth(), label = { Text("लिंग (ऐच्छिक)") }, singleLine = true)
+        OutlinedTextField(mobile, { mobile = it.filter(Char::isDigit).take(10) }, Modifier.fillMaxWidth(), label = { Text("मोबाईल (ऐच्छिक, 10 अंक)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone))
+        OutlinedTextField(dob, { dob = it }, Modifier.fillMaxWidth(), label = { Text("जन्मतारीख YYYY-MM-DD") }, singleLine = true)
+        OutlinedTextField(appointment, { appointment = it }, Modifier.fillMaxWidth(), label = { Text("नियुक्ती दिनांक YYYY-MM-DD") }, singleLine = true)
+        OutlinedTextField(salaryMonth, { salaryMonth = it }, Modifier.fillMaxWidth(), label = { Text("वेतन प्रभावी महिना YYYY-MM") }, singleLine = true)
+        if (error.isNotBlank()) Text(error, color = Color(0xFFFF8A80), fontSize = 12.sp)
+        Button(onClick = {
+            val payload = JSONObject().put("id", java.util.UUID.randomUUID().toString()).put("sevarthId", sevarth.trim()).put("fullNameMr", name.trim()).put("designationCode", designation.trim()).put("departmentCode", department).put("employeeClass", employeeClass).put("employeeOrder", order.toIntOrNull() ?: 0).put("gender", gender.trim().ifBlank { JSONObject.NULL }).put("mobile", mobile.trim().ifBlank { JSONObject.NULL }).put("dateOfBirth", dob.trim()).put("appointmentDate", appointment.trim()).put("salaryEffectiveMonth", salaryMonth.trim()).put("status", "ACTIVE")
+            onSave(payload)
+        }, enabled = !loading && sevarth.isNotBlank() && name.isNotBlank() && designation.isNotBlank() && (order.toIntOrNull() ?: 0) > 0 && dob.matches(Regex("^\\d{4}-\\d{2}-\\d{2}$")) && appointment.matches(Regex("^\\d{4}-\\d{2}-\\d{2}$")) && salaryMonth.matches(Regex("^\\d{4}-(0[1-9]|1[0-2])$")) && (mobile.isBlank() || mobile.length == 10), modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)) { Text(if (loading) "जतन होत आहे..." else "कर्मचारी जतन करा", fontWeight = FontWeight.Bold) }
+    }
+}
+@Composable
 private fun EmployeeProfileScreen(profile: JSONObject?, loading: Boolean, error: String, onBack: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
         Text("कर्मचारी Profile", color = Gold, fontSize = 22.sp, fontWeight = FontWeight.Bold)
