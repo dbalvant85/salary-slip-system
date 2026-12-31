@@ -1039,6 +1039,18 @@ private fun Premium3DButton(label: String, modifier: Modifier = Modifier, palett
         }
     }
 }
+private fun displayDate(value: String): String = runCatching {
+    val raw = value.trim()
+    val date = if (raw.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) java.time.LocalDate.parse(raw) else java.time.LocalDate.parse(raw, java.time.format.DateTimeFormatter.ofPattern("dd-MM-uuuu"))
+    date.format(java.time.format.DateTimeFormatter.ofPattern("dd-MM-uuuu"))
+}.getOrDefault(value)
+
+private fun apiDate(value: String): String? = runCatching { java.time.LocalDate.parse(value.trim(), java.time.format.DateTimeFormatter.ofPattern("dd-MM-uuuu")).format(java.time.format.DateTimeFormatter.ISO_LOCAL_DATE) }.getOrNull()
+
+private fun displayMonth(value: String): String = runCatching { java.time.YearMonth.parse(value.trim().take(7), java.time.format.DateTimeFormatter.ofPattern("uuuu-MM")).format(java.time.format.DateTimeFormatter.ofPattern("MMM-uuuu", java.util.Locale.ENGLISH)) }.getOrDefault(value)
+
+private fun apiMonth(value: String): String? = runCatching { java.time.YearMonth.parse(value.trim(), java.time.format.DateTimeFormatter.ofPattern("MMM-uuuu", java.util.Locale.ENGLISH)).format(java.time.format.DateTimeFormatter.ofPattern("uuuu-MM")) }.getOrNull()
+
 @Composable
 private fun EmployeeCreateScreen(loading: Boolean, error: String, onBack: () -> Unit, onSave: (JSONObject) -> Unit) {
     var sevarth by remember { mutableStateOf("") }; var name by remember { mutableStateOf("") }; var designation by remember { mutableStateOf("") }
