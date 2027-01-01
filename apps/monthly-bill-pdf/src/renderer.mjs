@@ -1,6 +1,8 @@
-import PDFDocument from "pdfkit";
-import fontkit from "fontkit";
-import { IndicShaper } from "fontkit/shapers/IndicShaper";
+import { createRequire } from "node:module";
+const require = createRequire(import.meta.url);
+const PDFDocument = require("pdfkit");
+const fontkit = require("fontkit");
+const { IndicShaper } = require("fontkit/shapers/IndicShaper");
 fontkit.registerShaper(IndicShaper);
 const PAGE_H=595.28,M=24;
 const PRIMARY=["मुख्याध्यापक","शिक्षक","व. अधीक्षक","स्वयंपाकी","कामाठी","मदतनीस"];
