@@ -14,8 +14,9 @@ function makeFixture(department_code,count=35){
   const designation=roles[i%roles.length],basicPay=25000+i*100;
   const daAmount=12500+i*50,hraAmount=2500,taAmount=1000,grossAmount=basicPay+daAmount+hraAmount+taAmount;
   const gpfAmount=3000,ndstAmount=500,dcpsNpsAmount=0,ptaxAmount=200,otherDeductionsAmount=100;
-  const totalDeductions=gpfAmount+ndstAmount+dcpsNpsAmount+ptaxAmount+otherDeductionsAmount;
-  return {employeeOrder:i+1,employeeNameMr:"कर्मचारी क्रमांक "+(i+1),designation,bankAccountNumber:"1234567890"+String(i).padStart(2,"0"),gpfAccountNumber:"GPF-"+String(i+1).padStart(3,"0"),basicPay,gradePay:0,daAmount,hraAmount,taAmount,approvedDifferenceAmount:0,otherAllowancesAmount:0,grossAmount,gpfAmount,ndstAmount,dcpsNpsAmount,ptaxAmount,incomeTaxAmount:0,otherDeductionsAmount,groupInsuranceAmount:50,totalDeductions,netSalary:grossAmount-totalDeductions,rtgsAmount:grossAmount-totalDeductions-ndstAmount,chequeAmount:ndstAmount,salaryPayable:grossAmount-totalDeductions};
+  const groupInsuranceAmount=50;
+  const totalDeductions=gpfAmount+ndstAmount+dcpsNpsAmount+ptaxAmount+otherDeductionsAmount+groupInsuranceAmount;
+  return {employeeOrder:i+1,employeeNameMr:"कर्मचारी क्रमांक "+(i+1),designation,bankAccountNumber:"1234567890"+String(i).padStart(2,"0"),gpfAccountNumber:"GPF-"+String(i+1).padStart(3,"0"),basicPay,gradePay:0,daAmount,hraAmount,taAmount,approvedDifferenceAmount:0,otherAllowancesAmount:0,grossAmount,gpfAmount,ndstAmount,dcpsNpsAmount,ptaxAmount,incomeTaxAmount:0,otherDeductionsAmount,groupInsuranceAmount,totalDeductions,netSalary:grossAmount-totalDeductions,rtgsAmount:grossAmount-totalDeductions,chequeAmount:ndstAmount,salaryPayable:grossAmount-totalDeductions};
  });
  const roleSummaries=roles.map(role=>{const selected=lines.filter(x=>x.designation===role);return{role_group_code:role,role_group_label_mr:role,gross_total:selected.reduce((s,x)=>s+x.grossAmount,0),employee_count:selected.length};});
  return {bill:{id:"fixture-"+department_code+"-2027-01",salary_month:"2027-01",version_number:1,department_code,department_name:department_code,page2_note_snapshot:"टीप : चाचणी बिल"},lines,roleSummaries,rateSnapshot:null};
@@ -31,7 +32,7 @@ for(const department of ["PRIMARY","SECONDARY"]){
   const extracted=execFileSync("pdftotext",[path,"-"],{encoding:"utf8"});
   assert.match(extracted,/कर्मचारी क्रमांक 1/);assert.match(extracted,/कर्मचारी क्रमांक 35/);
   assert.match(extracted,/श्रीभिमाशंकर/);assert.match(extracted,/टीप/);
-  assert.match(extracted,/1,05,000/);assert.match(extracted,/17,500/);assert.match(extracted,/1,33,000/);assert.match(extracted,/15,24,250/);
+  assert.match(extracted,/1,05,000/);assert.match(extracted,/17,500/);assert.match(extracted,/1,750/);assert.match(extracted,/1,34,750/);assert.match(extracted,/13,89,500/);assert.match(extracted,/15,24,250/);
   const fonts=execFileSync("pdffonts",[path],{encoding:"utf8"});assert.match(fonts,/yes\s+yes\s+yes/);
  });
 }
