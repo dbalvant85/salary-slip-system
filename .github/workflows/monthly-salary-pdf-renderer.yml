@@ -38,3 +38,12 @@ jobs:
           curl --fail --location --silent --show-error https://raw.githubusercontent.com/notofonts/noto-fonts/ffebf8c1ee449e544955a7e813c54f9b73848eac/LICENSE --output assets/OFL.txt
       - run: npm install --no-audit --no-fund
       - run: npm test
+      - name: Upload visual review PDFs
+        uses: actions/upload-artifact@v4
+        with:
+          name: monthly-salary-pdf-visual-review
+          path: |
+            /tmp/monthly-salary-primary-35.pdf
+            /tmp/monthly-salary-secondary-35.pdf
+          if-no-files-found: error
+          retention-days: 7
