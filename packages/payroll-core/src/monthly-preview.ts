@@ -30,12 +30,16 @@ export interface MonthlySalaryPreview {
 }
 const ROLE_GROUPS:Record<string,{code:string;label:string}>={
  HEADMASTER:{code:"HEADMASTER",label:"मुख्याध्यापक"},
+ SENIOR_SUPERINTENDENT:{code:"SENIOR_SUPERINTENDENT",label:"व. अधीक्षक"},
+ SR_SUPERINTENDENT:{code:"SENIOR_SUPERINTENDENT",label:"व. अधीक्षक"},
+ SUPERINTENDENT:{code:"SENIOR_SUPERINTENDENT",label:"व. अधीक्षक"},
+ V_SUPERINTENDENT:{code:"SENIOR_SUPERINTENDENT",label:"व. अधीक्षक"},
  TEACHER_MALE:{code:"TEACHER",label:"शिक्षक"},
  TEACHER_FEMALE:{code:"TEACHER",label:"शिक्षक"},
- CLERK:{code:"CLERK",label:"लिपिक"},
+ CLERK:{code:"CLERK",label:"लिपीक"},
  LAB_ASSISTANT:{code:"LAB_ASSISTANT",label:"प्रयोगशाळा सहाय्यक"},
  PEON:{code:"PEON",label:"शिपाई"},
- ATTENDANT:{code:"ATTENDANT",label:"परिचर"},
+ ATTENDANT:{code:"ATTENDANT",label:"प्र. परिचर"},
  COOK:{code:"COOK",label:"स्वयंपाकी"},
  KAMATHI:{code:"KAMATHI",label:"कामाठी"},
  HELPER:{code:"HELPER",label:"मदतनीस"},
