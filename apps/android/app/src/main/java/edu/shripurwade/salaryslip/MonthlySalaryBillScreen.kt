@@ -485,12 +485,16 @@ private fun createMonthlyBillPdf(context: android.content.Context, data: Monthly
         table(c1,right,floatArrayOf(185f,185f),424f,bottom+25f,12f,5.8f,true)
         c1.drawText("©Balvant Dabhade™",668f,580f,paint(6.5f)); doc.finishPage(p1)
         val p2=doc.startPage(PdfDocument.PageInfo.Builder(842,595,2).create()); val c2=p2.canvas; header(c2,2)
-        val dh=listOf("GPF Ac.No.","GPF Amount","NDST","DCPS/NPS","P.Tax","Inc.Tax","इतर","एकूण कपात","Net Salary","RTGS","CHEQUE")
-        val dw=floatArrayOf(75f,71.9f,71.9f,71.9f,71.9f,71.9f,71.9f,71.9f,71.9f,71.9f,71.9f)
+        val dh=listOf("GPF Ac.No.","कर्मचारी नाव","GPF Amount","NDST","DCPS/NPS","P.Tax","Inc.Tax","इतर","एकूण कपात","Net Salary","RTGS","CHEQUE")
+        val dw=floatArrayOf(65f,132f,65f,55f,62f,48f,50f,48f,70f,68f,65f,66f)
         val dr=mutableListOf(dh)
-        rows.forEach { r -> val dcps=if(r.optLong("dcpsNpsAmount")==0L) "—" else amount(r,"dcpsNpsAmount"); val other=money(r.optLong("otherDeductionsAmount")+r.optLong("groupInsuranceAmount")); dr.add(listOf(r.optString("gpfAccountNumber").takeUnless { it.isBlank() || it.equals("null",true) } ?: "—",amount(r,"gpfAmount"),amount(r,"ndstAmount"),dcps,amount(r,"ptaxAmount"),amount(r,"incomeTaxAmount"),other,amount(r,"totalDeductions"),amount(r,"netSalary"),amount(r,"rtgsAmount"),amount(r,"chequeAmount"))) }
-        val p2rh=minOf(14f,maxOf(9f,365f/dr.size)); table(c2,dr,dw,24f,76f,p2rh,5.5f,false)
-        val total= listOf("एकूण",money(sum("gpfAmount")),money(sum("ndstAmount")),if(sum("dcpsNpsAmount")==0L)"—" else money(sum("dcpsNpsAmount")),money(sum("ptaxAmount")),money(sum("incomeTaxAmount")),money(sum("otherDeductionsAmount")+rows.sumOf{it.optLong("groupInsuranceAmount")}),money(sum("totalDeductions")),money(sum("netSalary")),money(sum("rtgsAmount")),money(sum("chequeAmount")))
+        rows.forEach { r ->
+            val dcps=if(r.optLong("dcpsNpsAmount")==0L) "—" else amount(r,"dcpsNpsAmount")
+            val other=money(r.optLong("otherDeductionsAmount")+r.optLong("groupInsuranceAmount"))
+            val gpfNo=r.optString("gpfAccountNumber").takeUnless { it.isBlank() || it.equals("null",true) } ?: "—"
+            val employeeName=r.optString("employeeNameMr").takeUnless { it.isBlank() || it.equals("null",true) } ?: "नाव उपलब्ध नाही"
+            dr.add(listOf(gpfNo,employeeName,amount(r,"gpfAmount"),amount(r,"ndstAmount"),dcps,amount(r,"ptaxAmount"),amount(r,"incomeTaxAmount"),other,amount(r,"totalDeductions"),amount(r,"netSalary"),amount(r,"rtgsAmount"),amount(r,"chequeAmount")))
+        }
         table(c2,listOf(total),dw,24f,76f+p2rh*dr.size,15f,5.5f,true)
         c2.drawText("टीप :",24f,maxOf(390f,76f+p2rh*dr.size+42f),paint(7f,true)); c2.drawText("©Balvant Dabhade™",668f,580f,paint(6.5f)); doc.finishPage(p2)
         val name="Salary_Bill_"+monthRaw+"_"+(if(primary)"Primary" else "Secondary")+".pdf"
