@@ -3,13 +3,10 @@ package edu.shripurwade.salaryslip
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.size
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -56,7 +53,8 @@ private val DifferenceInk = Color(0xFF17233F)
 private val DifferenceMuted = Color(0xFFC2CEE0)
 
 private data class DifferenceEmployeeOption(val id:String,val name:String,val department:String,val designation:String)
-private data class DifferenceSavedBill(val id:String,val period:String,val status:String,val arrears:Long,val recovery:Long,val net:Long)
+private data class DifferenceSavedEmployee(val name:String,val department:String,val designation:String)
+private data class DifferenceSavedBill(val id:String,val period:String,val status:String,val scope:String,val employeeCount:Int,val employees:List<DifferenceSavedEmployee>,val arrears:Long,val recovery:Long,val net:Long)
 
 private fun differenceRequest(base:String,token:String,path:String,method:String="GET",body:JSONObject?=null):JSONObject{
     val connection=(URL(base.trimEnd('/')+path).openConnection() as HttpURLConnection)
@@ -85,7 +83,7 @@ fun DifferenceBillScreen(apiBase:String,token:String,onBack:()->Unit){
     var tab by remember{mutableStateOf("CREATE")}
     var employees by remember{mutableStateOf<List<DifferenceEmployeeOption>>(emptyList())}
     var selectedEmployee by remember{mutableStateOf("")}
-    var department by remember{mutableStateOf("PRIMARY")}
+    var department by remember{mutableStateOf("PRIMARY")}\n    var historyDepartment by remember{mutableStateOf("PRIMARY")}
     var periodFrom by remember{mutableStateOf("2016-06")}
     var periodTo by remember{mutableStateOf("2020-12")}
     var basicDrawn by remember{mutableStateOf("")}
@@ -110,9 +108,15 @@ fun DifferenceBillScreen(apiBase:String,token:String,onBack:()->Unit){
             try{
                 val response=withContext(Dispatchers.IO){differenceRequest(apiBase,token,"/api/difference/bills")}
                 val array=response.optJSONArray("bills")?:JSONArray()
-                bills=(0 until array.length()).map{val b=array.getJSONObject(it);DifferenceSavedBill(
-                    b.optString("id"),b.optString("periodFrom")+" ते "+b.optString("periodTo"),b.optString("status"),
-                    b.optLong("positiveArrears"),b.optLong("recovery"),b.optLong("netDifference"))}
+                bills=(0 until array.length()).map{val b=array.getJSONObject(it)
+                    val savedEmployees=b.optJSONArray("employeesJson")?:JSONArray()
+                    val details=(0 until savedEmployees.length()).map{index->val e=savedEmployees.optJSONObject(index)?:JSONObject()
+                        DifferenceSavedEmployee(e.optString("name",e.optString("employeeName",e.optString("full_name_mr","कर्मचारी"))),
+                            e.optString("department",e.optString("departmentCode",b.optString("scope"))),
+                            e.optString("designation",e.optString("designationCode","")))}
+                    DifferenceSavedBill(b.optString("id"),b.optString("periodFrom")+" ते "+b.optString("periodTo"),
+                        b.optString("status"),b.optString("scope"),b.optInt("employeeCount"),details,
+                        b.optLong("positiveArrears"),b.optLong("recovery"),b.optLong("netDifference"))}
                 error=""
             }catch(e:Exception){error=e.message?: "बिले मिळाली नाहीत."}
             busy=false
@@ -231,10 +235,37 @@ fun DifferenceBillScreen(apiBase:String,token:String,onBack:()->Unit){
                 }
             }
             "HISTORY"->{
-                SectionTitle("कर्मचारी निवडा")
-                employees.forEach{e->if(selectedEmployee==e.id)Text("✓ ${e.name} • ${e.department}",color=DifferenceGold)
-                    else TextButton(onClick={selectedEmployee=e.id}){Text("${e.name} • ${e.department}",color=Color.White)}}
-                SectionTitle("Effective Period")
+                SectionTitle("१. विभाग / कर्मचारी फिल्टर")
+                val historyDepartmentLabels=mapOf("PRIMARY" to "प्राथमिक","SECONDARY" to "माध्यमिक","ALL" to "दोन्ही विभाग","EMPLOYEE" to "एक कर्मचारी")
+                var historyDepartmentMenu by remember{mutableStateOf(false)}
+                Box(Modifier.fillMaxWidth()){
+                    OutlinedButton(onClick={historyDepartmentMenu=true},modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(12.dp)){
+                        Text("विभाग: ${historyDepartmentLabels[historyDepartment]?:historyDepartment}",modifier=Modifier.weight(1f),color=Color.White)
+                        Text("▾",color=DifferenceGold)
+                    }
+                    DropdownMenu(expanded=historyDepartmentMenu,onDismissRequest={historyDepartmentMenu=false}){
+                        historyDepartmentLabels.forEach{(key,label)->DropdownMenuItem(
+                            text={Text((if(historyDepartment==key)"✓ " else "")+label)},
+                            onClick={historyDepartment=key;historyDepartmentMenu=false})}
+                    }
+                }
+                if(historyDepartment=="EMPLOYEE"){
+                    var historyEmployeeMenu by remember{mutableStateOf(false)}
+                    val historySelected=employees.firstOrNull{it.id==selectedEmployee}
+                    Box(Modifier.fillMaxWidth()){
+                        OutlinedButton(onClick={historyEmployeeMenu=true},modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(12.dp)){
+                            Text(historySelected?.let{"${it.name} • ${it.department}"}?:"कर्मचारी निवडा",modifier=Modifier.weight(1f),color=Color.White)
+                            Text("▾",color=DifferenceGold)
+                        }
+                        DropdownMenu(expanded=historyEmployeeMenu,onDismissRequest={historyEmployeeMenu=false}){
+                            employees.filter{historyDepartment=="ALL"||it.department==historyDepartment||historyDepartment=="EMPLOYEE"}.forEach{e->
+                                DropdownMenuItem(text={Text((if(selectedEmployee==e.id)"✓ " else "")+"${e.name} • ${e.department}")},
+                                    onClick={selectedEmployee=e.id;historyEmployeeMenu=false})
+                            }
+                        }
+                    }
+                }
+                SectionTitle("२. Effective Period")
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                     MonthYearPickerField("From",periodFrom,Modifier.weight(1f)){periodFrom=it}
                     MonthYearPickerField("To",periodTo,Modifier.weight(1f)){periodTo=it}
@@ -278,10 +309,34 @@ fun DifferenceBillScreen(apiBase:String,token:String,onBack:()->Unit){
                 SectionTitle("अलीकडील Difference Bills")
                 Button(onClick={refreshBills()},enabled=!busy,colors=ButtonDefaults.buttonColors(containerColor=DifferenceGold,contentColor=Color(0xFF101D3A))){Text("Refresh")}
                 bills.forEach{b->
-                    Card(colors=CardDefaults.cardColors(containerColor=DifferenceInk),shape=RoundedCornerShape(14.dp)){
-                        Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
-                            Text(b.period,color=Color.White,fontWeight=FontWeight.Bold)
-                            Text("${b.status} • ${b.id.take(8)}",color=DifferenceMuted,fontSize=11.sp)
+                    var employeesExpanded by remember(b.id){mutableStateOf(false)}
+                    val scopeLabel=when(b.scope){"PRIMARY"->"प्राथमिक";"SECONDARY"->"माध्यमिक";"ALL"->"दोन्ही विभाग";"EMPLOYEE"->"एक कर्मचारी";else->b.scope}
+                    Card(colors=CardDefaults.cardColors(containerColor=DifferenceInk),shape=RoundedCornerShape(18.dp),
+                        border=BorderStroke(1.dp,Color(0xFF354B6D))){
+                        Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                            Text(b.period,color=Color.White,fontWeight=FontWeight.ExtraBold,fontSize=17.sp)
+                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+                                Text(scopeLabel,color=DifferenceGold,fontWeight=FontWeight.Bold,fontSize=12.sp)
+                                Text(if(b.status=="FINAL_LOCKED")"FINAL LOCKED" else b.status,color=DifferenceMuted,fontSize=10.sp,fontWeight=FontWeight.Bold)
+                            }
+                            SummaryLine("एकूण कर्मचारी",b.employeeCount.toString())
+                            OutlinedButton(onClick={employeesExpanded=!employeesExpanded},modifier=Modifier.fillMaxWidth(),
+                                shape=RoundedCornerShape(12.dp),border=BorderStroke(1.dp,DifferenceGold)){
+                                Text(if(employeesExpanded)"कर्मचारी यादी लपवा  ▲" else "कर्मचारी यादी पहा  ▼",
+                                    color=DifferenceGold,fontWeight=FontWeight.Bold)
+                            }
+                            if(employeesExpanded){
+                                Card(colors=CardDefaults.cardColors(containerColor=Color(0xFF203252)),shape=RoundedCornerShape(12.dp)){
+                                    Column(Modifier.fillMaxWidth().padding(10.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+                                        b.employees.forEachIndexed{index,e->
+                                            Text("${index+1}. ${e.name}"+(if(e.designation.isNotBlank())" • ${e.designation}" else "")+
+                                                (if(e.department.isNotBlank())" • ${e.department}" else ""),
+                                                color=Color.White,fontSize=12.sp)
+                                        }
+                                        if(b.employees.isEmpty())Text("कर्मचारी तपशील उपलब्ध नाही.",color=DifferenceMuted,fontSize=11.sp)
+                                    }
+                                }
+                            }
                             SummaryLine("थकबाकी",money(b.arrears))
                             SummaryLine("Recovery",money(b.recovery))
                             SummaryLine("Net Difference",money(b.net),true)
