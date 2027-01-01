@@ -18,6 +18,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
+import android.content.ContentValues
+import android.content.Intent
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.graphics.pdf.PdfDocument
+import android.net.Uri
+import android.provider.MediaStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -67,6 +75,9 @@ fun MonthlySalaryBillScreen(apiBase: String, token: String, onBack: () -> Unit, 
     var preview by remember { mutableStateOf<MonthlyPreviewUi?>(null) }
     var draftId by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    var pdfBusy by remember { mutableStateOf(false) }
+    var pdfUri by remember { mutableStateOf<Uri?>(null) }
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(11.dp)) {
         Text("Monthly Salary Bill", color = MonthlyGold, fontWeight = FontWeight.Bold, fontSize = 21.sp)
@@ -180,7 +191,33 @@ fun MonthlySalaryBillScreen(apiBase: String, token: String, onBack: () -> Unit, 
                 enabled = !saving && !loading && draftId.isBlank(), modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(containerColor = MonthlyGold, contentColor = MonthlyNavy)
             ) { Text(if (saving) "Draft जतन होत आहे..." else if (draftId.isNotBlank()) "Draft जतन झाला" else "Draft Bill जतन करा", fontWeight = FontWeight.Bold) }
-            if (draftId.isNotBlank()) Text("Bill Run ID: $draftId", color = MonthlyMuted, fontSize = 10.sp)
+            if (draftId.isNotBlank()) {
+                Text("Bill Run ID: $draftId", color = MonthlyMuted, fontSize = 10.sp)
+                Button(onClick = {
+                    pdfBusy = true; error = ""
+                    scope.launch {
+                        val result = withContext(Dispatchers.IO) { runCatching {
+                            val snapshot = fetchMonthlyPdfData(apiBase, token, draftId)
+                            createMonthlyBillPdf(context, snapshot)
+                        } }
+                        pdfBusy = false
+                        result.onSuccess { pdfUri = it; info = "PDF Downloads/Salary Slip मध्ये जतन झाला." }
+                            .onFailure { error = "PDF तयार करता आला नाही: " + (it.message ?: "त्रुटी") }
+                    }
+                }, enabled = !pdfBusy, modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = MonthlyGold, contentColor = MonthlyNavy)) {
+                    Text(if (pdfBusy) "PDF तयार होत आहे..." else "PDF Report तयार करा", fontWeight = FontWeight.Bold)
+                }
+                pdfUri?.let { uri ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/pdf").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }, modifier = Modifier.weight(1f)) { Text("PDF Preview") }
+                        OutlinedButton(onClick = {
+                            val send = Intent(Intent.ACTION_SEND).setType("application/pdf").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            context.startActivity(Intent.createChooser(send, "PDF Share करा"))
+                        }, modifier = Modifier.weight(1f)) { Text("Share PDF") }
+                    }
+                }
+            }
         }
         if (error.isNotBlank()) {
             Text(error, color = Color(0xFFFF8A80), fontSize = 12.sp)
@@ -358,6 +395,91 @@ private fun saveMonthlyInput(base: String, token: String, month: String, employe
         val root = JSONObject(body)
         if (code !in 200..299 || !root.optBoolean("saved")) throw IllegalStateException(root.optString("error", "Monthly input save HTTP $code"))
     } finally { conn.disconnect() }
+}
+
+
+private data class MonthlyPdfSnapshot(val bill: JSONObject, val lines: org.json.JSONArray)
+private fun fetchMonthlyPdfData(base: String, token: String, billId: String): MonthlyPdfSnapshot {
+    require(base.startsWith("https://")) { "सुरक्षित HTTPS API URL आवश्यक आहे." }
+    val conn = URL(base.trim().trimEnd('/') + "/api/payroll/bills/" + billId + "/pdf-data").openConnection() as HttpURLConnection
+    conn.requestMethod = "GET"; conn.connectTimeout = 15000; conn.readTimeout = 45000
+    conn.setRequestProperty("Authorization", "Bearer " + token)
+    try {
+        val code = conn.responseCode
+        val body = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() } ?: "{}"
+        if (code !in 200..299) throw IllegalStateException(JSONObject(body).optString("error", "PDF data HTTP " + code))
+        val root = JSONObject(body)
+        val lines = root.getJSONArray("lines")
+        require(lines.length() in 1..23) { "दोन पानांच्या PDF साठी कर्मचारी संख्या 1 ते 23 असावी." }
+        return MonthlyPdfSnapshot(root.getJSONObject("bill"), lines)
+    } finally { conn.disconnect() }
+}
+private fun createMonthlyBillPdf(context: android.content.Context, data: MonthlyPdfSnapshot): Uri {
+    val doc = PdfDocument()
+    val bill = data.bill
+    val month = bill.optString("salary_month")
+    val primary = bill.optString("department_code") == "PRIMARY"
+    val title = if (primary) "प्राथमिक विभाग" else "माध्यमिक विभाग"
+    val rows = (0 until data.lines.length()).map { data.lines.getJSONObject(it) }
+    fun money(row: JSONObject, key: String) = "₹" + String.format(Locale("en", "IN"), "%,d", row.optLong(key))
+    fun paint(size: Float, bold: Boolean = false) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textSize = size
+        typeface = if (bold) Typeface.create("sans-serif", Typeface.BOLD) else Typeface.create("sans-serif", Typeface.NORMAL)
+    }
+    try {
+        val page1 = doc.startPage(PdfDocument.PageInfo.Builder(842, 595, 1).create())
+        val c = page1.canvas
+        c.drawText("मासिक वेतन देयक — किर्द खतावणी", 30f, 30f, paint(15f, true))
+        c.drawText(title + " · माहे " + month, 30f, 50f, paint(9f, true))
+        c.drawText("अ.क्र.   कर्मचारी नाव                         Basic       DA       HRA      TA      Gross", 30f, 78f, paint(8f, true))
+        var y = 100f
+        rows.forEachIndexed { index, row ->
+            val line = (index + 1).toString() + ". " + row.optString("employeeNameMr") + "   " +
+                money(row, "basicPay") + "   " + money(row, "daAmount") + "   " +
+                money(row, "hraAmount") + "   " + money(row, "taAmount") + "   " + money(row, "grossAmount")
+            c.drawText(line.take(145), 30f, y, paint(7f))
+            y += 18f
+        }
+        c.drawText("एकूण Gross : " + money(bill, "gross_total"), 30f, y + 18f, paint(9f, true))
+        c.drawText("किर्द खतावणी तपशील — Part 1 : पदनिहाय वेतन", 30f, y + 48f, paint(8f, true))
+        c.drawText("किर्द खतावणी तपशील — Part 2 : कपात व खात्यावर जमा", 430f, y + 48f, paint(8f, true))
+        c.drawText("©Balvant Dabhade™", 680f, 580f, paint(7f))
+        doc.finishPage(page1)
+        val page2 = doc.startPage(PdfDocument.PageInfo.Builder(842, 595, 2).create())
+        val c2 = page2.canvas
+        c2.drawText("पगार पत्रक माहे — " + month + " · Page No 2", 30f, 30f, paint(14f, true))
+        c2.drawText(title + " · कर्मचारीनिहाय कपात", 30f, 52f, paint(9f, true))
+        c2.drawText("कर्मचारी नाव        GPF       NDST      DCPS/NPS      P.Tax      इतर      एकूण कपात      Net Salary", 30f, 80f, paint(7f, true))
+        y = 102f
+        rows.forEach { row ->
+            val dcps = if (row.optLong("dcpsNpsAmount") == 0L) "—" else money(row, "dcpsNpsAmount")
+            val other = "₹" + String.format(Locale("en", "IN"), "%,d", row.optLong("otherDeductionsAmount") + row.optLong("groupInsuranceAmount"))
+            val line = row.optString("employeeNameMr") + "   " + money(row, "gpfAmount") + "   " +
+                money(row, "ndstAmount") + "   " + dcps + "   " + money(row, "ptaxAmount") + "   " +
+                other + "   " + money(row, "totalDeductions") + "   " + money(row, "netSalary")
+            c2.drawText(line.take(145), 30f, y, paint(7f))
+            y += 18f
+        }
+        c2.drawText("टीप :", 30f, y + 25f, paint(8f, true))
+        c2.drawText("©Balvant Dabhade™", 680f, 580f, paint(7f))
+        doc.finishPage(page2)
+        val name = "Salary_Bill_" + month + "_" + (if (primary) "Primary" else "Secondary") + ".pdf"
+        val values = ContentValues().apply {
+            put(MediaStore.Downloads.DISPLAY_NAME, name)
+            put(MediaStore.Downloads.MIME_TYPE, "application/pdf")
+            put(MediaStore.Downloads.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/Salary Slip")
+        }
+        val uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+            ?: throw IllegalStateException("Downloads मध्ये PDF जतन करता आला नाही.")
+        try {
+            context.contentResolver.openOutputStream(uri)?.use { doc.writeTo(it) }
+                ?: throw IllegalStateException("PDF लिहिता आला नाही.")
+        } catch (error: Exception) {
+            context.contentResolver.delete(uri, null, null)
+            throw error
+        }
+        return uri
+    } finally { doc.close() }
 }
 
 private fun createMonthlyDraft(base: String, token: String, month: String, department: String): Result<String> = runCatching {
