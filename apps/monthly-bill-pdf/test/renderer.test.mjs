@@ -32,7 +32,7 @@ for(const department of ["PRIMARY","SECONDARY"]){
   const page1=execFileSync("pdftotext",["-f","1","-l","1",path,"-"],{encoding:"utf8"});
   const page2=execFileSync("pdftotext",["-f","2","-l","2",path,"-"],{encoding:"utf8"});
   assert.match(page1,/किर्द खतावणी तपशील — Part 1/);
-  assert.doesNotMatch(page1,/Part 2|GPF Amount|एकूण कपात/);
+  assert.match(page1,/किर्द खतावणी तपशील — Part 2 : कपात व खात्यावर जमा/);
   assert.match(page2,/GPF Ac/);
   assert.match(page2,/इतर/);
   assert.match(page2,/एकूण कपात/);
