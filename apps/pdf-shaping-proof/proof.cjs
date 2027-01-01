@@ -50,7 +50,7 @@ const fixtures = [
 const output = path.join(root, 'artifacts');
 fs.mkdirSync(output, { recursive: true });
 const pdfPath = path.join(output, 'marathi-shaping-proof.pdf');
-const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 42, compress: false });
+const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 42, compress: false, tagged: true, lang: 'mr-IN' });
 const stream = fs.createWriteStream(pdfPath);
 doc.pipe(stream);
 doc.registerFont('NotoDevanagari', devanagariFont);
