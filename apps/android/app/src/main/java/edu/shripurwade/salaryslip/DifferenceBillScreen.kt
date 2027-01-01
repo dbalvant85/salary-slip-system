@@ -1,7 +1,9 @@
 package edu.shripurwade.salaryslip
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -10,10 +12,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -135,22 +141,41 @@ fun DifferenceBillScreen(apiBase:String,token:String,onBack:()->Unit){
             "CREATE"->{
                 SectionTitle("१. बिलाचा कालावधी")
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                    OutlinedTextField(periodFrom,{periodFrom=it},Modifier.weight(1f),label={Text("From (YYYY-MM)")},singleLine=true)
-                    OutlinedTextField(periodTo,{periodTo=it},Modifier.weight(1f),label={Text("To (YYYY-MM)")},singleLine=true)
+                    MonthYearPickerField("From",periodFrom,Modifier.weight(1f)){periodFrom=it;result=null}
+                    MonthYearPickerField("To",periodTo,Modifier.weight(1f)){periodTo=it;result=null}
                 }
-                SectionTitle("२. विभाग निवडा")
-                Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                    listOf("PRIMARY" to "प्राथमिक","SECONDARY" to "माध्यमिक","ALL" to "दोन्ही","EMPLOYEE" to "एक कर्मचारी").forEach{(key,label)->
-                        TextButton(onClick={department=key},modifier=Modifier.weight(1f)){
-                            Text(if(department==key)"✓ $label" else label,color=if(department==key)DifferenceGold else DifferenceMuted,fontSize=11.sp)
+                SectionTitle("२. विभाग / कर्मचारी फिल्टर")
+                val departmentLabels=mapOf("PRIMARY" to "प्राथमिक","SECONDARY" to "माध्यमिक","ALL" to "दोन्ही विभाग","EMPLOYEE" to "एक कर्मचारी")
+                var departmentMenu by remember{mutableStateOf(false)}
+                Box(Modifier.fillMaxWidth()){
+                    OutlinedButton(onClick={departmentMenu=true},modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(12.dp)){
+                        Text("विभाग: ${departmentLabels[department]?:department}",modifier=Modifier.weight(1f),color=Color.White)
+                        Text("▾",color=DifferenceGold)
+                    }
+                    DropdownMenu(expanded=departmentMenu,onDismissRequest={departmentMenu=false}){
+                        departmentLabels.forEach{(key,label)->
+                            DropdownMenuItem(text={Text((if(department==key)"✓ " else "")+label)},onClick={
+                                department=key;departmentMenu=false;result=null
+                            })
                         }
                     }
                 }
                 if(department=="EMPLOYEE"){
-                    SectionTitle("कर्मचारी निवडा")
-                    employees.forEach{e->if(selectedEmployee==e.id){
-                        Text("✓ ${e.name} • ${e.department}",color=DifferenceGold,fontSize=13.sp)
-                    }else TextButton(onClick={selectedEmployee=e.id}){Text("${e.name} • ${e.department}",color=Color.White)}}
+                    var employeeMenu by remember{mutableStateOf(false)}
+                    val selected=employees.firstOrNull{it.id==selectedEmployee}
+                    Box(Modifier.fillMaxWidth()){
+                        OutlinedButton(onClick={employeeMenu=true},modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(12.dp)){
+                            Text(selected?.let{"${it.name} • ${it.department}"}?:"कर्मचारी निवडा",modifier=Modifier.weight(1f),color=Color.White)
+                            Text("▾",color=DifferenceGold)
+                        }
+                        DropdownMenu(expanded=employeeMenu,onDismissRequest={employeeMenu=false}){
+                            employees.forEach{e->
+                                DropdownMenuItem(text={Text((if(selectedEmployee==e.id)"✓ " else "")+"${e.name} • ${e.department}")},onClick={
+                                    selectedEmployee=e.id;employeeMenu=false;result=null
+                                })
+                            }
+                        }
+                    }
                 }
                 Button(onClick={
                     busy=true;error="";info=""
@@ -203,8 +228,8 @@ fun DifferenceBillScreen(apiBase:String,token:String,onBack:()->Unit){
                     else TextButton(onClick={selectedEmployee=e.id}){Text("${e.name} • ${e.department}",color=Color.White)}}
                 SectionTitle("Effective Period")
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                    OutlinedTextField(periodFrom,{periodFrom=it},Modifier.weight(1f),label={Text("From YYYY-MM")},singleLine=true)
-                    OutlinedTextField(periodTo,{periodTo=it},Modifier.weight(1f),label={Text("To YYYY-MM")},singleLine=true)
+                    MonthYearPickerField("From",periodFrom,Modifier.weight(1f)){periodFrom=it}
+                    MonthYearPickerField("To",periodTo,Modifier.weight(1f)){periodTo=it}
                 }
                 SectionTitle("DRAWN — प्रत्यक्ष अदा केलेले")
                 AmountField("Basic Pay (₹)",basicDrawn){basicDrawn=it}
@@ -260,6 +285,58 @@ fun DifferenceBillScreen(apiBase:String,token:String,onBack:()->Unit){
             }
         }
         Spacer(Modifier.height(8.dp))
+    }
+}
+
+
+private val DifferenceMonths=listOf("JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC")
+
+@Composable private fun MonthYearPickerField(label:String,value:String,modifier:Modifier=Modifier,onChange:(String)->Unit){
+    val parts=value.split("-")
+    var month by remember(value){mutableStateOf((parts.getOrNull(1)?.toIntOrNull()?:1).coerceIn(1,12))}
+    var year by remember(value){mutableStateOf((parts.getOrNull(0)?.toIntOrNull()?:2016).coerceIn(2001,2050))}
+    var dialog by remember{mutableStateOf(false)}
+    OutlinedButton(onClick={dialog=true},modifier=modifier,shape=RoundedCornerShape(12.dp)){
+        Column(Modifier.fillMaxWidth()){
+            Text(label,color=DifferenceMuted,fontSize=10.sp)
+            Text("${DifferenceMonths[month-1]} $year",color=Color.White,fontWeight=FontWeight.Bold,fontSize=14.sp)
+        }
+    }
+    if(dialog){
+        var monthExpanded by remember{mutableStateOf(false)}
+        var yearExpanded by remember{mutableStateOf(false)}
+        AlertDialog(
+            onDismissRequest={dialog=false},
+            containerColor=DifferenceInk,
+            title={Text("$label — महिना आणि वर्ष",color=DifferenceGold,fontWeight=FontWeight.Bold)},
+            text={
+                Column(verticalArrangement=Arrangement.spacedBy(12.dp)){
+                    Box(Modifier.fillMaxWidth()){
+                        OutlinedButton(onClick={monthExpanded=true},modifier=Modifier.fillMaxWidth()){
+                            Text("महिना: ${DifferenceMonths[month-1]}",color=Color.White)
+                        }
+                        DropdownMenu(expanded=monthExpanded,onDismissRequest={monthExpanded=false}){
+                            DifferenceMonths.forEachIndexed{index,name->
+                                DropdownMenuItem(text={Text(name)},onClick={month=index+1;monthExpanded=false})
+                            }
+                        }
+                    }
+                    Box(Modifier.fillMaxWidth()){
+                        OutlinedButton(onClick={yearExpanded=true},modifier=Modifier.fillMaxWidth()){
+                            Text("वर्ष: $year",color=Color.White)
+                        }
+                        DropdownMenu(expanded=yearExpanded,onDismissRequest={yearExpanded=false}){
+                            (2001..2050).forEach{item->
+                                DropdownMenuItem(text={Text(item.toString())},onClick={year=item;yearExpanded=false})
+                            }
+                        }
+                    }
+                    Text("निवड: ${DifferenceMonths[month-1]} $year",color=DifferenceGold,fontWeight=FontWeight.Bold)
+                }
+            },
+            confirmButton={TextButton(onClick={onChange("%04d-%02d".format(year,month));dialog=false}){Text("Apply",color=DifferenceGold)}},
+            dismissButton={TextButton(onClick={dialog=false}){Text("Cancel",color=DifferenceMuted)}}
+        )
     }
 }
 
