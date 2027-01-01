@@ -187,7 +187,7 @@ private fun parseBulkXlsx(input: java.io.InputStream): String {
         csvRows.add(cells.joinToString(","))
     }
     require(csvRows.size > 1) { "Excel मध्ये कर्मचारी नोंदी नाहीत." }
-    csvRows.joinToString("\n")
+    return csvRows.joinToString("\n")
 }
 
 private fun parseXlsxSharedStrings(bytes: ByteArray): List<String> {
