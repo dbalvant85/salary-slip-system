@@ -20,7 +20,7 @@ function validate(d){
 function text(doc,value,x,y,w,h,size=6,align="left"){
  const s=String(value??"");doc.save().font("NotoDevanagari").fontSize(size).fillColor("#172033");
  doc.markContent("Span",{actual:s,lang:"mr-IN"});
- const runs=s.match(/[\u0900-\u097F]+|[^\u0900-\u097F]+/gu)||[s];let cx=x+2;
+ const runs=s.match(/[\u0900-\u097F]+|[^\u0900-\u097F]+/gu)||[s];let totalWidth=0;for(const r of runs){const dev=/[\\u0900-\\u097F]/u.test(r);doc.font(dev?\"NotoDevanagari\":\"NotoLatin\").fontSize(size);totalWidth+=doc.widthOfString(r);}\n let cx=x+(align===\"center\"?Math.max(2,(w-totalWidth)/2):align===\"right\"?Math.max(2,w-totalWidth-3):2);
  for(let i=0;i<runs.length;i++){const r=runs[i],dev=/[\u0900-\u097F]/u.test(r);doc.font(dev?"NotoDevanagari":"NotoLatin").fontSize(size);const ww=doc.widthOfString(r);doc.text(r,cx,y+2,{lineBreak:false,continued:i<runs.length-1});cx+=ww;}
  doc.endMarkedContent();doc.restore();
 }
@@ -59,8 +59,8 @@ export function renderMonthlySalaryBillPdf(data,{devanagariFont,latinFont}={}){
  const p2rh=Math.min(14,Math.max(9,Math.floor(365/Math.max(rows.length,1))));
  const p2bottom=drawTable(doc,rows,c2,M,68,p2rh);
  if(p2bottom>450)throw Error("Page 2 employee table exceeds capacity");
- const totals={gpfAccountNumber:"एकूण"};for(const c of c2.slice(1)){const pair=[["GPF Amount","gpfAmount"],["NDST","ndstAmount"],["DCPS/NPS","dcpsNpsAmount"],["P.Tax","ptaxAmount"],["Inc.Tax","incomeTaxAmount"],["इतर","otherDeductionsAmount"],["एकूण कपात","totalDeductions"],["Net Salary","netSalary"],["RTGS","rtgsAmount"],["CHEQUE","chequeAmount"]].find(x=>x[0]===c.label);totals[c.label]=money(sum(rows,pair[1]));}
- drawTable(doc,[{...totals,...Object.fromEntries(c2.slice(1).map(c=>[c.label,totals[c.label]]))}],c2,M,p2bottom,15,5.8,false);
+ const totalRow={gpfAccountNumber:"एकूण",gpfAmount:money(sum(rows,"gpfAmount")),ndstAmount:money(sum(rows,"ndstAmount")),dcpsNpsAmount:money(sum(rows,"dcpsNpsAmount")),ptaxAmount:money(sum(rows,"ptaxAmount")),incomeTaxAmount:money(sum(rows,"incomeTaxAmount")),otherDeductionsAmount:money(sum(rows,"otherDeductionsAmount")),totalDeductions:money(sum(rows,"totalDeductions")),netSalary:money(sum(rows,"netSalary")),rtgsAmount:money(sum(rows,"rtgsAmount")),chequeAmount:money(sum(rows,"chequeAmount"))};
+ drawTable(doc,[totalRow],c2,M,p2bottom,15,5.8,false);
  const ny=Math.max(p2bottom+25,390);cell(doc,"टीप :",M,ny,52,18,8);cell(doc,b.page2_note_snapshot||"",M+52,ny,740,62,7);
  doc.end();return result.then(bytes=>{if(bytes.length<1000)throw Error("PDF output is empty");return bytes;});
 }
