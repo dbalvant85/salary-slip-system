@@ -45,5 +45,6 @@ jobs:
           path: |
             /tmp/monthly-salary-sample-primary.pdf
             /tmp/monthly-salary-sample-secondary.pdf
+            /tmp/difference-bill-sample.pdf
           if-no-files-found: error
           retention-days: 7
