@@ -1019,6 +1019,36 @@ export default {
     try{await env.DB.batch(statements);return json({created:true,billRunId:billId,versionNumber:v,status:"DRAFT",employeeCount:preview.lines.length,totals:preview.totals},201);}
     catch{return json({error:"Draft bill could not be saved. No partial draft was accepted."},409);}
   }
+  if(url.pathname==="/api/payroll/bills/history" && request.method==="GET"){
+    const departmentCode=url.searchParams.get("departmentCode");
+    const salaryMonth=url.searchParams.get("salaryMonth");
+    const status=url.searchParams.get("status");
+    const rawLimit=Number(url.searchParams.get("limit")??"50");
+    const rawOffset=Number(url.searchParams.get("offset")??"0");
+    const limit=Number.isSafeInteger(rawLimit)?Math.min(100,Math.max(1,rawLimit)):50;
+    const offset=Number.isSafeInteger(rawOffset)?Math.max(0,rawOffset):0;
+    if(departmentCode!==null&&!["PRIMARY","SECONDARY"].includes(departmentCode))
+      return json({error:"departmentCode must be PRIMARY or SECONDARY."},400);
+    if(salaryMonth!==null&&!/^\\d{4}-(0[1-9]|1[0-2])$/.test(salaryMonth))
+      return json({error:"salaryMonth must use YYYY-MM format."},400);
+    if(status!==null&&!["DRAFT","IN_REVIEW","FINAL_LOCKED"].includes(status))
+      return json({error:"Unsupported salary bill status."},400);
+    const where:string[]=[];
+    const values:(string|number)[]=[];
+    if(departmentCode){where.push("d.code=?");values.push(departmentCode);}
+    if(salaryMonth){where.push("r.salary_month=?");values.push(salaryMonth);}
+    if(status){where.push("r.status=?");values.push(status);}
+    const predicate=where.length?" WHERE "+where.join(" AND "):"";
+    const count=await env.DB.prepare("SELECT COUNT(*) AS total FROM salary_bill_runs r JOIN departments d ON d.id=r.department_id"+predicate)
+      .bind(...values).first<{total:number}>();
+    const rows=await env.DB.prepare(`SELECT r.id AS bill_run_id,r.salary_month,r.version_number,r.status,
+      r.gross_total,r.deductions_total,r.net_total,r.created_at,r.locked_at,
+      d.code AS department_code,d.name_mr AS department_name
+      FROM salary_bill_runs r JOIN departments d ON d.id=r.department_id${predicate}
+      ORDER BY r.salary_month DESC,d.code ASC,r.version_number DESC
+      LIMIT ? OFFSET ?`).bind(...values,limit,offset).all<any>();
+    return json({items:rows.results??[],total:count?.total??0,limit,offset});
+  }
   if(url.pathname.startsWith("/api/payroll/bills/") && url.pathname.endsWith("/review") && request.method==="GET"){
     const billId=decodeURIComponent(url.pathname.slice("/api/payroll/bills/".length,-"/review".length));
     if(!billId)return json({error:"Bill ID is required."},400);
