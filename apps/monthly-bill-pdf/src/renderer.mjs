@@ -1,8 +1,9 @@
-import { createRequire } from "node:module";
-const require = createRequire(import.meta.url);
-const PDFDocument = require("pdfkit");
-const fontkit = require("fontkit");
-const { IndicShaper } = require("fontkit/shapers/IndicShaper");
+import PDFDocument, { registerStdFonts } from "pdfkit";
+import Helvetica from "pdfkit/standard-fonts/Helvetica";
+import * as fontkit from "fontkit";
+import { IndicShaper } from "fontkit/shapers/IndicShaper";
+
+registerStdFonts(Helvetica);
 fontkit.registerShaper(IndicShaper);
 const PAGE_H=595.28,M=24;
 const PRIMARY=["मुख्याध्यापक","शिक्षक","व. अधीक्षक","स्वयंपाकी","कामाठी","मदतनीस"];
@@ -30,13 +31,16 @@ function drawTable(doc,rows,cols,x,y,rh,fs=5.8,head=true){
  let yy=y;if(head){let xx=x;for(const c of cols){cell(doc,c.label,xx,yy,c.w,rh,fs,"center");xx+=c.w;}yy+=rh;}
  for(const row of rows){let xx=x;for(const c of cols){cell(doc,c.get(row),xx,yy,c.w,rh,fs,c.a||"left");xx+=c.w;}yy+=rh;}return yy;
 }
+const fontBytes = value => value instanceof Uint8Array ? value : value instanceof ArrayBuffer ? new Uint8Array(value) : null;
 export function renderMonthlySalaryBillPdf(data,{devanagariFont,latinFont}={}){
- validate(data);if(!Buffer.isBuffer(devanagariFont)||!Buffer.isBuffer(latinFont))throw Error("Local font buffers required");
- const df=fontkit.create(devanagariFont),lf=fontkit.create(latinFont);
+ validate(data);
+ const devanagariBytes=fontBytes(devanagariFont),latinBytes=fontBytes(latinFont);
+ if(!devanagariBytes||!latinBytes)throw Error("Local font byte arrays required");
+ const df=fontkit.create(devanagariBytes),lf=fontkit.create(latinBytes);
  if(!df.characterSet.includes(0x092e)||!lf.characterSet.includes(65))throw Error("Required font glyph missing");
  const doc=new PDFDocument({size:"A4",layout:"landscape",margin:M,compress:true});
  doc.registerFont("NotoDevanagari",df);doc.registerFont("NotoLatin",lf);
- const chunks=[];doc.on("data",b=>chunks.push(b));const result=new Promise((resolve,reject)=>{doc.on("end",()=>resolve(Buffer.concat(chunks)));doc.on("error",reject);});
+ const chunks=[];const result=new Promise((resolve,reject)=>{doc.on("data",chunk=>chunks.push(chunk));doc.on("end",()=>{const size=chunks.reduce((n,chunk)=>n+chunk.length,0);const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;}resolve(bytes);});doc.on("error",reject);});
  const b=data.bill,rows=[...data.lines].sort((a,c)=>a.employeeOrder-c.employeeOrder);
  const [year,mm]=b.salary_month.split("-").map(Number);if(!year||mm<1||mm>12)throw Error("Invalid salary month");
  const month=months[mm-1]+" "+year,fy=mm>=4?year+"–"+String(year+1).slice(-2):(year-1)+"–"+String(year).slice(-2);

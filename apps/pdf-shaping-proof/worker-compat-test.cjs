@@ -1,13 +1,12 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { spawn } = require("node:child_process");
-const { execFileSync } = require("node:child_process");
+const { spawn, execFileSync } = require("node:child_process");
 
 const root = __dirname;
 const output = path.join(root, "artifacts");
 fs.mkdirSync(output, { recursive: true });
-const pdfPath = path.join(output, "marathi-worker-proof.pdf");
+const pdfPath = path.join(output, "monthly-salary-worker-proof.pdf");
 const wrangler = path.join(root, "node_modules", "wrangler", "bin", "wrangler.js");
 const server = spawn(process.execPath, [
   wrangler, "dev", "--config", path.join(root, "wrangler.worker.toml"),
@@ -19,8 +18,8 @@ const server = spawn(process.execPath, [
 });
 
 let logs = "";
-server.stdout.on("data", (chunk) => { logs += chunk.toString(); });
-server.stderr.on("data", (chunk) => { logs += chunk.toString(); });
+server.stdout.on("data", chunk => { logs += chunk.toString(); });
+server.stderr.on("data", chunk => { logs += chunk.toString(); });
 
 async function waitForWorker() {
   for (let attempt = 0; attempt < 60; attempt++) {
@@ -30,12 +29,11 @@ async function waitForWorker() {
       if (response.ok) {
         const health = await response.json();
         assert.equal(health.runtime, "cloudflare-workers");
-        assert.equal(health.pdfkit, "0.21.0");
-        assert.equal(health.fontkit, "3.1.1");
+        assert.equal(health.renderer, "monthly-bill-pdf");
         return;
       }
     } catch {}
-    await new Promise((resolve) => setTimeout(resolve, 1000));
+    await new Promise(resolve => setTimeout(resolve, 1000));
   }
   throw new Error("Cloudflare Worker did not become ready.\n" + logs);
 }
@@ -44,40 +42,38 @@ async function waitForWorker() {
   try {
     await waitForWorker();
     const response = await fetch("http://127.0.0.1:8787/proof.pdf");
-    assert.equal(response.status, 200, "Worker PDF endpoint must succeed: " + await response.clone().text());
+    if (!response.ok) throw new Error("Worker PDF endpoint failed: " + await response.text());
     assert.match(response.headers.get("content-type") || "", /application\/pdf/);
     const bytes = new Uint8Array(await response.arrayBuffer());
-    assert.ok(bytes.length > 10000, "Worker PDF output must contain the embedded fonts and page content");
+    assert.ok(bytes.length > 10000, "Worker PDF output must contain embedded fonts and bill content");
     fs.writeFileSync(pdfPath, bytes);
 
     const info = execFileSync("pdfinfo", [pdfPath], { encoding: "utf8" });
     assert.match(info, /Pages:\s+2/, "Worker PDF must contain exactly two pages");
     assert.match(info, /Page size:\s+841\.89 x 595\.28 pts \(A4\)/, "Worker PDF must use A4 landscape pages");
-    const extracted = execFileSync("pdftotext", [pdfPath, "-"], { encoding: "utf8" });
-    const fixtures = [
+
+    const page1 = execFileSync("pdftotext", ["-f", "1", "-l", "1", pdfPath, "-"], { encoding: "utf8" });
+    const page2 = execFileSync("pdftotext", ["-f", "2", "-l", "2", pdfPath, "-"], { encoding: "utf8" });
+    for (const fixture of [
+      "मासिक पगार पत्रक",
       "श्रीभिमाशंकर प्राथमिक आश्रमशाळा",
-      "महागाई भत्ता आणि घरभाडे",
-      "कर्मचारी नाव आणि हुद्दा",
-      "किर्द खतावणी — एकूण वेतन",
-      "क्ष त्र ज्ञ स्त्र द्ध",
-      "प्र. परिचर आणि व. अधीक्षक",
-      "फेब्रुवारी २०२७ — ₹ १,२५,६७८",
-      "कर्मचाऱ्यांचे मूळ वेतन, ग्रेड पे, कपात व खात्यावर जमा",
-      "अंक: 1234567890 | Sevarth ID: 15ABC123",
-      "मात्रा: कि, की, कु, कू, के, कै, को, कौ; रेफ: र्क, र्त, र्थ",
-    ];
-    for (const fixture of fixtures) {
-      assert.ok(extracted.includes(fixture), "Worker PDF ActualText extraction mismatch: " + fixture);
-    }
+      "श्री. दाभाडे बलवंत त्र्यंबक",
+      "श्री. पाटील तुषार त्र्यंबक",
+      "एकूण वेतन",
+      "Part 1 : पदनिहाय वेतन",
+      "Part 2 : कपात व खात्यावर जमा",
+    ]) assert.ok(page1.includes(fixture), "Worker Page 1 extraction mismatch: " + fixture);
+    assert.ok(page2.includes("टीप"), "Worker Page 2 note must be present");
+
     const fonts = execFileSync("pdffonts", [pdfPath], { encoding: "utf8" });
     assert.match(fonts, /yes\s+yes\s+yes/, "Worker PDF fonts must be embedded, subsetted and Unicode-mapped");
     execFileSync("pdftoppm", ["-png", "-r", "150", pdfPath, path.join(output, "worker-page")]);
     console.log(JSON.stringify({
-      result: "CLOUDFLARE_WORKERS_RUNTIME_PDFKIT_FONTKIT_PASSED",
+      result: "CLOUDFLARE_WORKERS_MONTHLY_BILL_RENDERER_PASSED",
       pdf: pdfPath,
       bytes: bytes.length,
       pages: 2,
-      extractedTextChecks: fixtures.length,
+      extractedTextChecks: 8,
       embeddedFontReport: fonts.trim(),
     }, null, 2));
   } catch (error) {
