@@ -1112,12 +1112,14 @@ export default {
     if(snapshot instanceof Response)return snapshot;
     try{
       const pdf=await renderMonthlyBillPdf(snapshot);
+      const pdfBody=new ArrayBuffer(pdf.byteLength);
+      new Uint8Array(pdfBody).set(pdf);
       const [year,monthNo]=String(snapshot.bill.salary_month).split("-").map(Number);
       if(!year||monthNo<1||monthNo>12)throw new Error("Invalid salary month in PDF snapshot.");
       const monthName=new Intl.DateTimeFormat("en-IN",{month:"long",timeZone:"UTC"}).format(new Date(Date.UTC(year,monthNo-1,1)));
       const departmentLabel=snapshot.bill.department_code==="PRIMARY"?"Prathamik":"Madhyamik";
       const filename=monthName+" "+year+" "+departmentLabel+" Salary Bill.pdf";
-      return new Response(pdf,{status:200,headers:{
+      return new Response(pdfBody,{status:200,headers:{
         ...corsHeaders,"content-type":"application/pdf","content-disposition":'attachment; filename="'+filename+'"',
         "cache-control":"no-store","content-length":String(pdf.byteLength)
       }});
