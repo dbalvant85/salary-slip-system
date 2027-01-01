@@ -19,20 +19,20 @@ function validate(d){
  if(ids.some(x=>!Number.isInteger(x)||x<1)||new Set(ids).size!==ids.length)throw Error("Invalid or duplicate employee order");
  if(d.lines.some(x=>![x.basicPay,x.grossAmount,x.totalDeductions,x.netSalary].every(Number.isFinite)))throw Error("Invalid salary amount");
 }
-function text(doc,value,x,y,w,h,size=6,align="left"){
- const s=String(value??"");doc.save().font("NotoDevanagari").fontSize(size).fillColor("#111827").strokeColor("#111827").lineWidth(.18);
+function text(doc,value,x,y,w,h,size=6,align="left",bold=false){
+ const s=String(value??"");doc.save().font("NotoDevanagari").fontSize(size).fillColor("#172033").strokeColor("#172033").lineWidth(bold?.14:0);
  doc.markContent("Span",{actual:s,lang:"mr-IN"});
  const runs=s.match(/[\u0900-\u097F]+|[^\u0900-\u097F]+/gu)||[s];
- const measured=runs.map(r=>{const dev=/[\u0900-\u097F]/u.test(r);doc.font(dev?"NotoDevanagari":"NotoLatin").fontSize(size);return{r,dev,width:doc.widthOfString(r)};});
+ const measured=runs.map(r=>{const dev=/[\u0900-\u097F]/u.test(r);doc.font(dev?"NotoDevanagari":"NotoLatin").fontSize(size*(dev?1:1.12));return{r,dev,width:doc.widthOfString(r)};});
  const totalWidth=measured.reduce((n,r)=>n+r.width,0);
  let cx=x+(align==="center"?Math.max(2,(w-totalWidth)/2):align==="right"?Math.max(5,w-totalWidth-5):4);
- for(const run of measured){doc.font(run.dev?"NotoDevanagari":"NotoLatin").fontSize(size);doc.text(run.r,cx,y+2,{lineBreak:false});cx+=run.width;}
+ for(const run of measured){doc.font(run.dev?"NotoDevanagari":"NotoLatin").fontSize(size*(run.dev?1:1.12));doc.text(run.r,cx,y+2,{lineBreak:false,stroke:bold,fill:true});cx+=run.width;}
  doc.endMarkedContent();doc.restore();
 }
-function cell(doc,v,x,y,w,h,size=6,align="left"){doc.save().lineWidth(.35).strokeColor("#64748b").rect(x,y,w,h).stroke().restore();text(doc,v,x,y,w,h,size,align);}
+function cell(doc,v,x,y,w,h,size=6,align="left",bold=false,bg=null){doc.save();if(bg){doc.fillColor(bg).rect(x,y,w,h).fill();}doc.lineWidth(.35).strokeColor("#64748b").rect(x,y,w,h).stroke().restore();text(doc,v,x,y,w,h,size,align,bold);}
 function drawTable(doc,rows,cols,x,y,rh,fs=5.8,head=true){
- let yy=y;if(head){let xx=x;for(const c of cols){cell(doc,c.label,xx,yy,c.w,rh,fs,"center");xx+=c.w;}yy+=rh;}
- for(const row of rows){let xx=x;for(const c of cols){cell(doc,c.get(row),xx,yy,c.w,rh,fs,c.a||"left");xx+=c.w;}yy+=rh;}return yy;
+ let yy=y;if(head){let xx=x;for(const c of cols){cell(doc,c.label,xx,yy,c.w,rh,fs,"center",true,"#e8eef6");xx+=c.w;}yy+=rh;}
+ for(const row of rows){let xx=x;const total=!!row.__total;for(const c of cols){cell(doc,c.get(row),xx,yy,c.w,rh,fs,c.a||"left",total,total?"#e4edf7":null);xx+=c.w;}yy+=rh;}return yy;
 }
 const fontBytes = value => value instanceof Uint8Array ? value : value instanceof ArrayBuffer ? new Uint8Array(value) : null;
 let cachedFontSet=null;
@@ -50,11 +50,11 @@ export function renderMonthlySalaryBillPdf(data,{devanagariFont,latinFont}={}){
  const [year,mm]=b.salary_month.split("-").map(Number);if(!year||mm<1||mm>12)throw Error("Invalid salary month");
  const month=months[mm-1]+" "+year,fy=mm>=4?year+"–"+String(year+1).slice(-2):(year-1)+"–"+String(year).slice(-2);
  const school=b.department_code==="PRIMARY"?"श्रीभिमाशंकर प्राथमिक आश्रमशाळा, श्रीपुरवडे, ता - बागलाण, जि - नाशिक":"श्रीभिमाशंकर माध्यमिक आश्रमशाळा, श्रीपुरवडे, ता - बागलाण, जि - नाशिक";
- const header=p=>{text(doc,"मासिक पगार पत्रक",M,8,794,19,13.2,"center");text(doc,school,M,28,794,16,9.2,"center");text(doc,"माहे "+month,M,45,794,13,8,"center");text(doc,"आर्थिक वर्ष "+fy,M,58,794,12,7.5,"center");text(doc,p,M+744,8,50,16,7.2,"center");if(p==="Page 1")doc.save().lineWidth(.45).strokeColor("#94a3b8").moveTo(M,74).lineTo(818,74).stroke().restore();};
+ const header=p=>{text(doc,"मासिक पगार पत्रक",M,8,794,19,13.2,"center",true);text(doc,school,M,28,794,16,9.2,"center",true);text(doc,"माहे "+month,M,44,794,14,8,"center",true);text(doc,"आर्थिक वर्ष "+fy,M,57,794,14,8,"center",true);text(doc,p,M+744,8,50,16,7.2,"center",true);if(p==="Page 1")doc.save().lineWidth(.45).strokeColor("#94a3b8").moveTo(M,74).lineTo(818,74).stroke().restore();};
  const c1=[{label:"अ.क्र.",w:24,get:r=>r.employeeOrder,a:"center"},{label:"कर्मचारी नाव",w:150,get:r=>r.employeeNameMr},{label:"बँक खाते क्रमांक",w:100,get:r=>r.bankAccountNumber||"—"},{label:"हुद्दा",w:70,get:r=>r.designation},... [["मूळ वेतन","basicPay"],["ग्रेड पे","gradePay"],["महागाई भत्ता","daAmount"],["घरभाडे","hraAmount"],["वाहन भत्ता","taAmount"],["फरक","approvedDifferenceAmount"],["एकूण वेतन","grossAmount"]].map(([label,k])=>({label,w:64,get:r=>money(r[k]),a:"right"}))];
  header("Page 1");
  const rh=18;
- const salaryTotal={employeeOrder:"",employeeNameMr:"एकूण वेतन",bankAccountNumber:"",designation:"",basicPay:sum(rows,"basicPay"),gradePay:sum(rows,"gradePay"),daAmount:sum(rows,"daAmount"),hraAmount:sum(rows,"hraAmount"),taAmount:sum(rows,"taAmount"),approvedDifferenceAmount:sum(rows,"approvedDifferenceAmount"),grossAmount:sum(rows,"grossAmount")};
+ const salaryTotal={__total:true,employeeOrder:"",employeeNameMr:"एकूण वेतन",bankAccountNumber:"",designation:"",basicPay:sum(rows,"basicPay"),gradePay:sum(rows,"gradePay"),daAmount:sum(rows,"daAmount"),hraAmount:sum(rows,"hraAmount"),taAmount:sum(rows,"taAmount"),approvedDifferenceAmount:sum(rows,"approvedDifferenceAmount"),grossAmount:sum(rows,"grossAmount")};
  const bottom=drawTable(doc,[...rows,salaryTotal],c1,M,78,rh,8.2);
  if(bottom>410)throw Error("Page 1 employee table exceeds capacity");
  const keys=[["GPF","gpfAmount"],["DCPS/NPS","dcpsNpsAmount"],["NDST","ndstAmount"],["P. Tax","ptaxAmount"],["Income Tax","incomeTaxAmount"],["इतर कपात","otherDeductionsAmount"],["एकूण कपात","totalDeductions"],["खात्यावर जमा","netSalary"]];
@@ -62,19 +62,19 @@ export function renderMonthlySalaryBillPdf(data,{devanagariFont,latinFont}={}){
  const roleFor=designation=>{const d=String(designation??"").trim();if(d.includes("मुख्याध्यापक"))return "मुख्याध्यापक";if(/शिक्षक|शिक्षिका/u.test(d))return "शिक्षक";if(d.includes("अधीक्षक"))return "व. अधीक्षक";if(d.includes("स्वयंपाकी"))return "स्वयंपाकी";if(d.includes("कामाठी"))return "कामाठी";if(d.includes("मदतनीस"))return "मदतनीस";if(d.includes("लिपीक"))return "लिपीक";if(d.includes("परिचर"))return "प्र. परिचर";if(d.includes("शिपाई"))return "शिपाई";return d;};
  const roles=labels.map(label=>{const chosen=rows.filter(r=>roleFor(r.designation)===label);return{label,count:chosen.length,gross:sum(chosen,"grossAmount")};});
  const summaryY=bottom+22;
- text(doc,"किर्द खतावणी तपशील — Part 1 : पदनिहाय वेतन",65,bottom+7,280,16,8.5);
- text(doc,"किर्द खतावणी तपशील — Part 2 : कपात व खात्यावर जमा",497,bottom+7,280,16,8);
- drawTable(doc,[...roles,{label:"एकूण",count:rows.length,gross:sum(rows,"grossAmount")}],[{label:"पदनाम",w:80,get:r=>r.label},{label:"कर्मचारी संख्या",w:55,get:r=>r.count,a:"center"},{label:"एकूण वेतन रक्कम",w:145,get:r=>money(r.gross),a:"right"}],65,summaryY,14,8);
- drawTable(doc,[...keys.map(([label,k])=>({label,amount:sum(rows,k)})),{label:"एकूण (कपात + जमा)",amount:sum(rows,"totalDeductions")+sum(rows,"netSalary")}],[{label:"तपशील",w:155,get:r=>r.label},{label:"एकूण रक्कम",w:125,get:r=>money(r.amount),a:"right"}],497,summaryY,14,8);
- if(summaryY+9*13>PAGE_H-25)throw Error("Page 1 summary exceeds capacity");
+ text(doc,"किर्द खतावणी तपशील — Part 1 : पदनिहाय वेतन",125,bottom+7,280,16,8.5,"left",true);
+ text(doc,"किर्द खतावणी तपशील — Part 2 : कपात व खात्यावर जमा",435,bottom+7,280,16,8,"left",true);
+ drawTable(doc,[...roles,...Array.from({length:Math.max(0,8-roles.length)},()=>({label:"",count:"",gross:0})),{__total:true,label:"एकूण",count:rows.length,gross:sum(rows,"grossAmount")}],[{label:"पदनाम",w:80,get:r=>r.label},{label:"कर्मचारी संख्या",w:55,get:r=>r.count,a:"center"},{label:"एकूण वेतन रक्कम",w:145,get:r=>r.label?money(r.gross):"",a:"right"}],125,summaryY,14,8);
+ drawTable(doc,[...keys.map(([label,k])=>({label,amount:sum(rows,k)})),{__total:true,label:"एकूण (कपात + जमा)",amount:sum(rows,"totalDeductions")+sum(rows,"netSalary")}],[{label:"तपशील",w:155,get:r=>r.label},{label:"एकूण रक्कम",w:125,get:r=>money(r.amount),a:"right"}],435,summaryY,14,8);
+ if(summaryY+9*14>PAGE_H-25)throw Error("Page 1 summary exceeds capacity");
  text(doc,"©Balvant Dabhade™",M+650,PAGE_H-22,165,12,6.5,"right");
  doc.addPage({size:"A4",layout:"landscape",margin:M});header("Page 2");
  const c2=[{label:"GPF Ac.No.",w:65,get:r=>r.gpfAccountNumber||"—"},{label:"कर्मचारी नाव",w:132,get:r=>r.employeeNameMr},... [["GPF Amount","gpfAmount",65],["NDST","ndstAmount",55],["DCPS/NPS","dcpsNpsAmount",62],["P.Tax","ptaxAmount",48],["Inc.Tax","incomeTaxAmount",50],["इतर","otherDeductionsAmount",48],["एकूण कपात","totalDeductions",70],["Net Salary","netSalary",68],["RTGS","rtgsAmount",65],["CHEQUE","chequeAmount",66]].map(([label,k,w])=>({label,w,get:r=>k==="gpfAmount"&&Number(r.dcpsNpsAmount||0)>0?"—":k==="dcpsNpsAmount"&&Number(r[k]||0)===0?"—":money(k==="otherDeductionsAmount"?r.otherDeductionsAmount+r.groupInsuranceAmount:r[k]),a:"right"}))];
  const p2rh=19;
- const p2bottom=drawTable(doc,rows,c2,M,68,p2rh,8);
+ const p2bottom=drawTable(doc,rows,c2,M,78,p2rh,8);
  if(p2bottom>450)throw Error("Page 2 employee table exceeds capacity");
  const totalRow={gpfAccountNumber:"एकूण",gpfAmount:sum(rows,"gpfAmount"),ndstAmount:sum(rows,"ndstAmount"),dcpsNpsAmount:sum(rows,"dcpsNpsAmount"),ptaxAmount:sum(rows,"ptaxAmount"),incomeTaxAmount:sum(rows,"incomeTaxAmount"),otherDeductionsAmount:sum(rows,"otherDeductionsAmount")+sum(rows,"groupInsuranceAmount"),totalDeductions:sum(rows,"totalDeductions"),netSalary:sum(rows,"netSalary"),rtgsAmount:sum(rows,"rtgsAmount"),chequeAmount:sum(rows,"chequeAmount")};
- drawTable(doc,[totalRow],c2,M,p2bottom,18,8,false);
+ drawTable(doc,[{...totalRow,__total:true}],c2,M,p2bottom,18,8,false);
  const ny=Math.max(p2bottom+18,390);text(doc,"टीप :",M,ny,794,14,7);
  text(doc,"©Balvant Dabhade™",M+650,PAGE_H-22,165,12,6.5,"right");
  doc.end();return result.then(bytes=>{if(bytes.length<1000)throw Error("PDF output is empty");return bytes;});
