@@ -60,7 +60,7 @@ export function renderMonthlySalaryBillPdf(data,{devanagariFont,latinFont}={}){
  const p2rh=Math.min(14,Math.max(9,Math.floor(365/Math.max(rows.length,1))));
  const p2bottom=drawTable(doc,rows,c2,M,68,p2rh);
  if(p2bottom>450)throw Error("Page 2 employee table exceeds capacity");
- const totalRow={gpfAccountNumber:"एकूण",gpfAmount:money(sum(rows,"gpfAmount")),ndstAmount:money(sum(rows,"ndstAmount")),dcpsNpsAmount:money(sum(rows,"dcpsNpsAmount")),ptaxAmount:money(sum(rows,"ptaxAmount")),incomeTaxAmount:money(sum(rows,"incomeTaxAmount")),otherDeductionsAmount:money(sum(rows,"otherDeductionsAmount")),totalDeductions:money(sum(rows,"totalDeductions")),netSalary:money(sum(rows,"netSalary")),rtgsAmount:money(sum(rows,"rtgsAmount")),chequeAmount:money(sum(rows,"chequeAmount"))};
+ const totalRow={gpfAccountNumber:"एकूण",gpfAmount:sum(rows,"gpfAmount"),ndstAmount:sum(rows,"ndstAmount"),dcpsNpsAmount:sum(rows,"dcpsNpsAmount"),ptaxAmount:sum(rows,"ptaxAmount"),incomeTaxAmount:sum(rows,"incomeTaxAmount"),otherDeductionsAmount:sum(rows,"otherDeductionsAmount"),totalDeductions:sum(rows,"totalDeductions"),netSalary:sum(rows,"netSalary"),rtgsAmount:sum(rows,"rtgsAmount"),chequeAmount:sum(rows,"chequeAmount")};
  drawTable(doc,[totalRow],c2,M,p2bottom,15,5.8,false);
  const ny=Math.max(p2bottom+25,390);cell(doc,"टीप :",M,ny,52,18,8);cell(doc,b.page2_note_snapshot||"",M+52,ny,740,62,7);
  doc.end();return result.then(bytes=>{if(bytes.length<1000)throw Error("PDF output is empty");return bytes;});
