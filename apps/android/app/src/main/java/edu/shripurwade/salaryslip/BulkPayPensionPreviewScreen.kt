@@ -3,8 +3,6 @@ package edu.shripurwade.salaryslip
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -36,7 +34,7 @@ fun BulkPayPensionPreviewScreen(apiBase: String, token: String, onBack: () -> Un
     var summary by remember { mutableStateOf<JSONObject?>(null) }
     val scope = rememberCoroutineScope()
 
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("BULK HISTORY SETUP", color = BulkGold, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.5.sp)
         Text("Pay & Pension History", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
         Text("23 कर्मचाऱ्यांसाठी एकत्रित तपासणी • Preview only", color = BulkMuted, fontSize = 12.sp)
