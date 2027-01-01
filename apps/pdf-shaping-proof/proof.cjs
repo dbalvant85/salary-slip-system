@@ -16,12 +16,8 @@ assert.equal(typeof fontkit.registerShaper, 'function', 'PDFKit-resolved Fontkit
 assert.equal(typeof IndicShaper, 'function', 'PDFKit-resolved Fontkit must expose IndicShaper');
 fontkit.registerShaper(IndicShaper);
 
-const fontDir = path.dirname(require.resolve('@fontsource/noto-sans-devanagari/400.css'));
-const filesDir = path.join(fontDir, 'files');
-const fontFile = fs.readdirSync(filesDir)
-  .filter((name) => name.includes('devanagari-400-normal') && name.endsWith('.woff2'))
-  .map((name) => path.join(filesDir, name))[0];
-assert.ok(fontFile && fs.existsSync(fontFile), 'Noto Sans Devanagari WOFF2 font asset must exist');
+const fontFile = path.join(root, 'assets', 'NotoSansDevanagari-Regular.ttf');
+assert.ok(fs.existsSync(fontFile), 'Pinned Noto Sans Devanagari TTF font asset must exist');
 
 function packageVersion(entry, expectedName) {
   let dir = path.dirname(entry);
