@@ -778,8 +778,21 @@ export default {
       ORDER BY e.employee_order,e.id`).bind(monthStart,body.salaryMonth,dept.id,fiscalStart).all<any>();
     const employees=roster.results??[];
     if(!employees.length)return json({error:"या विभागात निवडलेल्या महिन्यासाठी सक्रिय कर्मचारी उपलब्ध नाहीत."},409);
-    const missingPay=employees.filter(e=>!e.pay_commission||e.basic_pay===null||!e.pension_type);
-    if(missingPay.length)return json({error:"काही सक्रिय कर्मचाऱ्यांचा लागू Pay/Pension History उपलब्ध नाही.",missingEmployees:missingPay.map(e=>({id:e.id,name:e.full_name_mr,employeeOrder:e.employee_order,missingPay:!e.pay_commission||e.basic_pay===null,missingPension:!e.pension_type}))},409);
+    const missingPay=employees.filter(e=>!e.pay_commission||e.basic_pay===null);
+    const missingPension=employees.filter(e=>!e.pension_type);
+    if(missingPay.length||missingPension.length){
+      const missingIds=new Set([...missingPay,...missingPension].map(e=>e.id));
+      const missingEmployees=employees.filter(e=>missingIds.has(e.id)).map(e=>({
+        id:e.id,name:e.full_name_mr,employeeOrder:e.employee_order,
+        missingPay:!e.pay_commission||e.basic_pay===null,
+        missingPension:!e.pension_type
+      }));
+      return json({
+        error:"काही सक्रिय कर्मचाऱ्यांचा लागू Pay/Pension History उपलब्ध नाही.",
+        missingPayCount:missingPay.length,missingPensionCount:missingPension.length,
+        missingEmployees
+      },409);
+    }
     const exemptionRows=await env.DB.prepare(`SELECT employee_id FROM employee_exemptions WHERE exemption_code='GROUP_INSURANCE'
       AND effective_from<=?1 AND (effective_to IS NULL OR effective_to>=?1)`).bind(monthStart).all<{employee_id:string}>();
     const exempt=new Set((exemptionRows.results??[]).map(x=>x.employee_id));
