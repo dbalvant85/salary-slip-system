@@ -4,6 +4,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import android.net.Uri
+import org.xmlpull.v1.XmlPullParser
+import org.xmlpull.v1.XmlPullParserFactory
+import java.util.zip.ZipInputStream
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -33,18 +40,36 @@ fun BulkPayPensionPreviewScreen(apiBase: String, token: String, onBack: () -> Un
     var error by remember { mutableStateOf("") }
     var summary by remember { mutableStateOf<JSONObject?>(null) }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    var selectedFile by remember { mutableStateOf("") }
+    val excelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            loading = true; error = ""; summary = null
+            scope.launch {
+                val imported = withContext(Dispatchers.IO) {
+                    runCatching { context.contentResolver.openInputStream(uri)?.use { parseBulkXlsx(it) } ?: error("Excel फाईल उघडता आली नाही.") }
+                }
+                loading = false
+                imported.onSuccess { rows -> csv = rows; selectedFile = "Excel डेटा लोड: ${rows.lineSequence().count { it.isNotBlank() } - 1} कर्मचारी" }
+                    .onFailure { error = it.message ?: "Excel फाईल वाचता आली नाही." }
+            }
+        }
+    }
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("BULK HISTORY SETUP", color = BulkGold, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.5.sp)
         Text("Pay & Pension History", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
         Text("23 कर्मचाऱ्यांसाठी एकत्रित तपासणी • Preview only", color = BulkMuted, fontSize = 12.sp)
         OutlinedTextField(value = effectiveFrom, onValueChange = { effectiveFrom = it; summary = null }, modifier = Modifier.fillMaxWidth(), label = { Text("Effective From (YYYY-MM-DD)") }, singleLine = true)
-        Text("CSV डेटा येथे paste करा. Excel मधून Save As → CSV UTF-8 निवडा. Header क्रम:", color = BulkMuted, fontSize = 12.sp)
+        Text("Excel (.xlsx) फाईलमधून कर्मचारी Pay आणि Pension माहिती थेट Import करा.", color = BulkMuted, fontSize = 12.sp)
+        Button(onClick = { excelPicker.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) }, enabled = !loading, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = BulkGold, contentColor = BulkNavy)) { Text(if (loading) "Excel वाचत आहे..." else "Excel (.xlsx) निवडा", fontWeight = FontWeight.Bold) }
+        if (selectedFile.isNotBlank()) Text(selectedFile, color = Color(0xFF7BE0B0), fontSize = 12.sp)
+        Text("Excel मध्ये पहिल्या sheet मध्ये खालील अचूक columns असावेत:", color = BulkMuted, fontSize = 12.sp)
         Text("sevarthId,payCommission,basicPay,gradePay,payLevel,payScale,pensionType,gpfAccount,dcpsAccount,pran", color = BulkGold, fontSize = 11.sp)
         OutlinedTextField(
             value = csv, onValueChange = { csv = it; summary = null },
             modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp),
-            label = { Text("CSV Rows") },
+            label = { Text("Import केलेला डेटा / CSV") },
             placeholder = { Text("IS... किंवा Sevarth ID,7TH_CPC,29100,0,S-..., ...") },
             minLines = 8
         )
@@ -89,6 +114,107 @@ fun BulkPayPensionPreviewScreen(apiBase: String, token: String, onBack: () -> Un
         if (error.isNotBlank()) Text(error, color = Color(0xFFFF8A80), fontSize = 12.sp)
         OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("मागे जा", color = BulkGold) }
     }
+}
+
+
+private fun parseBulkXlsx(input: java.io.InputStream): String {
+    val entries = mutableMapOf<String, ByteArray>()
+    ZipInputStream(input).use { zip ->
+        while (true) {
+            val entry = zip.nextEntry ?: break
+            if (!entry.isDirectory && (entry.name == "xl/sharedStrings.xml" || entry.name.matches(Regex("xl/worksheets/sheet\\d+\\.xml")))) {
+                val out = java.io.ByteArrayOutputStream()
+                zip.copyTo(out)
+                entries[entry.name] = out.toByteArray()
+            }
+            zip.closeEntry()
+        }
+    }
+    val sheetBytes = entries["xl/worksheets/sheet1.xml"] ?: error("Excel मधील पहिली worksheet सापडली नाही.")
+    val shared = entries["xl/sharedStrings.xml"]?.let { parseXlsxSharedStrings(it) } ?: emptyList()
+    val factory = XmlPullParserFactory.newInstance()
+    factory.isNamespaceAware = true
+    val parser = factory.newPullParser()
+    parser.setInput(java.io.ByteArrayInputStream(sheetBytes), "UTF-8")
+    val rows = mutableListOf<List<String>>()
+    var currentRow: MutableMap<Int, String>? = null
+    var cellIndex = -1
+    var cellType = ""
+    var value = StringBuilder()
+    var inValue = false
+    var inInlineText = false
+    var event = parser.eventType
+    while (event != XmlPullParser.END_DOCUMENT) {
+        when (event) {
+            XmlPullParser.START_TAG -> when (parser.name) {
+                "row" -> currentRow = mutableMapOf()
+                "c" -> {
+                    val ref = parser.getAttributeValue(null, "r").orEmpty()
+                    cellIndex = ref.takeWhile { it.isLetter() }.fold(0) { acc, ch -> acc * 26 + (ch.uppercaseChar() - 'A' + 1) } - 1
+                    cellType = parser.getAttributeValue(null, "t").orEmpty()
+                    value = StringBuilder()
+                }
+                "v" -> inValue = true
+                "t" -> if (cellType == "inlineStr") inInlineText = true
+            }
+            XmlPullParser.TEXT -> if (inValue || inInlineText) value.append(parser.text)
+            XmlPullParser.END_TAG -> when (parser.name) {
+                "v" -> inValue = false
+                "t" -> inInlineText = false
+                "c" -> {
+                    val raw = value.toString()
+                    val resolved = if (cellType == "s") shared.getOrNull(raw.toIntOrNull() ?: -1).orEmpty() else raw
+                    if (cellIndex >= 0) currentRow?.set(cellIndex, resolved)
+                }
+                "row" -> {
+                    val row = currentRow ?: mutableMapOf()
+                    val last = row.keys.maxOrNull() ?: -1
+                    rows.add((0..last).map { row[it].orEmpty() })
+                    currentRow = null
+                }
+            }
+        }
+        event = parser.next()
+    }
+    require(rows.size >= 2) { "Excel मध्ये header आणि कर्मचारी नोंदी आवश्यक आहेत." }
+    val headers = rows.first().map { it.trim().removePrefix("\uFEFF") }
+    val required = listOf("sevarthId","payCommission","basicPay","gradePay","payLevel","payScale","pensionType","gpfAccount","dcpsAccount","pran")
+    require(headers == required) { "Excel header अचूक जुळत नाही. आवश्यक columns: " + required.joinToString(", ") }
+    val csvRows = mutableListOf(required.joinToString(","))
+    rows.drop(1).filter { it.any(String::isNotBlank) }.forEachIndexed { index, row ->
+        require(row.size >= required.size) { "Excel row ${index + 2}: 10 columns अपेक्षित आहेत." }
+        val cells = required.indices.map { row[it].trim().replace(",", " ") }
+        csvRows.add(cells.joinToString(","))
+    }
+    require(csvRows.size > 1) { "Excel मध्ये कर्मचारी नोंदी नाहीत." }
+    csvRows.joinToString("\n")
+}
+
+private fun parseXlsxSharedStrings(bytes: ByteArray): List<String> {
+    val factory = XmlPullParserFactory.newInstance()
+    factory.isNamespaceAware = true
+    val parser = factory.newPullParser()
+    parser.setInput(java.io.ByteArrayInputStream(bytes), "UTF-8")
+    val values = mutableListOf<String>()
+    var current = StringBuilder()
+    var inItem = false
+    var inText = false
+    var event = parser.eventType
+    while (event != XmlPullParser.END_DOCUMENT) {
+        when (event) {
+            XmlPullParser.START_TAG -> when (parser.name) {
+                "si" -> { current = StringBuilder(); inItem = true }
+                "t" -> if (inItem) inText = true
+            }
+            XmlPullParser.TEXT -> if (inText) current.append(parser.text)
+            XmlPullParser.END_TAG -> when (parser.name) {
+                "t" -> inText = false
+                "si" -> { values.add(current.toString()); inItem = false }
+            }
+        }
+        event = parser.next()
+    }
+    return values
 }
 
 private fun parseBulkCsv(source: String): Result<JSONArray> = runCatching {
