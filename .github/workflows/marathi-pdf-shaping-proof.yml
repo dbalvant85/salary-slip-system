@@ -43,6 +43,8 @@ jobs:
           test -s assets/OFL.txt
       - name: Run shaping, PDF structure and text extraction checks
         run: npm test
+      - name: Test PDFKit and Fontkit inside the Cloudflare Workers runtime
+        run: npm run test:worker
       - name: Upload proof PDF and rendered pages for visual review
         if: always()
         uses: actions/upload-artifact@v4

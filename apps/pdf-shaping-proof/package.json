@@ -4,7 +4,8 @@
   "version": "0.0.1",
   "type": "commonjs",
   "scripts": {
-    "test": "node proof.cjs"
+    "test": "node proof.cjs",
+    "test:worker": "node worker-compat-test.cjs"
   },
   "dependencies": {
     "fontkit": "3.1.1",
@@ -14,5 +15,8 @@
     "pdfkit": {
       "fontkit": "3.1.1"
     }
+  },
+  "devDependencies": {
+    "wrangler": "4.177.0"
   }
 }
