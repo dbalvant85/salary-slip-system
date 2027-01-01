@@ -43,7 +43,7 @@ jobs:
         with:
           name: monthly-salary-pdf-visual-review
           path: |
-            /tmp/monthly-salary-primary-35.pdf
-            /tmp/monthly-salary-secondary-35.pdf
+            /tmp/monthly-salary-sample-primary.pdf
+            /tmp/monthly-salary-sample-secondary.pdf
           if-no-files-found: error
           retention-days: 7
