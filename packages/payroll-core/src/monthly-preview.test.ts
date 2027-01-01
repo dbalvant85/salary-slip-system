@@ -43,9 +43,26 @@ test("keeps परिचर and शिपाई in separate Kirda Khatawani cate
  const peon=preview.roleSummaries.find(x=>x.roleGroupCode==="PEON");
  const attendant=preview.roleSummaries.find(x=>x.roleGroupCode==="ATTENDANT");
  assert.equal(peon?.roleGroupLabelMr,"शिपाई");
- assert.equal(attendant?.roleGroupLabelMr,"परिचर");
+ assert.equal(attendant?.roleGroupLabelMr,"प्र. परिचर");
  assert.equal(peon?.employeeCount,1);
  assert.equal(attendant?.employeeCount,1);
  assert.equal(peon?.grossAmount,preview.lines[0].grossAmount);
  assert.equal(attendant?.grossAmount,preview.lines[1].grossAmount);
+});
+
+
+test("groups उपशिक्षक and उपशिक्षिका into शिक्षक in Kirda Khatawani",()=>{
+ const staff=[
+  {employeeId:"teacher",employeeOrder:1,employeeNameMr:"शिक्षक",designationCode:"TEACHER_MALE",payCommission:"7TH_CPC" as const,basicPay:30000,pensionType:"NOT_APPLICABLE" as const},
+  {employeeId:"assistant-m",employeeOrder:2,employeeNameMr:"उपशिक्षक",designationCode:"ASSISTANT_TEACHER_MALE",payCommission:"7TH_CPC" as const,basicPay:28000,pensionType:"NOT_APPLICABLE" as const},
+  {employeeId:"assistant-f",employeeOrder:3,employeeNameMr:"उपशिक्षिका",designationCode:"ASSISTANT_TEACHER_FEMALE",payCommission:"7TH_CPC" as const,basicPay:29000,pensionType:"NOT_APPLICABLE" as const},
+  {employeeId:"upashikshak",employeeOrder:4,employeeNameMr:"उपशिक्षक",designationCode:"UPASHIKSHAK",payCommission:"7TH_CPC" as const,basicPay:27000,pensionType:"NOT_APPLICABLE" as const},
+ ];
+ const preview=buildMonthlySalaryPreview("2026-10","PRIMARY",staff,{daPercentBp:0,hraPercentBp:0,taAmount:0});
+ assert.equal(preview.roleSummaries.length,1);
+ const teachers=preview.roleSummaries[0];
+ assert.equal(teachers.roleGroupCode,"TEACHER");
+ assert.equal(teachers.roleGroupLabelMr,"शिक्षक");
+ assert.equal(teachers.employeeCount,4);
+ assert.equal(teachers.grossAmount,preview.lines.reduce((sum,line)=>sum+line.grossAmount,0));
 });
