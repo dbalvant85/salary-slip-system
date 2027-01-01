@@ -27,10 +27,10 @@ for(const department of ["PRIMARY","SECONDARY"]){
   assert.equal(pdf.subarray(0,5).toString(),"%PDF-");
   const path="/tmp/monthly-salary-"+department.toLowerCase()+"-35.pdf";fs.writeFileSync(path,pdf);
   const info=execFileSync("pdfinfo",[path],{encoding:"utf8"});
-  assert.match(info,/Pages:\\s+2/);assert.match(info,/Page size:\\s+841\\.89 x 595\\.28 pts \\(A4\\)/);
+  assert.match(info,/Pages:\s+2/);assert.match(info,/Page size:\s+841\.89 x 595\.28 pts \(A4\)/);
   const extracted=execFileSync("pdftotext",[path,"-"],{encoding:"utf8"});
   assert.match(extracted,/कर्मचारी क्रमांक 1/);assert.match(extracted,/कर्मचारी क्रमांक 35/);
   assert.match(extracted,/श्रीभिमाशंकर/);assert.match(extracted,/टीप/);
-  const fonts=execFileSync("pdffonts",[path],{encoding:"utf8"});assert.match(fonts,/yes\\s+yes\\s+yes/);
+  const fonts=execFileSync("pdffonts",[path],{encoding:"utf8"});assert.match(fonts,/yes\s+yes\s+yes/);
  });
 }
