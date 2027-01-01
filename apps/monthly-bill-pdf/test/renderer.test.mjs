@@ -27,13 +27,13 @@ for(const [department,count] of [["PRIMARY",11],["SECONDARY",12]]) {
   const pdf=await renderMonthlySalaryBillPdf(makeFixture(department,count),{devanagariFont,latinFont});
   const path="/tmp/monthly-salary-sample-"+department.toLowerCase()+".pdf";fs.writeFileSync(path,pdf);
   const info=execFileSync("pdfinfo",[path],{encoding:"utf8"});
-  assert.match(info,/Pages:\\s+2/);
+  assert.match(info,/Pages:\s+2/);
   const page1=execFileSync("pdftotext",["-f","1","-l","1",path,"-"],{encoding:"utf8"});
   const page2=execFileSync("pdftotext",["-f","2","-l","2",path,"-"],{encoding:"utf8"});
   assert.match(page1,/एकूण वेतन/);
   assert.match(page1,/Part 2 : कपात व खात्यावर जमा/);
   assert.match(page2,/टीप/);
-  assert.doesNotMatch(page2,/मुख्याध्यापक\\s+अधीक्षक|स्वाक्षरी/);
+  assert.doesNotMatch(page2,/मुख्याध्यापक\s+अधीक्षक|स्वाक्षरी/);
   assert.match(page1,new RegExp("कर्मचारी क्रमांक "+count));
  });
 }
@@ -51,7 +51,7 @@ for(const department of ["PRIMARY","SECONDARY"]){
   assert.match(page2,/GPF Ac/);
   assert.match(page2,/इतर/);
   assert.match(page2,/एकूण कपात/);
-  const extracted=page1+"\\n"+page2;
+  const extracted=page1+"\n"+page2;
   assert.match(extracted,/कर्मचारी क्रमांक 1/);assert.match(extracted,/कर्मचारी क्रमांक 35/);
   assert.match(extracted,/श्रीभिमाशंकर/);assert.match(extracted,/टीप/);
   assert.match(extracted,/1,05,000/);assert.match(extracted,/17,500/);assert.match(page2,/₹ 150/);assert.match(extracted,/1,34,750/);assert.match(extracted,/13,89,500/);
