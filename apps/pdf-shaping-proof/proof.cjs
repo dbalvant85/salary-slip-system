@@ -23,6 +23,19 @@ const fontFile = fs.readdirSync(filesDir)
   .map((name) => path.join(filesDir, name))[0];
 assert.ok(fontFile && fs.existsSync(fontFile), 'Noto Sans Devanagari WOFF2 font asset must exist');
 
+function packageVersion(entry, expectedName) {
+  let dir = path.dirname(entry);
+  while (dir !== path.dirname(dir)) {
+    const manifest = path.join(dir, 'package.json');
+    if (fs.existsSync(manifest)) {
+      const parsed = JSON.parse(fs.readFileSync(manifest, 'utf8'));
+      if (parsed.name === expectedName) return parsed.version;
+    }
+    dir = path.dirname(dir);
+  }
+  throw new Error('Cannot locate ' + expectedName + ' package version for ' + entry);
+}
+
 const fixtures = [
   'श्रीभिमाशंकर प्राथमिक आश्रमशाळा',
   'महागाई भत्ता आणि घरभाडे',
@@ -36,7 +49,7 @@ const fixtures = [
   'मात्रा: कि, की, कु, कू, के, कै, को, कौ; रेफ: र्क, र्त, र्थ',
 ];
 
-function packageVersion(entry) {\n  let dir = path.dirname(entry);\n  while (dir !== path.dirname(dir)) {\n    const manifest = path.join(dir, 'package.json');\n    if (fs.existsSync(manifest)) {\n      const parsed = JSON.parse(fs.readFileSync(manifest, 'utf8'));\n      if (parsed.name === 'pdfkit' || parsed.name === 'fontkit') return parsed.version;\n    }\n    dir = path.dirname(dir);\n  }\n  throw new Error('Cannot locate package version for ' + entry);\n}\n\nconst output = path.join(root, 'artifacts');
+const output = path.join(root, 'artifacts');
 fs.mkdirSync(output, { recursive: true });
 const pdfPath = path.join(output, 'marathi-shaping-proof.pdf');
 const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 42, compress: false });
@@ -52,6 +65,10 @@ doc.moveDown();
 fixtures.slice(5).forEach((line) => doc.fontSize(16).text(line, { lineGap: 8 }));
 doc.end();
 
+stream.on('error', (error) => {
+  console.error(error);
+  process.exitCode = 1;
+});
 stream.on('finish', () => {
   try {
     const info = execFileSync('pdfinfo', [pdfPath], { encoding: 'utf8' });
@@ -66,8 +83,8 @@ stream.on('finish', () => {
     console.log(JSON.stringify({
       result: 'STRUCTURAL_AND_TEXT_CHECKS_PASSED_VISUAL_REVIEW_REQUIRED',
       pdf: pdfPath,
-      pdfkitVersion: require('pdfkit/package.json').version,
-      fontkitVersion: pdfkitRequire('fontkit/package.json').version,
+      pdfkitVersion: packageVersion(pdfkitEntry, 'pdfkit'),
+      fontkitVersion: packageVersion(fontkitEntry, 'fontkit'),
       pdfkitFontkitResolvedPath: fontkitEntry,
       registeredShaper: IndicShaper.name,
       font: path.basename(fontFile),
