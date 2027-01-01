@@ -143,7 +143,6 @@ private fun parseXlsxTable(input: java.io.InputStream): XlsxTable {
     val sheetBytes = entries["xl/worksheets/sheet1.xml"] ?: error("Excel मधील पहिली worksheet सापडली नाही.")
     val shared = entries["xl/sharedStrings.xml"]?.let { parseXlsxSharedStrings(it) } ?: emptyList()
     val parser = XmlPullParserFactory.newInstance().newPullParser()
-    parser.isNamespaceAware = true
     parser.setInput(java.io.ByteArrayInputStream(sheetBytes), "UTF-8")
     val rows = mutableListOf<List<String>>()
     var currentRow: MutableMap<Int, String>? = null
