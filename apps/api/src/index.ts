@@ -652,68 +652,114 @@ export default {
 
 
 
-  // Preview-only bulk Pay and Pension History validation. This endpoint never writes to D1.
+  // Preview-only bulk Pay and Pension History validation. Never writes to D1.
   if(url.pathname==="/api/employees/history/bulk-preview" && request.method==="POST"){
     let body:any;try{body=await request.json();}catch{return json({error:"Invalid JSON"},400);}
-    if(!Array.isArray(body?.rows)||body.rows.length<1||body.rows.length>500)
-      return json({error:"rows must contain 1–500 records."},400);
-    const effectiveFrom=body.effectiveFrom;
-    if(!validDate(effectiveFrom))return json({error:"A valid effectiveFrom date is required."},400);
-    const seen=new Set<string>();
-    const results:any[]=[];
+    if(!Array.isArray(body?.rows)||body.rows.length<1||body.rows.length>500)return json({error:"rows must contain 1–500 records."},400);
+    if(!validDate(body.effectiveFrom))return json({error:"A valid effectiveFrom date is required."},400);
+    const seen=new Set<string>(),rows:any[]=[];
     for(let i=0;i<body.rows.length;i++){
-      const raw=body.rows[i]&&typeof body.rows[i]==="object"&&!Array.isArray(body.rows[i])?body.rows[i]:{};
-      const sevarthId=typeof raw.sevarthId==="string"?raw.sevarthId.trim().toUpperCase():"";
-      const errors:string[]=[];
+      const x=body.rows[i]&&typeof body.rows[i]==="object"&&!Array.isArray(body.rows[i])?body.rows[i]:{};
+      const sevarthId=typeof x.sevarthId==="string"?x.sevarthId.trim().toUpperCase():"",errors:string[]=[];
       if(!/^[A-Z0-9-]{3,40}$/.test(sevarthId))errors.push("Valid Sevarth ID is required.");
-      if(sevarthId&&seen.has(sevarthId))errors.push("Duplicate Sevarth ID in this preview.");
-      if(sevarthId)seen.add(sevarthId);
-      const payCommission=raw.payCommission;
-      const basicPay=raw.basicPay;
-      const gradePay=raw.gradePay??0;
-      const payLevel=typeof raw.payLevel==="string"?raw.payLevel.trim():"";
-      const payScale=typeof raw.payScale==="string"?raw.payScale.trim():"";
-      if(!["6TH_CPC","7TH_CPC"].includes(payCommission))errors.push("Pay commission must be 6TH_CPC or 7TH_CPC.");
-      if(!Number.isSafeInteger(basicPay)||basicPay<0)errors.push("Basic Pay must be a non-negative whole rupee amount.");
-      if(!Number.isSafeInteger(gradePay)||gradePay<0)errors.push("Grade Pay must be a non-negative whole rupee amount.");
-      if(payCommission==="7TH_CPC"&&(!payLevel||!payScale))errors.push("7TH_CPC requires Pay Level and Pay Scale.");
-      if(payCommission==="7TH_CPC"&&gradePay!==0)errors.push("7TH_CPC Grade Pay must be zero.");
-      const pensionType=raw.pensionType;
-      if(!["GPF","DCPS","NPS","NOT_APPLICABLE"].includes(pensionType))errors.push("Valid pension type is required.");
-      const gpfAccount=typeof raw.gpfAccount==="string"?raw.gpfAccount.trim():"";
-      const dcpsAccount=typeof raw.dcpsAccount==="string"?raw.dcpsAccount.trim():"";
-      const pran=typeof raw.pran==="string"?raw.pran.trim():"";
-      if(pensionType==="GPF"&&!gpfAccount)errors.push("GPF Account Number is required.");
-      if(pensionType==="DCPS"&&dcpsAccount!==sevarthId)errors.push("DCPS PRAN must match the employee Sevarth ID.");
-      if(pensionType==="NPS"&&!pran)errors.push("NPS PRAN is required.");
-      let employee:any=null,payLatest:any=null,pensionLatest:any=null;
-      if(sevarthId&&/^[A-Z0-9-]{3,40}$/.test(sevarthId)){
-        employee=await env.DB.prepare("SELECT id,sevarth_id,full_name_mr,status,row_version FROM employees WHERE sevarth_id=?1")
-          .bind(sevarthId).first<any>();
-        if(!employee)errors.push("Employee not found in Employee Master.");
-        else{
-          if(employee.status!=="ACTIVE")errors.push("Employee is not active.");
-          payLatest=await env.DB.prepare("SELECT effective_from FROM employee_pay_history WHERE employee_id=?1 ORDER BY effective_from DESC LIMIT 1")
-            .bind(employee.id).first<any>();
-          pensionLatest=await env.DB.prepare("SELECT effective_from FROM employee_pension_history WHERE employee_id=?1 ORDER BY effective_from DESC LIMIT 1")
-            .bind(employee.id).first<any>();
-          if(payLatest&&payLatest.effective_from>=effectiveFrom)errors.push("Pay History already exists on or after this effective date; no overwrite or backdated insert allowed.");
-          if(pensionLatest&&pensionLatest.effective_from>=effectiveFrom)errors.push("Pension History already exists on or after this effective date; no overwrite or backdated insert allowed.");
-        }
-      }
-      results.push({
-        rowNumber:i+1,sevarthId,employee:employee?{id:employee.id,name:employee.full_name_mr,status:employee.status,rowVersion:employee.row_version}:null,
-        pay:{payCommission,basicPay,gradePay,payLevel:payLevel||null,payScale:payScale||null,
-          latestEffectiveFrom:payLatest?.effective_from??null,canInsert:!payLatest||payLatest.effective_from<effectiveFrom},
-        pension:{pensionType,hasGpfAccount:Boolean(gpfAccount),hasDcpsAccount:Boolean(dcpsAccount),hasPran:Boolean(pran),
-          latestEffectiveFrom:pensionLatest?.effective_from??null,canInsert:!pensionLatest||pensionLatest.effective_from<effectiveFrom},
-        errors
-      });
+      if(seen.has(sevarthId))errors.push("Duplicate Sevarth ID in this preview.");seen.add(sevarthId);
+      const gradePay=x.gradePay??0,payLevel=String(x.payLevel??"").trim(),payScale=String(x.payScale??"").trim();
+      if(!["6TH_CPC","7TH_CPC"].includes(x.payCommission)||!Number.isSafeInteger(x.basicPay)||x.basicPay<0||
+        !Number.isSafeInteger(gradePay)||gradePay<0||(x.payCommission==="7TH_CPC"&&(!payLevel||!payScale||gradePay!==0)))
+        errors.push("Invalid Pay History fields.");
+      if(!["GPF","DCPS","NPS","NOT_APPLICABLE"].includes(x.pensionType))errors.push("Valid pension type is required.");
+      const gpf=String(x.gpfAccount??"").trim(),dcps=String(x.dcpsAccount??"").trim(),pran=String(x.pran??"").trim();
+      if(x.pensionType==="GPF"&&!gpf)errors.push("GPF Account Number is required.");
+      if(x.pensionType==="DCPS"&&dcps!==sevarthId)errors.push("DCPS PRAN must match Sevarth ID.");
+      if(x.pensionType==="NPS"&&!pran)errors.push("NPS PRAN is required.");
+      const employee=await env.DB.prepare("SELECT id,sevarth_id,full_name_mr,status,row_version FROM employees WHERE sevarth_id=?1").bind(sevarthId).first<any>();
+      if(!employee)errors.push("Employee not found in Employee Master.");
+      else if(employee.status!=="ACTIVE")errors.push("Employee is not active.");
+      const [pay,pension]=employee?await Promise.all([
+        env.DB.prepare("SELECT effective_from FROM employee_pay_history WHERE employee_id=?1 ORDER BY effective_from DESC LIMIT 1").bind(employee.id).first<any>(),
+        env.DB.prepare("SELECT effective_from FROM employee_pension_history WHERE employee_id=?1 ORDER BY effective_from DESC LIMIT 1").bind(employee.id).first<any>()
+      ]):[null,null];
+      const payConflict=Boolean(pay&&pay.effective_from>=body.effectiveFrom),pensionConflict=Boolean(pension&&pension.effective_from>=body.effectiveFrom);
+      rows.push({rowNumber:i+1,sevarthId,employee:employee?{id:employee.id,name:employee.full_name_mr,status:employee.status,rowVersion:employee.row_version}:null,
+        pay:{latestEffectiveFrom:pay?.effective_from??null,status:payConflict?"CONFLICT":pay?"EXISTS":"MISSING",canInsert:!payConflict},
+        pension:{latestEffectiveFrom:pension?.effective_from??null,status:pensionConflict?"CONFLICT":pension?"EXISTS":"MISSING",canInsert:!pensionConflict},errors});
     }
-    const validRows=results.filter(x=>x.errors.length===0).length;
-    return json({previewOnly:true,wroteToDatabase:false,effectiveFrom,totalRows:results.length,validRows,
-      invalidRows:results.length-validRows,canCommit:validRows===results.length,rows:results,
-      message:"Preview only. No Pay History, Pension History, employee, or audit records were written."});
+    const invalidRows=rows.filter(x=>x.errors.length).length;
+    const insertableRows=rows.filter(x=>!x.errors.length&&((x.pay.status==="MISSING"&&x.pay.canInsert)||(x.pension.status==="MISSING"&&x.pension.canInsert))).length;
+    return json({previewOnly:true,wroteToDatabase:false,effectiveFrom:body.effectiveFrom,totalRows:rows.length,
+      validRows:rows.length-invalidRows,invalidRows,insertableRows,canCommit:invalidRows===0&&insertableRows>0,rows,
+      message:"Preview only. Existing records and later-dated conflicts are preserved; no database records were written."});
+  }
+
+  // Explicit bulk commit. Every row is revalidated; sensitive pension identifiers are encrypted before the D1 batch.
+  if(url.pathname==="/api/employees/history/bulk-commit" && request.method==="POST"){
+    let body:any;try{body=await request.json();}catch{return json({error:"Invalid JSON"},400);}
+    if(body?.confirm!==true||typeof body.reason!=="string"||body.reason.trim().length<3||!validDate(body.effectiveFrom)||
+      !Array.isArray(body.rows)||body.rows.length<1||body.rows.length>500)
+      return json({error:"Explicit confirmation, reason, effectiveFrom and 1–500 rows are required."},400);
+    if(!env.DATA_ENCRYPTION_KEYS&&!env.DATA_ENCRYPTION_KEY)return json({error:"Sensitive-data encryption is not configured."},503);
+    const seen=new Set<string>(),items:any[]=[];
+    for(let i=0;i<body.rows.length;i++){
+      const x=body.rows[i]??{},id=String(x.sevarthId??"").trim().toUpperCase(),errors:string[]=[];
+      if(!/^[A-Z0-9-]{3,40}$/.test(id)||seen.has(id))errors.push("Invalid or duplicate Sevarth ID.");seen.add(id);
+      const gp=x.gradePay??0,level=String(x.payLevel??"").trim(),scale=String(x.payScale??"").trim();
+      if(!["6TH_CPC","7TH_CPC"].includes(x.payCommission)||!Number.isSafeInteger(x.basicPay)||x.basicPay<0||
+        !Number.isSafeInteger(gp)||gp<0||(x.payCommission==="7TH_CPC"&&(!level||!scale||gp!==0)))errors.push("Invalid Pay History fields.");
+      const gpf=String(x.gpfAccount??"").trim(),dcps=String(x.dcpsAccount??"").trim(),pran=String(x.pran??"").trim();
+      if(!["GPF","DCPS","NPS","NOT_APPLICABLE"].includes(x.pensionType))errors.push("Invalid Pension History type.");
+      if(x.pensionType==="GPF"&&!gpf)errors.push("GPF Account Number is required.");
+      if(x.pensionType==="DCPS"&&dcps!==id)errors.push("DCPS PRAN must match Sevarth ID.");
+      if(x.pensionType==="NPS"&&!pran)errors.push("NPS PRAN is required.");
+      const employee=await env.DB.prepare("SELECT id,status,row_version FROM employees WHERE sevarth_id=?1").bind(id).first<any>();
+      if(!employee||employee.status!=="ACTIVE")errors.push("Active employee not found.");
+      if(errors.length){items.push({rowNumber:i+1,sevarthId:id,errors});continue;}
+      const [pay,pension]=await Promise.all([
+        env.DB.prepare("SELECT effective_from FROM employee_pay_history WHERE employee_id=?1 ORDER BY effective_from DESC LIMIT 1").bind(employee.id).first<any>(),
+        env.DB.prepare("SELECT effective_from FROM employee_pension_history WHERE employee_id=?1 ORDER BY effective_from DESC LIMIT 1").bind(employee.id).first<any>()
+      ]);
+      items.push({rowNumber:i+1,sevarthId:id,employee,pay,pension,raw:x,errors:[]});
+    }
+    const invalid=items.filter(x=>x.errors.length);
+    if(invalid.length)return json({saved:false,error:"Bulk validation failed. No records were written.",invalidRows:invalid},409);
+    const now=new Date().toISOString(),reason=body.reason.trim(),statements:D1PreparedStatement[]=[];
+    let payInserted=0,pensionInserted=0,unchanged=0;
+    try{
+      for(const item of items){
+        const {employee,pay,pension,raw}=item;
+        const addPay=!pay||pay.effective_from<body.effectiveFrom,addPension=!pension||pension.effective_from<body.effectiveFrom;
+        if(!addPay&&!addPension){unchanged++;continue;}
+        if(addPay){
+          if(pay)statements.push(env.DB.prepare("UPDATE employee_pay_history SET effective_to=?1 WHERE employee_id=?2 AND effective_from=?3 AND effective_to IS NULL")
+            .bind(new Date(Date.parse(body.effectiveFrom+"T00:00:00Z")-86400000).toISOString().slice(0,10),employee.id,pay.effective_from));
+          statements.push(env.DB.prepare("INSERT INTO employee_pay_history(id,employee_id,effective_from,pay_commission,basic_pay,grade_pay,pay_level,pay_scale,change_reason,approved_by,approved_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,'administrator',?10)")
+            .bind(crypto.randomUUID(),employee.id,body.effectiveFrom,raw.payCommission,raw.basicPay,raw.payCommission==="6TH_CPC"?(raw.gradePay??0):null,raw.payLevel??null,raw.payScale??"",reason,now));
+          payInserted++;
+        }
+        if(addPension){
+          const enc=async(v:string)=>env.DATA_ENCRYPTION_KEYS?encryptSensitiveValueWithKeyring(v,env.DATA_ENCRYPTION_KEYS):encryptSensitiveValue(v,env.DATA_ENCRYPTION_KEY!);
+          let gpfEnc:string|null=null,dcpsEnc:string|null=null,pranEnc:string|null=null;
+          if(raw.pensionType==="GPF")gpfEnc=await enc(String(raw.gpfAccount).trim());
+          if(raw.pensionType==="DCPS")dcpsEnc=await enc(String(raw.dcpsAccount).trim());
+          if(raw.pensionType==="NPS")pranEnc=await enc(String(raw.pran).trim());
+          if(pension)statements.push(env.DB.prepare("UPDATE employee_pension_history SET effective_to=?1 WHERE employee_id=?2 AND effective_from=?3 AND effective_to IS NULL")
+            .bind(new Date(Date.parse(body.effectiveFrom+"T00:00:00Z")-86400000).toISOString().slice(0,10),employee.id,pension.effective_from));
+          statements.push(env.DB.prepare("INSERT INTO employee_pension_history(id,employee_id,effective_from,pension_type,gpf_account_encrypted,dcps_account_encrypted,pran_encrypted,approved_by,approved_at) VALUES(?1,?2,?3,?4,?5,?6,?7,'administrator',?8)")
+            .bind(crypto.randomUUID(),employee.id,body.effectiveFrom,raw.pensionType,gpfEnc,dcpsEnc,pranEnc,now));
+          pensionInserted++;
+        }
+        statements.push(env.DB.prepare("UPDATE employees SET row_version=row_version+1,updated_at=?1 WHERE id=?2 AND row_version=?3 AND status='ACTIVE'")
+          .bind(now,employee.id,employee.row_version));
+        statements.push(env.DB.prepare("INSERT INTO audit_events(id,actor_id,entity_type,entity_id,action,after_json,reason,occurred_at) VALUES(?1,'administrator','EMPLOYEE_HISTORY',?2,'BULK_HISTORY_ADD',?3,?4,?5)")
+          .bind(crypto.randomUUID(),employee.id,JSON.stringify({effectiveFrom:body.effectiveFrom,payInserted:addPay,pensionInserted:addPension}),reason,now));
+      }
+      if(!payInserted&&!pensionInserted)return json({saved:false,error:"No missing history records were found. Existing records were preserved."},409);
+      const result=await env.DB.batch(statements);
+      if(result.some((x:any)=>x.success===false))return json({saved:false,error:"Bulk history transaction failed. Refresh and validate before retrying."},409);
+      return json({saved:true,wroteToDatabase:true,effectiveFrom:body.effectiveFrom,payInserted,pensionInserted,unchanged,employeeCount:items.length},201);
+    }catch(error){
+      const detail=error instanceof Error?error.message:"Unknown database error";
+      return json({saved:false,error:"Bulk history save failed. Refresh preview before retrying.",detail:detail.slice(0,160)},409);
+    }
   }
 
   if(url.pathname==="/api/payroll/rates" && request.method==="GET"){
