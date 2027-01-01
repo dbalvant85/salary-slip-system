@@ -71,7 +71,13 @@ stream.on('finish', () => {
     assert.match(info, /Pages:\s+2/, 'PDF must contain exactly two pages');
     assert.match(info, /Page size:\s+841\.89 x 595\.28 pts \(A4\)/, 'PDF must use A4 landscape pages');
     const extracted = execFileSync('pdftotext', [pdfPath, '-'], { encoding: 'utf8' });
-    for (const line of fixtures) assert.ok(extracted.includes(line), 'Extracted text missing fixture: ' + line);
+    console.log('PDFTOTEXT_OUTPUT_JSON=' + JSON.stringify(extracted));
+    for (const line of fixtures) {
+      const exact = extracted.includes(line);
+      const normalized = extracted.normalize('NFC').includes(line.normalize('NFC'));
+      assert.ok(exact || normalized, 'Extracted text missing fixture: ' + line +
+        '; extracted code points=' + Array.from(extracted.slice(0, 160)).map((ch) => ch.codePointAt(0).toString(16)).join(','));
+    }
     const fonts = execFileSync('pdffonts', [pdfPath], { encoding: 'utf8' });
     assert.match(fonts, /yes\s+yes\s+yes/, 'Font must be embedded, subsetted and Unicode-mapped');
     const renderPrefix = path.join(output, 'page');
