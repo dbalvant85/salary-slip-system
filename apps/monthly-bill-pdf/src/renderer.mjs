@@ -23,7 +23,7 @@ function text(doc,value,x,y,w,h,size=6,align="left",bold=false){
  const s=String(value??"");doc.save().font("NotoDevanagari").fontSize(size).fillColor("#172033").strokeColor("#172033").lineWidth(bold?.14:0);
  doc.markContent("Span",{actual:s,lang:"mr-IN"});
  const runs=s.match(/[\u0900-\u097F]+|[^\u0900-\u097F]+/gu)||[s];
- const devAsc=df.ascent/df.unitsPerEm,latinAsc=lf.ascent/lf.unitsPerEm;const measured=runs.map(r=>{const dev=/[\u0900-\u097F]/u.test(r);doc.font(dev?"NotoDevanagari":"NotoLatin").fontSize(size);return{r,dev,width:doc.widthOfString(r),baselineOffset:dev?0:(devAsc-latinAsc)*size};});
+ const devAsc=cachedFontSet.df.ascent/cachedFontSet.df.unitsPerEm,latinAsc=cachedFontSet.lf.ascent/cachedFontSet.lf.unitsPerEm;const measured=runs.map(r=>{const dev=/[\u0900-\u097F]/u.test(r);doc.font(dev?"NotoDevanagari":"NotoLatin").fontSize(size);return{r,dev,width:doc.widthOfString(r),baselineOffset:dev?0:(devAsc-latinAsc)*size};});
  const totalWidth=measured.reduce((n,r)=>n+r.width,0);
  let cx=x+(align==="center"?Math.max(2,(w-totalWidth)/2):align==="right"?Math.max(5,w-totalWidth-5):4);
  for(const run of measured){doc.font(run.dev?"NotoDevanagari":"NotoLatin").fontSize(size);const verticalY=y+Math.max(2,(h-size*1.3)/2)+run.baselineOffset;doc.text(run.r,cx,verticalY,{lineBreak:false,stroke:bold,fill:true});cx+=run.width;}
