@@ -88,10 +88,11 @@ Columns, in exact order:
 
 Include one row per employee in the same order as Page 1, a total row, and a large editable टीप area.
 
-## Important amount mapping rule
-- RTGS, CHEQUE, and NDST are separate concepts/columns in the source template. Do not set CHEQUE equal to NDST by assumption.
-- The supplied sample PDFs show CHEQUE = 0 and NDST = 0 in these sample months, but this does not establish the general business rule.
-- Current API PDF source mapping sets chequeAmount from ndst_amount. This is not certified by the supplied templates and must be corrected or supported by an explicit, separately snapshotted cheque/remittance source before PDF certification and Final Lock.
+## Important amount mapping rule — administrator-confirmed interim rule
+- **NDST = CHEQUE**: the administrator confirmed that NDST is paid by cheque. Until a separate cheque/remittance field is introduced, the Page 2 CHEQUE value must equal the same employee's snapshotted NDST amount.
+- Keep the NDST and CHEQUE columns both visible: NDST is the deduction category; CHEQUE is its payment mode/amount. This is an intentional mapping, not an accidental duplicate.
+- The Page 2 totals and validation must not add CHEQUE a second time as another deduction. It is a payment-mode display of NDST, not an additional deduction.
+- RTGS remains mapped to net_salary unless a separately approved remittance rule changes it.
 - Group Insurance is an input/deduction captured in the payroll data model, while the supplied Page 2 template has only इतर as the miscellaneous deduction column. Confirm and document the intended display aggregation without double-counting before release.
 
 ## Snapshot fields
