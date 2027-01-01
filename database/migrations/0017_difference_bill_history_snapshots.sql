@@ -8,7 +8,7 @@ CREATE TABLE difference_history_entries (
   component TEXT NOT NULL CHECK (component IN ('BASIC','DA','HRA','TA')),
   effective_from TEXT NOT NULL CHECK (length(effective_from)=7),
   effective_to TEXT NOT NULL CHECK (length(effective_to)=7 AND effective_to>=effective_from),
-  value INTEGER NOT NULL CHECK (value>=0),
+  value REAL NOT NULL CHECK (value>=0),
   grade_pay INTEGER NOT NULL DEFAULT 0 CHECK (grade_pay>=0),
   row_version INTEGER NOT NULL DEFAULT 1,
   created_by TEXT NOT NULL,
