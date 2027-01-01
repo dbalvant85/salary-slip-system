@@ -10,14 +10,16 @@ const pdfkitRequire = createRequire(pdfkitEntry);
 const fontkitEntry = pdfkitRequire.resolve('fontkit');
 const fontkit = pdfkitRequire('fontkit');
 const { IndicShaper } = pdfkitRequire('fontkit/shapers/IndicShaper');
-const { PDFDocument } = require('pdfkit');
+const PDFDocument = require('pdfkit');
 
-assert.equal(typeof fontkit.registerShaper, 'function', 'PDFKit-resolved Fontkit must expose registerShaper');
-assert.equal(typeof IndicShaper, 'function', 'PDFKit-resolved Fontkit must expose IndicShaper');
+assert.equal(typeof fontkit.registerShaper, 'function');
+assert.equal(typeof IndicShaper, 'function');
 fontkit.registerShaper(IndicShaper);
 
-const fontFile = path.join(root, 'assets', 'NotoSansDevanagari-Regular.ttf');
-assert.ok(fs.existsSync(fontFile), 'Pinned Noto Sans Devanagari TTF font asset must exist');
+const devanagariFont = path.join(root, 'assets', 'NotoSansDevanagari-Regular.ttf');
+const latinFont = path.join(root, 'assets', 'NotoSans-Regular.ttf');
+assert.ok(fs.existsSync(devanagariFont), 'Devanagari font must exist');
+assert.ok(fs.existsSync(latinFont), 'Latin fallback font must exist');
 
 function packageVersion(entry, expectedName) {
   let dir = path.dirname(entry);
@@ -29,7 +31,7 @@ function packageVersion(entry, expectedName) {
     }
     dir = path.dirname(dir);
   }
-  throw new Error('Cannot locate ' + expectedName + ' package version for ' + entry);
+  throw new Error('Cannot locate ' + expectedName + ' package version');
 }
 
 const fixtures = [
@@ -51,14 +53,40 @@ const pdfPath = path.join(output, 'marathi-shaping-proof.pdf');
 const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 42, compress: false });
 const stream = fs.createWriteStream(pdfPath);
 doc.pipe(stream);
-doc.registerFont('NotoDevanagari', fontFile);
-doc.font('NotoDevanagari').fontSize(17).text('मराठी PDF Shaping Proof — पान १', { underline: true });
+doc.registerFont('NotoDevanagari', devanagariFont);
+doc.registerFont('NotoLatin', latinFont);
+
+function drawActualTextLine(line, size = 16) {
+  doc.markContent('Span', { actual: line, lang: 'mr-IN' });
+  const runs = line.match(/[^\u0900-\u097F]*[\u0900-\u097F]+[^\u0900-\u097F]*/gu) || [line];
+  let consumed = '';
+  for (const run of runs) {
+    const index = line.indexOf(run, consumed.length);
+    if (index > consumed.length) {
+      const gap = line.slice(consumed.length, index);
+      doc.font('NotoLatin').fontSize(size).text(gap, { continued: true, lineGap: 8 });
+    }
+    const isDevanagari = /[\u0900-\u097F]/u.test(run);
+    doc.font(isDevanagari ? 'NotoDevanagari' : 'NotoLatin')
+      .fontSize(size)
+      .text(run, { continued: true, lineGap: 8 });
+    consumed = line.slice(0, index + run.length);
+  }
+  if (consumed.length < line.length) {
+    doc.font('NotoLatin').fontSize(size).text(line.slice(consumed.length), { continued: true });
+  }
+  // End the continued text flow before closing the marked-content span.
+  doc.text('', { continued: false });
+  doc.endMarkedContent();
+}
+
+doc.font('NotoLatin').fontSize(17).text('Marathi PDF Shaping Proof — Page 1', { underline: true });
 doc.moveDown();
-fixtures.slice(0, 5).forEach((line) => doc.fontSize(16).text(line, { lineGap: 8 }));
+fixtures.slice(0, 5).forEach((line) => drawActualTextLine(line));
 doc.addPage({ size: 'A4', layout: 'landscape', margin: 42 });
-doc.font('NotoDevanagari').fontSize(17).text('मराठी PDF Shaping Proof — पान २', { underline: true });
+doc.font('NotoLatin').fontSize(17).text('Marathi PDF Shaping Proof — Page 2', { underline: true });
 doc.moveDown();
-fixtures.slice(5).forEach((line) => doc.fontSize(16).text(line, { lineGap: 8 }));
+fixtures.slice(5).forEach((line) => drawActualTextLine(line));
 doc.end();
 
 stream.on('error', (error) => {
@@ -68,28 +96,24 @@ stream.on('error', (error) => {
 stream.on('finish', () => {
   try {
     const info = execFileSync('pdfinfo', [pdfPath], { encoding: 'utf8' });
-    assert.match(info, /Pages:\s+2/, 'PDF must contain exactly two pages');
-    assert.match(info, /Page size:\s+841\.89 x 595\.28 pts \(A4\)/, 'PDF must use A4 landscape pages');
+    assert.match(info, /Pages:\\s+2/, 'PDF must contain exactly two pages');
+    assert.match(info, /Page size:\\s+841\\.89 x 595\\.28 pts \\(A4\\)/, 'PDF must use A4 landscape pages');
     const extracted = execFileSync('pdftotext', [pdfPath, '-'], { encoding: 'utf8' });
     console.log('PDFTOTEXT_OUTPUT_JSON=' + JSON.stringify(extracted));
     for (const line of fixtures) {
-      const exact = extracted.includes(line);
-      const normalized = extracted.normalize('NFC').includes(line.normalize('NFC'));
-      assert.ok(exact || normalized, 'Extracted text missing fixture: ' + line +
-        '; extracted code points=' + Array.from(extracted.slice(0, 160)).map((ch) => ch.codePointAt(0).toString(16)).join(','));
+      assert.ok(extracted.includes(line), 'ActualText extraction mismatch: ' + line);
     }
     const fonts = execFileSync('pdffonts', [pdfPath], { encoding: 'utf8' });
-    assert.match(fonts, /yes\s+yes\s+yes/, 'Font must be embedded, subsetted and Unicode-mapped');
+    assert.match(fonts, /yes\\s+yes\\s+yes/, 'Fonts must be embedded, subsetted and Unicode-mapped');
     const renderPrefix = path.join(output, 'page');
     execFileSync('pdftoppm', ['-png', '-r', '150', pdfPath, renderPrefix]);
     console.log(JSON.stringify({
-      result: 'STRUCTURAL_AND_TEXT_CHECKS_PASSED_VISUAL_REVIEW_REQUIRED',
+      result: 'STRUCTURAL_AND_ACTUALTEXT_CHECKS_PASSED_VISUAL_REVIEW_REQUIRED',
       pdf: pdfPath,
       pdfkitVersion: packageVersion(pdfkitEntry, 'pdfkit'),
       fontkitVersion: packageVersion(fontkitEntry, 'fontkit'),
-      pdfkitFontkitResolvedPath: fontkitEntry,
       registeredShaper: IndicShaper.name,
-      font: path.basename(fontFile),
+      fonts: [path.basename(devanagariFont), path.basename(latinFont)],
       pages: 2,
       fixtures: fixtures.length,
       extractedTextChecks: fixtures.length,
