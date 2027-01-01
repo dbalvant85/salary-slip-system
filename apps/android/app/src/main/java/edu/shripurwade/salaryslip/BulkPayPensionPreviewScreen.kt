@@ -42,6 +42,8 @@ fun BulkPayPensionPreviewScreen(apiBase: String, token: String, onBack: () -> Un
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var selectedFile by remember { mutableStateOf("") }
+    var showCommitConfirm by remember { mutableStateOf(false) }
+    var commitResult by remember { mutableStateOf<JSONObject?>(null) }
     val excelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
         if (uris.isNotEmpty()) {
             loading = true; error = ""; summary = null
@@ -131,10 +133,35 @@ fun BulkPayPensionPreviewScreen(apiBase: String, token: String, onBack: () -> Un
                         }
                     }
                     Text("Database write: ${if (data.optBoolean("wroteToDatabase")) "YES" else "NO"}", color = BulkGold, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    if (data.optBoolean("canCommit") && !data.optBoolean("wroteToDatabase")) {
+                        Button(onClick = { showCommitConfirm = true }, enabled = !loading, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF7BE0B0), contentColor = BulkNavy)) { Text("23 कर्मचाऱ्यांचे History Save करा", fontWeight = FontWeight.Bold) }
+                    }
+                    commitResult?.let { saved ->
+                        Text("Save Result: ${saved.optInt("employeeCount")} कर्मचारी • Pay: ${saved.optInt("payInserted")} • Pension: ${saved.optInt("pensionInserted")}", color = Color(0xFF7BE0B0), fontWeight = FontWeight.Bold)
+                    }
                 }
             }
         }
-        if (error.isNotBlank()) Text(error, color = Color(0xFFFF8A80), fontSize = 12.sp)
+        if (showCommitConfirm) {
+        AlertDialog(
+            onDismissRequest = { if (!loading) showCommitConfirm = false },
+            title = { Text("Pay & Pension History सेव्ह करायचे?") },
+            text = { Text("तपासलेला ${summary?.optInt("validRows") ?: 0} कर्मचाऱ्यांचा डेटा Live Database मध्ये सेव्ह होईल. आधीच्या किंवा पुढील तारखेच्या नोंदी overwrite केल्या जाणार नाहीत. ही कृती Audit History मध्ये नोंदवली जाईल.") },
+            confirmButton = { TextButton(onClick = {
+                showCommitConfirm = false
+                val parsed = parseBulkCsv(csv)
+                if (parsed.isFailure) { error = parsed.exceptionOrNull()?.message ?: "डेटा वाचता आला नाही."; return@TextButton }
+                loading = true; error = ""; commitResult = null
+                scope.launch {
+                    val result = withContext(Dispatchers.IO) { requestBulkCommit(apiBase, token, effectiveFrom, parsed.getOrThrow(), "Administrator-approved bulk Pay and Pension History import") }
+                    loading = false
+                    result.onSuccess { commitResult = it; summary = null }.onFailure { error = it.message ?: "Bulk Save अयशस्वी. Preview पुन्हा करा." }
+                }
+            }, enabled = !loading) { Text("होय, Save करा") } },
+            dismissButton = { TextButton(onClick = { showCommitConfirm = false }, enabled = !loading) { Text("रद्द करा") } }
+        )
+    }
+    if (error.isNotBlank()) Text(error, color = Color(0xFFFF8A80), fontSize = 12.sp)
         OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("मागे जा", color = BulkGold) }
     }
 }
@@ -329,6 +356,23 @@ private fun requestBulkPreview(base: String, token: String, effectiveFrom: Strin
         val body = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() } ?: "{}"
         val json = JSONObject(body)
         if (code !in 200..299 || !json.optBoolean("previewOnly") || json.optBoolean("wroteToDatabase")) throw IllegalStateException(json.optString("error", "Preview API HTTP $code"))
+        json
+    } finally { conn.disconnect() }
+}
+
+
+private fun requestBulkCommit(base: String, token: String, effectiveFrom: String, rows: JSONArray, reason: String): Result<JSONObject> = runCatching {
+    require(base.startsWith("https://")) { "सुरक्षित HTTPS API URL आवश्यक आहे." }
+    val conn = URL(base.trim().trimEnd('/') + "/api/employees/history/bulk-commit").openConnection() as HttpURLConnection
+    conn.requestMethod = "POST"; conn.connectTimeout = 15000; conn.readTimeout = 60000; conn.doOutput = true
+    conn.setRequestProperty("Authorization", "Bearer " + token)
+    conn.setRequestProperty("Content-Type", "application/json")
+    conn.outputStream.use { it.write(JSONObject().put("confirm", true).put("reason", reason).put("effectiveFrom", effectiveFrom).put("rows", rows).toString().toByteArray(StandardCharsets.UTF_8)) }
+    try {
+        val code = conn.responseCode
+        val body = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() } ?: "{}"
+        val json = JSONObject(body)
+        if (code !in 200..299 || !json.optBoolean("saved") || !json.optBoolean("wroteToDatabase")) throw IllegalStateException(json.optString("error", "Bulk Commit API HTTP $code"))
         json
     } finally { conn.disconnect() }
 }
