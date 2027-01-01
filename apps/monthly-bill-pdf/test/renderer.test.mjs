@@ -30,7 +30,7 @@ for(const department of ["PRIMARY","SECONDARY"]){
   assert.match(info,/Pages:\s+2/);assert.match(info,/Page size:\s+841\.89 x 595\.28 pts \(A4\)/);
   const extracted=execFileSync("pdftotext",[path,"-"],{encoding:"utf8"});
   assert.match(extracted,/कर्मचारी क्रमांक 1/);assert.match(extracted,/कर्मचारी क्रमांक 35/);
-  assert.match(extracted,/श्रीभिमाशंकर/);assert.match(extracted,/टीप/);
+  assert.match(extracted,/श्रीभिमाशंकर/);assert.match(extracted,/टीप/);\n  assert.match(extracted,/1,05,000/);assert.match(extracted,/17,500/);assert.match(extracted,/1,33,000/);assert.match(extracted,/13,91,250/);
   const fonts=execFileSync("pdffonts",[path],{encoding:"utf8"});assert.match(fonts,/yes\s+yes\s+yes/);
  });
 }
