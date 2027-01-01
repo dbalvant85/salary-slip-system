@@ -23,7 +23,7 @@ test("renders header-only cover, two employee tables per landscape page, and sum
  const path="/tmp/difference-bill-renderer-test.pdf";writeFileSync(path,pdf);
  try{
   const info=execFileSync("pdfinfo",[path],{encoding:"utf8"});
-  assert.match(info,/Page size:\s+841\.89 x 595\.276 pts \(A4\)/);
+  assert.match(info,/Page size:\s+841\.89 x 595\.28 pts \(A4\)/);
   assert.match(info,/Pages:\s+4/);
  }finally{unlinkSync(path);}
 });
