@@ -2,7 +2,7 @@ name: Payroll Core Tests
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/android-monthly-salary-bill]
   pull_request:
     branches: [main]
 
