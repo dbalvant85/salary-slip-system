@@ -7,6 +7,7 @@ on:
       - feature/android-monthly-salary-bill
     paths:
       - "apps/api/**"
+      - "apps/monthly-bill-pdf/**"
       - "database/migrations/**"
       - ".github/workflows/deploy-api.yml"
   workflow_dispatch:
@@ -26,6 +27,16 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Fetch pinned Noto fonts for Monthly Salary PDF renderer
+        run: |
+          mkdir -p assets
+          curl --fail --location --silent --show-error https://raw.githubusercontent.com/notofonts/noto-fonts/ffebf8c1ee449e544955a7e813c54f9b73848eac/hinted/ttf/NotoSansDevanagari/NotoSansDevanagari-Regular.ttf --output assets/NotoSansDevanagari-Regular.ttf
+          curl --fail --location --silent --show-error https://raw.githubusercontent.com/notofonts/noto-fonts/ffebf8c1ee449e544955a7e813c54f9b73848eac/hinted/ttf/NotoSans/NotoSans-Regular.ttf --output assets/NotoSans-Regular.ttf
+          test -s assets/NotoSansDevanagari-Regular.ttf
+          test -s assets/NotoSans-Regular.ttf
+      - name: Install shared Monthly Bill renderer dependencies
+        working-directory: apps/monthly-bill-pdf
+        run: npm install --no-package-lock --no-audit --no-fund --prefer-offline
       - name: Validate required deployment secrets
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
