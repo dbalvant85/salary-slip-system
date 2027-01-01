@@ -2,7 +2,7 @@ name: API Typecheck
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/android-monthly-salary-bill]
     paths:
       - "apps/api/**"
       - ".github/workflows/api-typecheck.yml"
