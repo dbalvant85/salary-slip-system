@@ -45,7 +45,8 @@ export function renderMonthlySalaryBillPdf(data,{devanagariFont,latinFont}={}){
  const c1=[{label:"अ.क्र.",w:24,get:r=>r.employeeOrder,a:"center"},{label:"कर्मचारी नाव",w:150,get:r=>r.employeeNameMr},{label:"बँक खाते क्रमांक",w:100,get:r=>r.bankAccountNumber||"—"},{label:"हुद्दा",w:70,get:r=>r.designation},... [["मूळ वेतन","basicPay"],["ग्रेड पे","gradePay"],["महागाई भत्ता","daAmount"],["घरभाडे","hraAmount"],["वाहन भत्ता","taAmount"],["फरक","approvedDifferenceAmount"],["एकूण वेतन","grossAmount"]].map(([label,k])=>({label,w:64,get:r=>money(r[k]),a:"right"}))];
  header("Page 1");
  const rh=Math.min(13,Math.max(9,Math.floor(330/Math.max(rows.length,1))));
- const salaryTotal={employeeOrder:"",employeeNameMr:"एकूण वेतन",bankAccountNumber:"",designation:"",basicPay:sum(rows,"basicPay"),gradePay:sum(rows,"gradePay"),daAmount:sum(rows,"daAmount"),hraAmount:sum(rows,"hraAmount"),taAmount:sum(rows,"taAmount"),approvedDifferenceAmount:sum(rows,"approvedDifferenceAmount"),grossAmount:sum(rows,"grossAmount")};\n const bottom=drawTable(doc,[...rows,salaryTotal],c1,M,78,rh);
+ const salaryTotal={employeeOrder:"",employeeNameMr:"एकूण वेतन",bankAccountNumber:"",designation:"",basicPay:sum(rows,"basicPay"),gradePay:sum(rows,"gradePay"),daAmount:sum(rows,"daAmount"),hraAmount:sum(rows,"hraAmount"),taAmount:sum(rows,"taAmount"),approvedDifferenceAmount:sum(rows,"approvedDifferenceAmount"),grossAmount:sum(rows,"grossAmount")};
+ const bottom=drawTable(doc,[...rows,salaryTotal],c1,M,78,rh);
  if(bottom>410)throw Error("Page 1 employee table exceeds capacity");
  const keys=[["GPF","gpfAmount"],["DCPS/NPS","dcpsNpsAmount"],["NDST","ndstAmount"],["P. Tax","ptaxAmount"],["Income Tax","incomeTaxAmount"],["इतर कपात","otherDeductionsAmount"],["एकूण कपात","totalDeductions"],["खात्यावर जमा","netSalary"]];
  const dx=M+310;text(doc,"किर्द खतावणी तपशील — Part 2 : कपात व खात्यावर जमा",dx,bottom+7,330,14,7);
