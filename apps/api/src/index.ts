@@ -1107,7 +1107,7 @@ export default {
   if(url.pathname.startsWith("/api/payroll/bills/") && url.pathname.endsWith("/final-lock") && request.method==="POST"){
     const billId=decodeURIComponent(url.pathname.slice("/api/payroll/bills/".length,-"/final-lock".length));
     let body:any;try{body=await request.json();}catch{return json({error:"Invalid JSON"},400);}
-    if(body?.confirm!==true||typeof body?.authorizationPin!=="string"||!/^\\d{6,12}$/.test(body.authorizationPin))
+    if(body?.confirm!==true||typeof body?.authorizationPin!=="string"||!/^\d{6,12}$/.test(body.authorizationPin))
       return json({error:"Explicit confirmation and Administrator PIN are required."},400);
     const bill=await env.DB.prepare("SELECT id,status,pdf_page1_hash,pdf_page2_hash FROM salary_bill_runs WHERE id=?1").bind(billId).first<any>();
     if(!bill)return json({error:"Salary bill not found."},404);
@@ -1122,12 +1122,14 @@ export default {
     if(!credential||!await verifyAdministratorPin(body.authorizationPin,credential.pin_salt,credential.pin_hash,credential.hash_iterations))
       return json({error:"Administrator authorization failed."},401);
     const now=new Date().toISOString();
-    const result=await env.DB.prepare("UPDATE salary_bill_runs SET status='FINAL_LOCKED',locked_by='administrator',locked_at=?1 WHERE id=?2 AND status='IN_REVIEW'").bind(now,billId).run();
-    if(!result.meta.changes)return json({error:"Bill status changed concurrently. Refresh and review again."},409);
-    await env.DB.batch([
-      env.DB.prepare("INSERT INTO bill_lock_events(id,bill_run_id,event_type,reason,actor_id,occurred_at) VALUES(?1,?2,'LOCK','Administrator Final Lock','administrator',?3)").bind(crypto.randomUUID(),billId,now),
-      env.DB.prepare("INSERT INTO audit_events(id,actor_id,entity_type,entity_id,action,after_json,occurred_at) VALUES(?1,'administrator','SALARY_BILL',?2,'FINAL_LOCK',?3,?4)").bind(crypto.randomUUID(),billId,JSON.stringify({lockedAt:now}),now)
+    // Keep the status transition and both audit records in one D1 batch transaction.
+    // The INSERT...SELECT guards prevent audit rows if the conditional state transition did not occur.
+    const lockResults=await env.DB.batch([
+      env.DB.prepare("UPDATE salary_bill_runs SET status='FINAL_LOCKED',locked_by='administrator',locked_at=?1 WHERE id=?2 AND status='IN_REVIEW'").bind(now,billId),
+      env.DB.prepare("INSERT INTO bill_lock_events(id,bill_run_id,event_type,reason,actor_id,occurred_at) SELECT ?1,?2,'LOCK','Administrator Final Lock','administrator',?3 WHERE EXISTS (SELECT 1 FROM salary_bill_runs WHERE id=?2 AND status='FINAL_LOCKED' AND locked_at=?3)").bind(crypto.randomUUID(),billId,now),
+      env.DB.prepare("INSERT INTO audit_events(id,actor_id,entity_type,entity_id,action,after_json,occurred_at) SELECT ?1,'administrator','SALARY_BILL',?2,'FINAL_LOCK',?3,?4 WHERE EXISTS (SELECT 1 FROM salary_bill_runs WHERE id=?2 AND status='FINAL_LOCKED' AND locked_at=?4)").bind(crypto.randomUUID(),billId,JSON.stringify({lockedAt:now}),now)
     ]);
+    if(!lockResults[0]?.meta.changes)return json({error:"Bill status changed concurrently. Refresh and review again."},409);
     return json({locked:true,billRunId:billId,status:"FINAL_LOCKED",lockedAt:now});
   }
 
