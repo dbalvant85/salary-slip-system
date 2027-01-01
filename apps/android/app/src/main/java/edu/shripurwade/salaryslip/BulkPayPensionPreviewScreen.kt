@@ -104,6 +104,8 @@ fun BulkPayPensionPreviewScreen(apiBase: String, token: String, onBack: () -> Un
                     Text("एकूण: ${data.optInt("totalRows")}  •  वैध: ${data.optInt("validRows")}  •  त्रुटी: ${data.optInt("invalidRows")}", color = Color.White, fontWeight = FontWeight.Bold)
                     Text(if (data.optBoolean("canCommit")) "सर्व नोंदी वैध — पण अजून कोणतीही नोंद सेव्ह केलेली नाही." else "त्रुटी / Conflict असलेल्या नोंदी दुरुस्त करा.", color = if (data.optBoolean("canCommit")) Color(0xFF7BE0B0) else Color(0xFFFFC078), fontSize = 12.sp)
                     val rows = data.optJSONArray("rows") ?: JSONArray()
+                    val importedRows = parseBulkCsv(csv).getOrNull() ?: JSONArray()
+                    val importedById = (0 until importedRows.length()).associateBy { importedRows.optJSONObject(it)?.optString("sevarthId").orEmpty() }
                     for (i in 0 until rows.length()) {
                         val row = rows.optJSONObject(i) ?: continue
                         val emp = row.optJSONObject("employee")
@@ -118,6 +120,10 @@ fun BulkPayPensionPreviewScreen(apiBase: String, token: String, onBack: () -> Un
                                 "CONFLICT" -> "Effective Date Conflict"
                                 else -> "स्थिती उपलब्ध नाही"
                             }
+                            val imported = importedById[row.optString("sevarthId")]?.let { importedRows.optJSONObject(it) }
+                            Text("Basic Pay: ₹${imported?.optInt("basicPay", 0) ?: 0} • Grade Pay: ₹${imported?.optInt("gradePay", 0) ?: 0}", color = BulkMuted, fontSize = 11.sp)
+                            Text("Pay Level: ${imported?.optString("payLevel").orEmpty()} • Commission: ${imported?.optString("payCommission").orEmpty()}", color = BulkMuted, fontSize = 11.sp)
+                            Text("Pension Scheme: ${imported?.optString("pensionType").orEmpty()}", color = BulkMuted, fontSize = 11.sp)
                             Text("Pay History: ${historyLabel(pay?.optString("status").orEmpty())}", color = BulkMuted, fontSize = 11.sp)
                             Text("Pension History: ${historyLabel(pension?.optString("status").orEmpty())}", color = BulkMuted, fontSize = 11.sp)
                             if (issues.length() == 0) Text("✓ माहितीची प्राथमिक तपासणी वैध", color = Color(0xFF7BE0B0), fontSize = 11.sp)
@@ -224,21 +230,23 @@ private fun buildSmartBulkImport(tables: List<XlsxTable>): Pair<String, Int> {
         val indexes = required.associateWith { fieldIndex(table.headers, it) }
         val idIndex = indexes["sevarthId"] ?: -1
         require(idIndex >= 0) { "एका Excel मध्ये Sevarth ID / Employee Code column सापडला नाही." }
-        table.rows.forEach { row ->
-            val id = row.getOrNull(idIndex).orEmpty().trim()
-            if (id.isBlank()) return@forEach
+        val normalizedHeaders = table.headers.map(::normalizeBulkHeader)
+        val isPayMaster = "paylevel" in normalizedHeaders && "payscale" in normalizedHeaders
+        val isPensionMaster = normalizedHeaders.any { it in setOf("pensionscheme","pensiontype") } &&
+            normalizedHeaders.any { it in setOf("gpfaccount","gpfaccountnumber","gpfno","gpfnumber") }
+        table.rows.forEach rowLoop@ { row ->
+            val id = row.getOrNull(idIndex).orEmpty().trim().uppercase()
+            if (id.isBlank()) return@rowLoop
             val target = employees.getOrPut(id) { mutableMapOf() }
+            val payFields = setOf("payCommission","basicPay","gradePay","payLevel","payScale")
+            val pensionFields = setOf("pensionType","gpfAccount","dcpsAccount","pran")
             indexes.forEach { (field, index) ->
-                if (index >= 0) {
+                if (index >= 0 && ((isPayMaster && field in payFields) || (isPensionMaster && field in pensionFields) ||
+                    (!isPayMaster && !isPensionMaster && field !in payFields))) {
                     val value = row.getOrNull(index).orEmpty().trim()
                     if (value.isNotBlank()) target[field] = value
                 }
             }
-            val pensionText = table.headers.indices.firstNotNullOfOrNull { i ->
-                val h = normalizeBulkHeader(table.headers[i])
-                if (h in setOf("pensionscheme","pensiontype","scheme")) row.getOrNull(i)?.trim()?.takeIf { it.isNotBlank() } else null
-            }
-            if (pensionText != null) target["pensionType"] = pensionText.uppercase()
         }
     }
     require(employees.isNotEmpty()) { "Excel मधून कर्मचारी Sevarth ID वाचता आले नाहीत." }
