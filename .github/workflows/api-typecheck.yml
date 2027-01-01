@@ -2,7 +2,7 @@ name: API Typecheck
 
 on:
   push:
-    branches: [main, feature/android-monthly-salary-bill]
+    branches: [main, feature/android-monthly-salary-bill, feature/android-difference-bill-final]
     paths:
       - "apps/api/**"
       - "apps/monthly-bill-pdf/**"
