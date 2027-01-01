@@ -651,6 +651,71 @@ export default {
   }
 
 
+
+  // Preview-only bulk Pay and Pension History validation. This endpoint never writes to D1.
+  if(url.pathname==="/api/employees/history/bulk-preview" && request.method==="POST"){
+    let body:any;try{body=await request.json();}catch{return json({error:"Invalid JSON"},400);}
+    if(!Array.isArray(body?.rows)||body.rows.length<1||body.rows.length>500)
+      return json({error:"rows must contain 1–500 records."},400);
+    const effectiveFrom=body.effectiveFrom;
+    if(!validDate(effectiveFrom))return json({error:"A valid effectiveFrom date is required."},400);
+    const seen=new Set<string>();
+    const results:any[]=[];
+    for(let i=0;i<body.rows.length;i++){
+      const raw=body.rows[i]&&typeof body.rows[i]==="object"&&!Array.isArray(body.rows[i])?body.rows[i]:{};
+      const sevarthId=typeof raw.sevarthId==="string"?raw.sevarthId.trim().toUpperCase():"";
+      const errors:string[]=[];
+      if(!/^[A-Z0-9-]{3,40}$/.test(sevarthId))errors.push("Valid Sevarth ID is required.");
+      if(sevarthId&&seen.has(sevarthId))errors.push("Duplicate Sevarth ID in this preview.");
+      if(sevarthId)seen.add(sevarthId);
+      const payCommission=raw.payCommission;
+      const basicPay=raw.basicPay;
+      const gradePay=raw.gradePay??0;
+      const payLevel=typeof raw.payLevel==="string"?raw.payLevel.trim():"";
+      const payScale=typeof raw.payScale==="string"?raw.payScale.trim():"";
+      if(!["6TH_CPC","7TH_CPC"].includes(payCommission))errors.push("Pay commission must be 6TH_CPC or 7TH_CPC.");
+      if(!Number.isSafeInteger(basicPay)||basicPay<0)errors.push("Basic Pay must be a non-negative whole rupee amount.");
+      if(!Number.isSafeInteger(gradePay)||gradePay<0)errors.push("Grade Pay must be a non-negative whole rupee amount.");
+      if(payCommission==="7TH_CPC"&&(!payLevel||!payScale))errors.push("7TH_CPC requires Pay Level and Pay Scale.");
+      if(payCommission==="7TH_CPC"&&gradePay!==0)errors.push("7TH_CPC Grade Pay must be zero.");
+      const pensionType=raw.pensionType;
+      if(!["GPF","DCPS","NPS","NOT_APPLICABLE"].includes(pensionType))errors.push("Valid pension type is required.");
+      const gpfAccount=typeof raw.gpfAccount==="string"?raw.gpfAccount.trim():"";
+      const dcpsAccount=typeof raw.dcpsAccount==="string"?raw.dcpsAccount.trim():"";
+      const pran=typeof raw.pran==="string"?raw.pran.trim():"";
+      if(pensionType==="GPF"&&!gpfAccount)errors.push("GPF Account Number is required.");
+      if(pensionType==="DCPS"&&dcpsAccount!==sevarthId)errors.push("DCPS PRAN must match the employee Sevarth ID.");
+      if(pensionType==="NPS"&&!pran)errors.push("NPS PRAN is required.");
+      let employee:any=null,payLatest:any=null,pensionLatest:any=null;
+      if(sevarthId&&/^[A-Z0-9-]{3,40}$/.test(sevarthId)){
+        employee=await env.DB.prepare("SELECT id,sevarth_id,full_name_mr,status,row_version FROM employees WHERE sevarth_id=?1")
+          .bind(sevarthId).first<any>();
+        if(!employee)errors.push("Employee not found in Employee Master.");
+        else{
+          if(employee.status!=="ACTIVE")errors.push("Employee is not active.");
+          payLatest=await env.DB.prepare("SELECT effective_from FROM employee_pay_history WHERE employee_id=?1 ORDER BY effective_from DESC LIMIT 1")
+            .bind(employee.id).first<any>();
+          pensionLatest=await env.DB.prepare("SELECT effective_from FROM employee_pension_history WHERE employee_id=?1 ORDER BY effective_from DESC LIMIT 1")
+            .bind(employee.id).first<any>();
+          if(payLatest&&payLatest.effective_from>=effectiveFrom)errors.push("Pay History already exists on or after this effective date; no overwrite or backdated insert allowed.");
+          if(pensionLatest&&pensionLatest.effective_from>=effectiveFrom)errors.push("Pension History already exists on or after this effective date; no overwrite or backdated insert allowed.");
+        }
+      }
+      results.push({
+        rowNumber:i+1,sevarthId,employee:employee?{id:employee.id,name:employee.full_name_mr,status:employee.status,rowVersion:employee.row_version}:null,
+        pay:{payCommission,basicPay,gradePay,payLevel:payLevel||null,payScale:payScale||null,
+          latestEffectiveFrom:payLatest?.effective_from??null,canInsert:!payLatest||payLatest.effective_from<effectiveFrom},
+        pension:{pensionType,hasGpfAccount:Boolean(gpfAccount),hasDcpsAccount:Boolean(dcpsAccount),hasPran:Boolean(pran),
+          latestEffectiveFrom:pensionLatest?.effective_from??null,canInsert:!pensionLatest||pensionLatest.effective_from<effectiveFrom},
+        errors
+      });
+    }
+    const validRows=results.filter(x=>x.errors.length===0).length;
+    return json({previewOnly:true,wroteToDatabase:false,effectiveFrom,totalRows:results.length,validRows,
+      invalidRows:results.length-validRows,canCommit:validRows===results.length,rows:results,
+      message:"Preview only. No Pay History, Pension History, employee, or audit records were written."});
+  }
+
   if(url.pathname==="/api/payroll/rates" && request.method==="GET"){
     const salaryMonth=url.searchParams.get("salaryMonth")??"";
     if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(salaryMonth))return json({error:"salaryMonth must use YYYY-MM."},400);
