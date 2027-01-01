@@ -190,14 +190,12 @@ fun DifferenceBillScreen(apiBase:String,token:String,onBack:()->Unit){
                         SummaryLine("${row.optString("employeeName")} • ${row.optString("month")}",money(row.optLong("difference")))
                     }
                     if(rows.length()>100)Text("पहिल्या 100 नोंदी दाखवल्या आहेत. पूर्ण नोंदी Saved Bill मध्ये सुरक्षित आहेत.",color=DifferenceMuted,fontSize=11.sp)
-                    Button(onClick={
+                    DifferenceBillLockButton(enabled=!busy){
                         busy=true
                         scope.launch{try{
                             withContext(Dispatchers.IO){differenceRequest(apiBase,token,"/api/difference/bills/lock","POST",JSONObject().put("billId",r.optString("billId")))}
                             info="बिल Final Locked झाले.";refreshBills()
                         }catch(e:Exception){error=e.message?: "Lock अयशस्वी."};busy=false}
-                    },enabled=!busy,modifier=Modifier.fillMaxWidth(),colors=ButtonDefaults.buttonColors(containerColor=DifferenceGold,contentColor=Color(0xFF101D3A))){
-                        Text("Confirm & Final Lock",fontWeight=FontWeight.Bold)
                     }
                 }
             }
