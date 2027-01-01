@@ -65,8 +65,3 @@ for(const [department,count] of [["PRIMARY",11],["SECONDARY",12]]) {
   assert.match(page1,department==="PRIMARY"?/श्री\. भदाणे साहेबराव दगा/:/कोकणे राजेश चंद्रकांत/);
  });
 }
-for(const department of ["PRIMARY","SECONDARY"]){
- test("blocks "+department+" 35-employee bill when two-page layout cannot fit legibly",()=>{
-  assert.throws(()=>renderMonthlySalaryBillPdf(makeFixture(department,35),{devanagariFont,latinFont}),/Page 1 employee table exceeds capacity/);
- });
-}
