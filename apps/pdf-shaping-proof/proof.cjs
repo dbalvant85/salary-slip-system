@@ -16,7 +16,7 @@ assert.equal(typeof fontkit.registerShaper, 'function', 'PDFKit-resolved Fontkit
 assert.equal(typeof IndicShaper, 'function', 'PDFKit-resolved Fontkit must expose IndicShaper');
 fontkit.registerShaper(IndicShaper);
 
-const fontDir = path.dirname(require.resolve('@fontsource/noto-sans-devanagari/package.json'));
+const fontDir = path.dirname(require.resolve('@fontsource/noto-sans-devanagari/400.css'));
 const filesDir = path.join(fontDir, 'files');
 const fontFile = fs.readdirSync(filesDir)
   .filter((name) => name.includes('devanagari-400-normal') && name.endsWith('.woff2'))
@@ -36,7 +36,7 @@ const fixtures = [
   'मात्रा: कि, की, कु, कू, के, कै, को, कौ; रेफ: र्क, र्त, र्थ',
 ];
 
-const output = path.join(root, 'artifacts');
+function packageVersion(entry) {\n  let dir = path.dirname(entry);\n  while (dir !== path.dirname(dir)) {\n    const manifest = path.join(dir, 'package.json');\n    if (fs.existsSync(manifest)) {\n      const parsed = JSON.parse(fs.readFileSync(manifest, 'utf8'));\n      if (parsed.name === 'pdfkit' || parsed.name === 'fontkit') return parsed.version;\n    }\n    dir = path.dirname(dir);\n  }\n  throw new Error('Cannot locate package version for ' + entry);\n}\n\nconst output = path.join(root, 'artifacts');
 fs.mkdirSync(output, { recursive: true });
 const pdfPath = path.join(output, 'marathi-shaping-proof.pdf');
 const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 42, compress: false });
