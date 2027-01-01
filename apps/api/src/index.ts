@@ -872,7 +872,7 @@ export default {
     }catch(error){return json({error:error instanceof Error?error.message:"Difference calculation failed safely."},400);}
   }
   if(url.pathname==="/api/difference/bills" && request.method==="GET"){
-    const rows=await env.DB.prepare("SELECT id,department_scope AS scope,selected_employee_id AS employeeId,period_from AS periodFrom,period_to AS periodTo,status,employee_count AS employeeCount,employee_month_count AS employeeMonthCount,positive_arrears AS positiveArrears,recovery_amount AS recovery,net_difference AS netDifference,created_at AS createdAt,locked_at AS lockedAt,version_number AS version FROM difference_bill_snapshots ORDER BY created_at DESC LIMIT 100").all();
+    const rows=await env.DB.prepare("SELECT id,department_scope AS scope,selected_employee_id AS employeeId,period_from AS periodFrom,period_to AS periodTo,status,employee_count AS employeeCount,employee_month_count AS employeeMonthCount,employees_json AS employeesJson,positive_arrears AS positiveArrears,recovery_amount AS recovery,net_difference AS netDifference,created_at AS createdAt,locked_at AS lockedAt,version_number AS version FROM difference_bill_snapshots ORDER BY created_at DESC LIMIT 100").all();
     return json({bills:rows.results??[]});
   }
   if(url.pathname==="/api/difference/audit" && request.method==="GET"){
