@@ -58,26 +58,15 @@ doc.registerFont('NotoLatin', latinFont);
 
 function drawActualTextLine(line, size = 16) {
   doc.markContent('Span', { actual: line, lang: 'mr-IN' });
-  const runs = line.match(/[^\u0900-\u097F]*[\u0900-\u097F]+[^\u0900-\u097F]*/gu) || [line];
-  let consumed = '';
-  for (const run of runs) {
-    const index = line.indexOf(run, consumed.length);
-    if (index > consumed.length) {
-      const gap = line.slice(consumed.length, index);
-      doc.font('NotoLatin').fontSize(size).text(gap, { continued: true, lineGap: 8 });
-    }
+  const runs = line.match(/[\u0900-\u097F]+|[^\u0900-\u097F]+/gu) || [line];
+  runs.forEach((run, index) => {
     const isDevanagari = /[\u0900-\u097F]/u.test(run);
     doc.font(isDevanagari ? 'NotoDevanagari' : 'NotoLatin')
       .fontSize(size)
-      .text(run, { continued: true, lineGap: 8 });
-    consumed = line.slice(0, index + run.length);
-  }
-  if (consumed.length < line.length) {
-    doc.font('NotoLatin').fontSize(size).text(line.slice(consumed.length), { continued: true });
-  }
-  // End the continued text flow before closing the marked-content span.
-  doc.text('', { continued: false });
+      .text(run, { continued: index < runs.length - 1, lineGap: 8 });
+  });
   doc.endMarkedContent();
+  doc.moveDown(0.5);
 }
 
 doc.font('NotoLatin').fontSize(17).text('Marathi PDF Shaping Proof — Page 1', { underline: true });
@@ -96,15 +85,15 @@ stream.on('error', (error) => {
 stream.on('finish', () => {
   try {
     const info = execFileSync('pdfinfo', [pdfPath], { encoding: 'utf8' });
-    assert.match(info, /Pages:\\s+2/, 'PDF must contain exactly two pages');
-    assert.match(info, /Page size:\\s+841\\.89 x 595\\.28 pts \\(A4\\)/, 'PDF must use A4 landscape pages');
+    assert.match(info, /Pages:\s+2/, 'PDF must contain exactly two pages');
+    assert.match(info, /Page size:\s+841\.89 x 595\.28 pts \(A4\)/, 'PDF must use A4 landscape pages');
     const extracted = execFileSync('pdftotext', [pdfPath, '-'], { encoding: 'utf8' });
     console.log('PDFTOTEXT_OUTPUT_JSON=' + JSON.stringify(extracted));
     for (const line of fixtures) {
       assert.ok(extracted.includes(line), 'ActualText extraction mismatch: ' + line);
     }
     const fonts = execFileSync('pdffonts', [pdfPath], { encoding: 'utf8' });
-    assert.match(fonts, /yes\\s+yes\\s+yes/, 'Fonts must be embedded, subsetted and Unicode-mapped');
+    assert.match(fonts, /yes\s+yes\s+yes/, 'Fonts must be embedded, subsetted and Unicode-mapped');
     const renderPrefix = path.join(output, 'page');
     execFileSync('pdftoppm', ['-png', '-r', '150', pdfPath, renderPrefix]);
     console.log(JSON.stringify({
