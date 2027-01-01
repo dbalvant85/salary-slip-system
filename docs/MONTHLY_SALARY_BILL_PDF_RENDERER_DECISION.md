@@ -1,51 +1,92 @@
 # Monthly Salary Bill PDF Renderer — Technical Decision
 
-Status: selected implementation direction; no renderer is considered production-ready until its output passes the contract tests.
+Status: selected implementation direction, subject to an automated Marathi-shaping proof before production use.
 
 ## Decision
 
-Do not convert the existing HTML preview into a raster-only PDF. The final salary bill must preserve legible Marathi text and should support text selection/search where the PDF technology permits it.
+Use PDFKit with its Fontkit integration and explicitly register Fontkit's IndicShaper for Devanagari. Bundle a licensed, local Noto Sans Devanagari font. Do not use PDFMake as the selected renderer unless it independently proves the same Indic shaping requirements.
 
-Use a deterministic PDFKit-based vector renderer (through a browser-compatible PDFMake integration) with a locally bundled, licensed Noto Sans Devanagari font. PDF generation must use the immutable API PDF-data snapshot. The renderer must explicitly register the font and use it for every Marathi text run. Do not depend on Google Fonts or another runtime font CDN.
+Fontkit documents specialized shapers, including IndicShaper, and its `font.layout()` API returns shaped glyphs and positions. PDFKit uses Fontkit for embedded fonts. The integration must be tested end-to-end: the existence of an Indic shaper in Fontkit does not by itself prove that the exact PDFKit build and dependency version registers and uses it correctly.
 
 ## Why this direction
 
 - The current `SalaryBillPdf.tsx` is a print-oriented HTML preview and does not generate PDF bytes.
-- The current stylesheet imports Noto Sans Devanagari from Google Fonts, so output currently depends on an external runtime font.
-- DOM overflow checks and browser Print / Save as PDF cannot supply an application-controlled PDF byte stream, page hashes, or an archive verification record.
-- A raster-only canvas export would make Marathi appearance more predictable but would sacrifice selectable/searchable text and can create large, blurry output. It is not accepted as the default final document path.
-- A vector PDF renderer can embed a font and expose actual PDF bytes for structural checks and hashing. Marathi shaping must still be proven with real glyph and conjunct tests; library choice alone is not proof.
+- The current stylesheet imports Noto Sans Devanagari from Google Fonts, so it depends on an external runtime font.
+- DOM overflow checks and browser Print / Save as PDF cannot supply application-controlled PDF bytes, page hashes, or an archive verification record.
+- A raster-only canvas export is not accepted as the default because it sacrifices selectable/searchable text and can create large, blurry output.
+- Fontkit exposes an Indic shaping engine, including Devanagari script support, glyph substitution and positioning. PDFKit integrates Fontkit for font layout and embedding. This is a promising vector-PDF path, but it must pass the actual output tests below before it can be used for salary bills.
 
-## Implementation requirements
+## Mandatory Marathi shaping proof
 
-1. Pin compatible renderer and font package versions and commit the package lockfile update.
-2. Bundle the font locally. Record its upstream license and attribution in the repository.
-3. Verify font registration and embedding from generated PDF bytes; fail closed if font embedding cannot be confirmed.
-4. Build both page templates from the same immutable `SalaryBillPdfData` payload and preserve employee order.
-5. Use explicit A4 landscape page dimensions and fixed page breaks; produce exactly two pages.
-6. Add Marathi shaping fixtures covering मात्रा, जोडाक्षरे, रेफ, र्‍य, and representative role/employee labels. Compare extracted text and visual render output.
-7. Add automated PDF checks for page count, page dimensions/orientation, font embedding, required headings, employee count/order, and financial reconciliation.
-8. Compute whole-file SHA-256 after successful validation. Compute page-specific hashes from canonical page render payloads and record the hash algorithm and canonicalization version.
-9. Upload the exact validated PDF bytes to Google Drive, download them again, and verify byte length and whole-file SHA-256 before recording the archive as VERIFIED.
-10. Keep Final Lock blocked until the verified archive is bound to the exact bill-run ID, version, and snapshot digest.
+Before implementing the production bill layout:
 
-## Explicitly rejected shortcuts
+1. Pin exact compatible PDFKit and Fontkit versions.
+2. Explicitly register Fontkit's IndicShaper for Devanagari in the same runtime used by the PDF renderer. Confirm the dependency graph does not silently resolve an older Fontkit without this shaper.
+3. Generate a small two-page test PDF using the actual Noto Sans Devanagari font asset and the production PDFKit code path.
+4. Include fixtures covering मात्रा reordering, half forms, रेफ, जोडाक्षरे (क्ष, त्र, ज्ञ, स्त्र, द्ध), mixed Marathi/Latin/numerals, and representative names/designations.
+5. Render the generated PDF in at least two independent PDF viewers and visually compare every fixture against a browser-shaped reference.
+6. Inspect the PDF to confirm the font is embedded and the text extraction/search layer is usable. If shaping is correct visually but text extraction is not, document and resolve the Unicode mapping before approval.
+7. If any fixture fails, stop. Do not fall back silently to PDFMake, unshaped PDFKit text, or raster-only pages. Re-evaluate a renderer with a proven HarfBuzz integration.
 
-- Treating two HTML page nodes as proof of a two-page PDF.
-- Treating `window.print()` or a browser dialog as an archived PDF.
-- Accepting non-empty page hashes without a verified archive record.
-- Runtime-only Google Fonts dependency.
-- Raster-only PDF as the default final output.
-- Re-rendering an old bill from current employee or pay data.
-- Modifying the Difference Bill module.
+## Rendering contract
+
+1. Use the two authored salary bill page templates, one page 1 and one page 2, in A4 landscape.
+2. Render only from the immutable API PDF-data snapshot. Never rebuild an old bill from current employee master, pay history, or rates.
+3. Wait for the local font to load and verify all required Marathi glyphs are present.
+4. Produce exactly two A4-landscape pages. If either page overflows or cannot be captured, block export and report the failing page.
+5. Verify the generated PDF structure and page count from the actual PDF bytes. DOM node count or CSS overflow checks alone are not PDF verification.
+6. Calculate SHA-256 of the complete PDF bytes after successful validation. Calculate page-specific hashes from canonical page-render payloads and record the algorithm and canonicalization version.
+7. Keep source data and rendered output tied to the same bill-run ID, version, and snapshot digest.
+
+## Google Drive archive protocol
+
+Reuse the existing Google Drive OAuth credential store and Drive API integration; do not introduce a paid storage service.
+
+1. Require an authenticated administrator session for archive creation and retrieval.
+2. Upload the exact validated PDF bytes as an actual PDF file, with a unique non-reused name containing department, salary month, bill version, and bill-run identifier.
+3. Store only Drive file ID, byte length, MIME type, whole-PDF SHA-256, page hashes, bill-run ID, bill version, snapshot digest, verification status, and timestamps in D1. Never store employee account values in archive metadata.
+4. Download the just-uploaded file and verify byte length, MIME type, whole-PDF SHA-256, PDF signature, and two-page A4-landscape structure. Upload success alone is not verification.
+5. Insert an immutable archive row only after download verification succeeds.
+6. If upload or download verification fails, do not create a verified archive row and do not permit Final Lock.
+
+## Final Lock gate
+
+Final Lock must query the archive record by exact bill-run ID and require:
+
+- Archive status VERIFIED and Drive file ID present.
+- Positive byte length and valid whole-PDF SHA-256.
+- Matching bill version and immutable snapshot digest.
+- Two valid page hashes and verified two-page A4-landscape metadata.
+- All eight existing approval checklist items pass.
+- Administrator confirmation and PIN verification succeed.
+
+The lock transaction must re-check archive association and bill status in the same atomic transition that writes lock and audit events. Hash presence on `salary_bill_runs` alone is insufficient.
+
+## Failure and recovery
+
+- Any upload/download failure, hash mismatch, invalid PDF, page-count/orientation mismatch, shaping failure, or snapshot mismatch blocks Final Lock.
+- Retry must not overwrite a verified Drive file or archive row.
+- Never include PINs, OAuth tokens, employee bank/GPF account values, or secrets in logs or API errors.
+
+## Required automated tests
+
+- Reject non-PDF bytes, empty files, and PDFs with other than two pages.
+- Reject pages that are not A4 landscape.
+- Verify the Marathi shaping fixtures and embedded font.
+- Verify whole-file and page-payload hashes against independently computed values.
+- Reject a Drive download whose bytes differ from the uploaded bytes.
+- Reject duplicate or mismatched bill-run/version/snapshot associations.
+- Prove Final Lock is rejected when hashes exist but no verified archive row exists.
+- Prove Final Lock succeeds only with a matching verified archive and all eight checklist items.
+- Prove locked bill and archive cannot be overwritten or deleted through application APIs.
 
 ## Delivery sequence
 
-A. Add local font with license and build-time checks.
-B. Implement the vector PDF renderer and deterministic two-page layout.
-C. Add PDF structure, font, text, page, and financial verification tests.
+A. Prove PDFKit + Fontkit IndicShaper on the actual build/runtime and pin dependencies.
+B. Add local font assets with license and glyph coverage checks.
+C. Implement deterministic two-page vector PDF layout and structural/financial tests.
 D. Add Google Drive upload/download verification and immutable archive metadata.
-E. Strengthen Final Lock to require the verified archive association.
+E. Strengthen Final Lock to require verified archive association.
 F. Integrate review, preview, download, and history actions in Web and Android.
 
 Do not enable Final Lock against an incomplete stage.
