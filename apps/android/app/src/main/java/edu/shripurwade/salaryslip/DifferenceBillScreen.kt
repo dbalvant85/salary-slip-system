@@ -256,6 +256,7 @@ fun DifferenceBillScreen(apiBase:String,token:String,onBack:()->Unit){
                             SummaryLine("थकबाकी",money(b.arrears))
                             SummaryLine("Recovery",money(b.recovery))
                             SummaryLine("Net Difference",money(b.net),true)
+                            DifferenceBillPdfButton(apiBase,token,b.id){message,isError->if(isError)error=message else info=message}
                         }
                     }
                 }
