@@ -62,10 +62,12 @@ export function renderMonthlySalaryBillPdf(data,{devanagariFont,latinFont}={}){
  const roleFor=designation=>{const d=String(designation??"").trim();if(d.includes("मुख्याध्यापक"))return "मुख्याध्यापक";if(/शिक्षक|शिक्षिका/u.test(d))return "शिक्षक";if(d.includes("अधीक्षक"))return "व. अधीक्षक";if(d.includes("स्वयंपाकी"))return "स्वयंपाकी";if(d.includes("कामाठी"))return "कामाठी";if(d.includes("मदतनीस"))return "मदतनीस";if(d.includes("लिपीक"))return "लिपीक";if(d.includes("परिचर"))return "प्र. परिचर";if(d.includes("शिपाई"))return "शिपाई";return d;};
  const roles=labels.map(label=>{const chosen=rows.filter(r=>roleFor(r.designation)===label);return{label,count:chosen.length,gross:sum(chosen,"grossAmount")};});
  const summaryY=bottom+38;
- text(doc,"किर्द खतावणी तपशील — Part 1 : पदनिहाय वेतन",125,summaryY-18,280,16,8.5,"center",true);
- text(doc,"किर्द खतावणी तपशील — Part 2 : कपात व खात्यावर जमा",435,summaryY-18,280,16,8,"center",true);
- drawTable(doc,[...roles,...Array.from({length:Math.max(0,8-roles.length)},()=>({label:"",count:"",gross:0})),{__total:true,label:"एकूण",count:rows.length,gross:sum(rows,"grossAmount")}],[{label:"पदनाम",w:80,get:r=>r.label},{label:"कर्मचारी संख्या",w:55,get:r=>r.count,a:"center"},{label:"एकूण वेतन रक्कम",w:145,get:r=>r.label?money(r.gross):"",a:"right"}],125,summaryY,14,8);
- drawTable(doc,[...keys.map(([label,k])=>({label,amount:sum(rows,k)})),{__total:true,label:"एकूण (कपात + जमा)",amount:sum(rows,"totalDeductions")+sum(rows,"netSalary")}],[{label:"तपशील",w:155,get:r=>r.label},{label:"एकूण रक्कम",w:125,get:r=>money(r.amount),a:"right"}],435,summaryY,14,8);
+ // Compact summary group: 160 pt + 30 pt gap + 160 pt, centered on the page.
+ const part1X=246,part2X=436,summaryWidth=160;
+ text(doc,"किर्द खतावणी तपशील — Part 1 : पदनिहाय वेतन",part1X,summaryY-18,summaryWidth,16,8.5,"center",true);
+ text(doc,"किर्द खतावणी तपशील — Part 2 : कपात व खात्यावर जमा",part2X,summaryY-18,summaryWidth,16,8,"center",true);
+ drawTable(doc,[...roles,...Array.from({length:Math.max(0,8-roles.length)},()=>({label:"",count:"",gross:0})),{__total:true,label:"एकूण",count:rows.length,gross:sum(rows,"grossAmount")}],[{label:"पदनाम",w:60,get:r=>r.label},{label:"कर्मचारी संख्या",w:40,get:r=>r.count,a:"center"},{label:"एकूण वेतन रक्कम",w:60,get:r=>r.label?money(r.gross):"",a:"right"}],part1X,summaryY,14,8);
+ drawTable(doc,[...keys.map(([label,k])=>({label,amount:sum(rows,k)})),{__total:true,label:"एकूण (कपात + जमा)",amount:sum(rows,"totalDeductions")+sum(rows,"netSalary")}],[{label:"तपशील",w:80,get:r=>r.label},{label:"एकूण रक्कम",w:80,get:r=>money(r.amount),a:"right"}],part2X,summaryY,14,8);
  if(summaryY+9*14>PAGE_H-25)throw Error("Page 1 summary exceeds capacity");
  text(doc,"©Balvant Dabhade™",M+650,PAGE_H-22,165,12,6.5,"right");
  doc.addPage({size:"A4",layout:"landscape",margin:M});header("Page 2");
