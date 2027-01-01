@@ -20,7 +20,7 @@ test("renders header-only cover, two employee tables per landscape page, and sum
  });
  assert.ok(pdf.length>1000);
  assert.equal(new TextDecoder().decode(pdf.slice(0,4)),"%PDF");
- const path="/tmp/difference-bill-renderer-test.pdf";writeFileSync(path,pdf);
+ const path="/tmp/difference-bill-renderer-test.pdf";writeFileSync(path,pdf);writeFileSync("/tmp/difference-bill-sample.pdf",pdf);
  try{
   const info=execFileSync("pdfinfo",[path],{encoding:"utf8"});
   assert.match(info,/Page size:\s+841\.89 x 595\.28 pts \(A4\)/);
