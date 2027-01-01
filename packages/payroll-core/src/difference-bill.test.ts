@@ -52,7 +52,7 @@ test("detects overlapping effective history instead of choosing an arbitrary row
 test("separates positive arrears and negative recovery without netting away audit values",()=>{
  const rows=history("2026-01","2026-02");
  const dueBasic=rows.find(x=>x.side==="DUE"&&x.component==="BASIC")!;
- dueBasic.value=49000;
+ dueBasic.value=47000;
  const out=calculateDifferenceBill({from:"2026-01",to:"2026-02",employees:[employee],history:rows});
  assert.ok(out.result);
  assert.ok(out.result!.rows.every(x=>x.difference<0));
