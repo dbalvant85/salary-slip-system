@@ -42,16 +42,24 @@ fun BulkPayPensionPreviewScreen(apiBase: String, token: String, onBack: () -> Un
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var selectedFile by remember { mutableStateOf("") }
-    val excelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        if (uri != null) {
+    val excelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
+        if (uris.isNotEmpty()) {
             loading = true; error = ""; summary = null
             scope.launch {
                 val imported = withContext(Dispatchers.IO) {
-                    runCatching { context.contentResolver.openInputStream(uri)?.use { parseBulkXlsx(it) } ?: error("Excel फाईल उघडता आली नाही.") }
+                    runCatching {
+                        val tables = uris.map { uri ->
+                            context.contentResolver.openInputStream(uri)?.use { parseXlsxTable(it) }
+                                ?: error("निवडलेली Excel फाईल उघडता आली नाही.")
+                        }
+                        buildSmartBulkImport(tables)
+                    }
                 }
                 loading = false
-                imported.onSuccess { rows -> csv = rows; selectedFile = "Excel डेटा लोड: ${rows.lineSequence().count { it.isNotBlank() } - 1} कर्मचारी" }
-                    .onFailure { error = it.message ?: "Excel फाईल वाचता आली नाही." }
+                imported.onSuccess { result ->
+                    csv = result.first
+                    selectedFile = "Smart Import: ${uris.size} फाईल • ${result.second} कर्मचारी • Columns आपोआप जुळवले"
+                }.onFailure { error = it.message ?: "Excel फाईल वाचता आली नाही." }
             }
         }
     }
@@ -61,11 +69,11 @@ fun BulkPayPensionPreviewScreen(apiBase: String, token: String, onBack: () -> Un
         Text("Pay & Pension History", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
         Text("23 कर्मचाऱ्यांसाठी एकत्रित तपासणी • Preview only", color = BulkMuted, fontSize = 12.sp)
         OutlinedTextField(value = effectiveFrom, onValueChange = { effectiveFrom = it; summary = null }, modifier = Modifier.fillMaxWidth(), label = { Text("Effective From (YYYY-MM-DD)") }, singleLine = true)
-        Text("Excel (.xlsx) फाईलमधून कर्मचारी Pay आणि Pension माहिती थेट Import करा.", color = BulkMuted, fontSize = 12.sp)
-        Button(onClick = { excelPicker.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) }, enabled = !loading, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = BulkGold, contentColor = BulkNavy)) { Text(if (loading) "Excel वाचत आहे..." else "Excel (.xlsx) निवडा", fontWeight = FontWeight.Bold) }
+        Text("एक किंवा दोन Excel फाईल्स निवडा. Columns App आपोआप ओळखेल.", color = BulkMuted, fontSize = 12.sp)
+        Button(onClick = { excelPicker.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) }, enabled = !loading, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = BulkGold, contentColor = BulkNavy)) { Text(if (loading) "Excel वाचत आहे..." else "एक / दोन Excel फाईल्स निवडा", fontWeight = FontWeight.Bold) }
         if (selectedFile.isNotBlank()) Text(selectedFile, color = Color(0xFF7BE0B0), fontSize = 12.sp)
-        Text("Excel मध्ये पहिल्या sheet मध्ये खालील अचूक columns असावेत:", color = BulkMuted, fontSize = 12.sp)
-        Text("sevarthId,payCommission,basicPay,gradePay,payLevel,payScale,pensionType,gpfAccount,dcpsAccount,pran", color = BulkGold, fontSize = 11.sp)
+        Text("Header किंवा Column चा क्रम वेगळा असला तरी चालेल. App ओळखण्याचा प्रयत्न करेल:", color = BulkMuted, fontSize = 12.sp)
+        Text("Sevarth ID • Basic Pay • Grade Pay • Pay Commission • Pension Scheme • GPF Account", color = BulkGold, fontSize = 11.sp)
         OutlinedTextField(
             value = csv, onValueChange = { csv = it; summary = null },
             modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp),
@@ -117,7 +125,9 @@ fun BulkPayPensionPreviewScreen(apiBase: String, token: String, onBack: () -> Un
 }
 
 
-private fun parseBulkXlsx(input: java.io.InputStream): String {
+private data class XlsxTable(val headers: List<String>, val rows: List<List<String>>)
+
+private fun parseXlsxTable(input: java.io.InputStream): XlsxTable {
     val entries = mutableMapOf<String, ByteArray>()
     ZipInputStream(input).use { zip ->
         while (true) {
@@ -132,9 +142,8 @@ private fun parseBulkXlsx(input: java.io.InputStream): String {
     }
     val sheetBytes = entries["xl/worksheets/sheet1.xml"] ?: error("Excel मधील पहिली worksheet सापडली नाही.")
     val shared = entries["xl/sharedStrings.xml"]?.let { parseXlsxSharedStrings(it) } ?: emptyList()
-    val factory = XmlPullParserFactory.newInstance()
-    factory.isNamespaceAware = true
-    val parser = factory.newPullParser()
+    val parser = XmlPullParserFactory.newInstance().newPullParser()
+    parser.isNamespaceAware = true
     parser.setInput(java.io.ByteArrayInputStream(sheetBytes), "UTF-8")
     val rows = mutableListOf<List<String>>()
     var currentRow: MutableMap<Int, String>? = null
@@ -176,18 +185,69 @@ private fun parseBulkXlsx(input: java.io.InputStream): String {
         }
         event = parser.next()
     }
-    require(rows.size >= 2) { "Excel मध्ये header आणि कर्मचारी नोंदी आवश्यक आहेत." }
-    val headers = rows.first().map { it.trim().removePrefix("\uFEFF") }
+    require(rows.size >= 2) { "Excel मध्ये Header आणि कर्मचारी नोंदी आवश्यक आहेत." }
+    return XlsxTable(rows.first().map { it.trim().removePrefix("\uFEFF") }, rows.drop(1).filter { row -> row.any(String::isNotBlank) })
+}
+
+private fun normalizeBulkHeader(value: String): String =
+    value.lowercase().replace(Regex("[^a-z0-9]"), "")
+
+private fun buildSmartBulkImport(tables: List<XlsxTable>): Pair<String, Int> {
     val required = listOf("sevarthId","payCommission","basicPay","gradePay","payLevel","payScale","pensionType","gpfAccount","dcpsAccount","pran")
-    require(headers == required) { "Excel header अचूक जुळत नाही. आवश्यक columns: " + required.joinToString(", ") }
-    val csvRows = mutableListOf(required.joinToString(","))
-    rows.drop(1).filter { it.any(String::isNotBlank) }.forEachIndexed { index, row ->
-        require(row.size >= required.size) { "Excel row ${index + 2}: 10 columns अपेक्षित आहेत." }
-        val cells = required.indices.map { row[it].trim().replace(",", " ") }
-        csvRows.add(cells.joinToString(","))
+    val aliases = mapOf(
+        "sevarthId" to setOf("sevarthid","sevarth","employee code","employeecode","employeeid"),
+        "payCommission" to setOf("paycommission","commission","paycommissiontype"),
+        "basicPay" to setOf("basicpay","basic","currentbasic"),
+        "gradePay" to setOf("gradepay","grade"),
+        "payLevel" to setOf("paylevel","level"),
+        "payScale" to setOf("payscale","scale"),
+        "pensionType" to setOf("pensiontype","pensionscheme","scheme","gpfdcps","gpfdcpsnps"),
+        "gpfAccount" to setOf("gpfaccount","gpfaccountnumber","gpfno","gpfnumber"),
+        "dcpsAccount" to setOf("dcpsaccount","dcpspran","dcpsnumber"),
+        "pran" to setOf("pran","prannumber")
+    )
+    fun fieldIndex(headers: List<String>, field: String): Int {
+        val normalized = headers.map(::normalizeBulkHeader)
+        val candidates = aliases[field].orEmpty().map(::normalizeBulkHeader)
+        return normalized.indexOfFirst { it in candidates }
     }
-    require(csvRows.size > 1) { "Excel मध्ये कर्मचारी नोंदी नाहीत." }
-    return csvRows.joinToString("\n")
+    val employees = linkedMapOf<String, MutableMap<String, String>>()
+    tables.forEach { table ->
+        val indexes = required.associateWith { fieldIndex(table.headers, it) }
+        val idIndex = indexes["sevarthId"] ?: -1
+        require(idIndex >= 0) { "एका Excel मध्ये Sevarth ID / Employee Code column सापडला नाही." }
+        table.rows.forEach { row ->
+            val id = row.getOrNull(idIndex).orEmpty().trim()
+            if (id.isBlank()) return@forEach
+            val target = employees.getOrPut(id) { mutableMapOf() }
+            indexes.forEach { (field, index) ->
+                if (index >= 0) {
+                    val value = row.getOrNull(index).orEmpty().trim()
+                    if (value.isNotBlank()) target[field] = value
+                }
+            }
+            val pensionText = table.headers.indices.firstNotNullOfOrNull { i ->
+                val h = normalizeBulkHeader(table.headers[i])
+                if (h in setOf("pensionscheme","pensiontype","scheme")) row.getOrNull(i)?.trim()?.takeIf { it.isNotBlank() } else null
+            }
+            if (pensionText != null) target["pensionType"] = pensionText.uppercase()
+        }
+    }
+    require(employees.isNotEmpty()) { "Excel मधून कर्मचारी Sevarth ID वाचता आले नाहीत." }
+    val csv = mutableListOf(required.joinToString(","))
+    employees.forEach { (id, values) ->
+        val scheme = values["pensionType"].orEmpty().uppercase()
+        if (scheme == "DCPS" && values["dcpsAccount"].isNullOrBlank()) values["dcpsAccount"] = id
+        if (scheme == "DCPS" && values["pran"].isNullOrBlank()) values["pran"] = id
+        val row = listOf(
+            id, values["payCommission"].orEmpty().ifBlank { "7TH_CPC" },
+            values["basicPay"].orEmpty(), values["gradePay"].orEmpty().ifBlank { "0" },
+            values["payLevel"].orEmpty(), values["payScale"].orEmpty(), scheme,
+            values["gpfAccount"].orEmpty(), values["dcpsAccount"].orEmpty(), values["pran"].orEmpty()
+        )
+        csv.add(row.joinToString(",") { it.replace(",", " ") })
+    }
+    return csv.joinToString("\n") to employees.size
 }
 
 private fun parseXlsxSharedStrings(bytes: ByteArray): List<String> {
