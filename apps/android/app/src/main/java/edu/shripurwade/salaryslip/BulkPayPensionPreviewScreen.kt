@@ -110,8 +110,17 @@ fun BulkPayPensionPreviewScreen(apiBase: String, token: String, onBack: () -> Un
                         val issues = row.optJSONArray("errors") ?: JSONArray()
                         Column(Modifier.fillMaxWidth().background(BulkNavy, RoundedCornerShape(10.dp)).padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text("${row.optInt("rowNumber")}. ${emp?.optString("name")?.takeIf { it.isNotBlank() } ?: row.optString("sevarthId")}", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                            Text("Pay: ${row.optJSONObject("pay")?.optString("basicPay")} • Pension: ${row.optJSONObject("pension")?.optString("pensionType")}", color = BulkMuted, fontSize = 11.sp)
-                            if (issues.length() == 0) Text("✓ वैध", color = Color(0xFF7BE0B0), fontSize = 11.sp)
+                            val pay = row.optJSONObject("pay")
+                            val pension = row.optJSONObject("pension")
+                            fun historyLabel(status: String): String = when (status) {
+                                "MISSING" -> "नवीन नोंद आवश्यक"
+                                "EXISTS" -> "आधीची नोंद उपलब्ध"
+                                "CONFLICT" -> "Effective Date Conflict"
+                                else -> "स्थिती उपलब्ध नाही"
+                            }
+                            Text("Pay History: ${historyLabel(pay?.optString("status").orEmpty())}", color = BulkMuted, fontSize = 11.sp)
+                            Text("Pension History: ${historyLabel(pension?.optString("status").orEmpty())}", color = BulkMuted, fontSize = 11.sp)
+                            if (issues.length() == 0) Text("✓ माहितीची प्राथमिक तपासणी वैध", color = Color(0xFF7BE0B0), fontSize = 11.sp)
                             else for (j in 0 until issues.length()) Text("• ${issues.optString(j)}", color = Color(0xFFFF9A91), fontSize = 11.sp)
                         }
                     }
