@@ -398,7 +398,7 @@ private fun saveMonthlyInput(base: String, token: String, month: String, employe
 }
 
 
-private data class MonthlyPdfSnapshot(val bill: JSONObject, val lines: org.json.JSONArray)
+private data class MonthlyPdfSnapshot(val bill: JSONObject, val lines: org.json.JSONArray, val roleSummaries: org.json.JSONArray)
 private fun fetchMonthlyPdfData(base: String, token: String, billId: String): MonthlyPdfSnapshot {
     require(base.startsWith("https://")) { "सुरक्षित HTTPS API URL आवश्यक आहे." }
     val conn = URL(base.trim().trimEnd('/') + "/api/payroll/bills/" + billId + "/pdf-data").openConnection() as HttpURLConnection
@@ -411,7 +411,7 @@ private fun fetchMonthlyPdfData(base: String, token: String, billId: String): Mo
         val root = JSONObject(body)
         val lines = root.getJSONArray("lines")
         require(lines.length() in 1..23) { "दोन पानांच्या PDF साठी कर्मचारी संख्या 1 ते 23 असावी." }
-        return MonthlyPdfSnapshot(root.getJSONObject("bill"), lines)
+        return MonthlyPdfSnapshot(root.getJSONObject("bill"), lines, root.optJSONArray("roleSummaries") ?: org.json.JSONArray())
     } finally { conn.disconnect() }
 }
 private fun createMonthlyBillPdf(context: android.content.Context, data: MonthlyPdfSnapshot): Uri {
@@ -466,9 +466,11 @@ private fun createMonthlyBillPdf(context: android.content.Context, data: Monthly
         val bottom=76f+rh*sr.size; if(bottom>410f) throw IllegalStateException("Page 1 तक्ता दोन पानांत बसत नाही.")
         val t1=paint(7f,true);c1.drawText("किर्द खतावणी तपशील — Part 1 : पदनिहाय वेतन",24f,bottom+17f,t1)
         c1.drawText("किर्द खतावणी तपशील — Part 2 : कपात व खात्यावर जमा",424f,bottom+17f,t1)
-        val roles=if(primary) listOf("मुख्याध्यापक","शिक्षक","व. अधीक्षक","स्वयंपाकी","कामाठी","मदतनीस") else listOf("मुख्याध्यापक","शिक्षक","लिपीक","प्र. परिचर","शिपाई","स्वयंपाकी","कामाठी")
         val left=mutableListOf(listOf("पदनाम","कर्मचारी संख्या","एकूण वेतन रक्कम"))
-        roles.forEach { role -> val group=rows.filter{it.optString("designation")==role}; left.add(listOf(role,group.size.toString(),money(group.sumOf{it.optLong("grossAmount")}))) }
+        for (i in 0 until data.roleSummaries.length()) {
+            val role=data.roleSummaries.getJSONObject(i)
+            left.add(listOf(role.optString("role_group_label_mr"),role.optInt("employee_count").toString(),money(role.optLong("gross_total"))))
+        }
         left.add(listOf("एकूण",rows.size.toString(),money(sum("grossAmount"))))
         table(c1,left,floatArrayOf(100f,82f,190f),24f,bottom+25f,12f,5.8f,true)
         val dk=listOf("GPF" to "gpfAmount","DCPS/NPS" to "dcpsNpsAmount","NDST" to "ndstAmount","P. Tax" to "ptaxAmount","Income Tax" to "incomeTaxAmount","इतर कपात" to "otherDeductionsAmount","एकूण कपात" to "totalDeductions","खात्यावर जमा" to "netSalary")
