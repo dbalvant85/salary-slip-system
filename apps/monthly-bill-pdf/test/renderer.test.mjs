@@ -22,6 +22,21 @@ function makeFixture(department_code,count=35){
  return {bill:{id:"fixture-"+department_code+"-2027-01",salary_month:"2027-01",version_number:1,department_code,department_name:department_code,page2_note_snapshot:"टीप : चाचणी बिल"},lines,roleSummaries,rateSnapshot:null};
 }
 test("rejects invalid and duplicate employee ordering",()=>{const f=makeFixture("PRIMARY",2);assert.throws(()=>renderMonthlySalaryBillPdf({...f,lines:[f.lines[0],f.lines[0]]},{devanagariFont,latinFont}),/duplicate employee order/);});
+for(const [department,count] of [["PRIMARY",11],["SECONDARY",12]]) {
+ test("renders supplied sample employee count for "+department,async()=>{
+  const pdf=await renderMonthlySalaryBillPdf(makeFixture(department,count),{devanagariFont,latinFont});
+  const path="/tmp/monthly-salary-sample-"+department.toLowerCase()+".pdf";fs.writeFileSync(path,pdf);
+  const info=execFileSync("pdfinfo",[path],{encoding:"utf8"});
+  assert.match(info,/Pages:\\s+2/);
+  const page1=execFileSync("pdftotext",["-f","1","-l","1",path,"-"],{encoding:"utf8"});
+  const page2=execFileSync("pdftotext",["-f","2","-l","2",path,"-"],{encoding:"utf8"});
+  assert.match(page1,/एकूण वेतन/);
+  assert.match(page1,/Part 2 : कपात व खात्यावर जमा/);
+  assert.match(page2,/टीप/);
+  assert.doesNotMatch(page2,/मुख्याध्यापक\\s+अधीक्षक|स्वाक्षरी/);
+  assert.match(page1,new RegExp("कर्मचारी क्रमांक "+count));
+ });
+}
 for(const department of ["PRIMARY","SECONDARY"]){
  test("renders "+department+" 35-employee bill as exactly two A4 landscape pages",async()=>{
   const pdf=await renderMonthlySalaryBillPdf(makeFixture(department,35),{devanagariFont,latinFont});
