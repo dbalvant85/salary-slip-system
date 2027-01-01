@@ -23,6 +23,10 @@ import android.content.ContentValues
 import android.content.Intent
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextUtils
+import android.text.TextPaint
 import android.graphics.pdf.PdfDocument
 import android.net.Uri
 import android.provider.MediaStore
@@ -441,8 +445,11 @@ private fun createMonthlyBillPdf(context: android.content.Context, data: Monthly
     fun cell(c: android.graphics.Canvas, value: String, x: Float, y: Float, w: Float, h: Float, size: Float, bold: Boolean = false, align: Paint.Align = Paint.Align.LEFT, fill: Int? = null) {
         if (fill != null) c.drawRect(x,y,x+w,y+h,paint(size,false,fill))
         val edge = paint(.4f,false,border).apply { style = Paint.Style.STROKE; strokeWidth = .4f }; c.drawRect(x,y,x+w,y+h,edge)
-        val tp = paint(size,bold); var shown = value; while (shown.isNotEmpty() && tp.measureText(shown) > w-6) shown = shown.dropLast(1)
-        tp.textAlign = align; val tx = when(align) { Paint.Align.CENTER -> x+w/2; Paint.Align.RIGHT -> x+w-3; else -> x+3 }; c.drawText(shown,tx,y+h*.68f,tp)
+        val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = size; typeface = if (bold) Typeface.create("sans-serif",Typeface.BOLD) else Typeface.create("sans-serif",Typeface.NORMAL); color = ink }
+        val safe = value.trim().let { if (it.isEmpty() || it.equals("null",true)) "—" else it }
+        val alignment = when(align) { Paint.Align.CENTER -> Layout.Alignment.ALIGN_CENTER; Paint.Align.RIGHT -> Layout.Alignment.ALIGN_OPPOSITE; else -> Layout.Alignment.ALIGN_NORMAL }
+        val layout = StaticLayout.Builder.obtain(safe,0,safe.length,tp,maxOf(1,(w-6).toInt())).setAlignment(alignment).setIncludePad(false).setMaxLines(1).setEllipsize(TextUtils.TruncateAt.END).build()
+        c.save(); c.translate(x+3,y+maxOf(0f,(h-layout.height)/2f)); layout.draw(c); c.restore()
     }
     fun table(c: android.graphics.Canvas, rows2: List<List<String>>, widths: FloatArray, x0: Float, y0: Float, rh: Float, fs: Float, total: Boolean = false) {
         rows2.forEachIndexed { ri,row -> var x=x0; row.forEachIndexed { ci,v -> val isHead=ri==0; val isTotal=total && ri==rows2.lastIndex; val align=if(isHead) Paint.Align.CENTER else if(ci<=1) Paint.Align.LEFT else Paint.Align.RIGHT; cell(c,v,x,y0+ri*rh,widths[ci],rh,fs,isHead||isTotal,align,if(isHead) headFill else if(isTotal) totalFill else null); x+=widths[ci] } }
@@ -460,7 +467,7 @@ private fun createMonthlyBillPdf(context: android.content.Context, data: Monthly
         val sh=listOf("अ.क्र.","कर्मचारी नाव","बँक खाते क्रमांक","हुद्दा","मूळ वेतन","ग्रेड पे","महागाई भत्ता","घरभाडे","वाहन भत्ता","फरक","एकूण वेतन")
         val sw=floatArrayOf(24f,150f,100f,70f,64f,50f,70f,55f,55f,50f,106f)
         val sr=mutableListOf(sh)
-        rows.forEachIndexed { i,r -> sr.add(listOf((i+1).toString(),r.optString("employeeNameMr"),r.optString("bankAccountNumber","—").ifBlank{"—"},r.optString("designation"),amount(r,"basicPay"),amount(r,"gradePay"),amount(r,"daAmount"),amount(r,"hraAmount"),amount(r,"taAmount"),amount(r,"approvedDifferenceAmount"),amount(r,"grossAmount"))) }
+        rows.forEachIndexed { i,r -> sr.add(listOf((i+1).toString(),r.optString("employeeNameMr"),r.optString("bankAccountNumber").takeUnless { it.isBlank() || it.equals("null",true) } ?: "—",r.optString("designation"),amount(r,"basicPay"),amount(r,"gradePay"),amount(r,"daAmount"),amount(r,"hraAmount"),amount(r,"taAmount"),amount(r,"approvedDifferenceAmount"),amount(r,"grossAmount"))) }
         sr.add(listOf("","एकूण वेतन","","",money(sum("basicPay")),money(sum("gradePay")),money(sum("daAmount")),money(sum("hraAmount")),money(sum("taAmount")),money(sum("approvedDifferenceAmount")),money(sum("grossAmount"))))
         val rh=minOf(13f,maxOf(9f,330f/sr.size)); table(c1,sr,sw,24f,76f,rh,5.7f,true)
         val bottom=76f+rh*sr.size; if(bottom>410f) throw IllegalStateException("Page 1 तक्ता दोन पानांत बसत नाही.")
@@ -481,7 +488,7 @@ private fun createMonthlyBillPdf(context: android.content.Context, data: Monthly
         val dh=listOf("GPF Ac.No.","GPF Amount","NDST","DCPS/NPS","P.Tax","Inc.Tax","इतर","एकूण कपात","Net Salary","RTGS","CHEQUE")
         val dw=floatArrayOf(75f,71.9f,71.9f,71.9f,71.9f,71.9f,71.9f,71.9f,71.9f,71.9f,71.9f)
         val dr=mutableListOf(dh)
-        rows.forEach { r -> val dcps=if(r.optLong("dcpsNpsAmount")==0L) "—" else amount(r,"dcpsNpsAmount"); val other=money(r.optLong("otherDeductionsAmount")+r.optLong("groupInsuranceAmount")); dr.add(listOf(r.optString("gpfAccountNumber","—").ifBlank{"—"},amount(r,"gpfAmount"),amount(r,"ndstAmount"),dcps,amount(r,"ptaxAmount"),amount(r,"incomeTaxAmount"),other,amount(r,"totalDeductions"),amount(r,"netSalary"),amount(r,"rtgsAmount"),amount(r,"chequeAmount"))) }
+        rows.forEach { r -> val dcps=if(r.optLong("dcpsNpsAmount")==0L) "—" else amount(r,"dcpsNpsAmount"); val other=money(r.optLong("otherDeductionsAmount")+r.optLong("groupInsuranceAmount")); dr.add(listOf(r.optString("gpfAccountNumber").takeUnless { it.isBlank() || it.equals("null",true) } ?: "—",amount(r,"gpfAmount"),amount(r,"ndstAmount"),dcps,amount(r,"ptaxAmount"),amount(r,"incomeTaxAmount"),other,amount(r,"totalDeductions"),amount(r,"netSalary"),amount(r,"rtgsAmount"),amount(r,"chequeAmount"))) }
         val p2rh=minOf(14f,maxOf(9f,365f/dr.size)); table(c2,dr,dw,24f,76f,p2rh,5.5f,false)
         val total= listOf("एकूण",money(sum("gpfAmount")),money(sum("ndstAmount")),if(sum("dcpsNpsAmount")==0L)"—" else money(sum("dcpsNpsAmount")),money(sum("ptaxAmount")),money(sum("incomeTaxAmount")),money(sum("otherDeductionsAmount")+rows.sumOf{it.optLong("groupInsuranceAmount")}),money(sum("totalDeductions")),money(sum("netSalary")),money(sum("rtgsAmount")),money(sum("chequeAmount")))
         table(c2,listOf(total),dw,24f,76f+p2rh*dr.size,15f,5.5f,true)
