@@ -874,6 +874,13 @@ export default {
     const rows=await env.DB.prepare("SELECT id,department_scope AS scope,selected_employee_id AS employeeId,period_from AS periodFrom,period_to AS periodTo,status,employee_count AS employeeCount,employee_month_count AS employeeMonthCount,positive_arrears AS positiveArrears,recovery_amount AS recovery,net_difference AS netDifference,created_at AS createdAt,locked_at AS lockedAt,version_number AS version FROM difference_bill_snapshots ORDER BY created_at DESC LIMIT 100").all();
     return json({bills:rows.results??[]});
   }
+  if(url.pathname==="/api/difference/audit" && request.method==="GET"){
+    const billId=url.searchParams.get("billId")??"";
+    const rows=await env.DB.prepare(`SELECT a.id,a.bill_id AS billId,a.employee_id AS employeeId,a.action,a.before_json AS beforeJson,
+      a.after_json AS afterJson,a.reason,a.actor_id AS actorId,a.occurred_at AS occurredAt
+      FROM difference_bill_audit a WHERE (?1='' OR a.bill_id=?1) ORDER BY a.occurred_at DESC LIMIT 500`).bind(billId).all();
+    return json({events:rows.results??[]});
+  }
   if(url.pathname==="/api/difference/bills/lock" && request.method==="POST"){
     let body:any;try{body=await request.json();}catch{return json({error:"Invalid JSON."},400);}
     if(typeof body?.billId!=="string"||!body.billId)return json({error:"billId is required."},400);
