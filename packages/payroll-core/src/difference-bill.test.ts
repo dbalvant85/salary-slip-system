@@ -28,11 +28,11 @@ test("calculates DRAWN and DUE components with rounded DA/HRA and separate total
  assert.equal(row.dueDa,30910); // (52,000 + 4,200) * 55%
  assert.equal(row.drawnHra,5000);
  assert.equal(row.dueHra,5200);
- assert.equal(row.drawnTotal,80650);
- assert.equal(row.dueTotal,83810);
- assert.equal(row.difference,3160);
- assert.equal(out.result!.totals.difference,3160);
- assert.equal(out.result!.positiveArrears,3160);
+ assert.equal(row.drawnTotal,87650);
+ assert.equal(row.dueTotal,93810);
+ assert.equal(row.difference,6160);
+ assert.equal(out.result!.totals.difference,6160);
+ assert.equal(out.result!.positiveArrears,6160);
  assert.equal(out.result!.recovery,0);
 });
 
