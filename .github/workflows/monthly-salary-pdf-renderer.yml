@@ -1,0 +1,40 @@
+name: Monthly Salary PDF Renderer
+on:
+  push:
+    branches: [feature/android-monthly-salary-bill]
+    paths:
+      - "apps/monthly-bill-pdf/**"
+      - ".github/workflows/monthly-salary-pdf-renderer.yml"
+  pull_request:
+    branches: [feature/android-monthly-salary-bill]
+    paths:
+      - "apps/monthly-bill-pdf/**"
+      - ".github/workflows/monthly-salary-pdf-renderer.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  renderer:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/monthly-bill-pdf
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/monthly-bill-pdf/package.json
+      - name: Install PDF inspection utilities
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y poppler-utils
+      - name: Install pinned fonts
+        run: |
+          mkdir -p assets
+          curl --fail --location --silent --show-error https://raw.githubusercontent.com/notofonts/noto-fonts/ffebf8c1ee449e544955a7e813c54f9b73848eac/hinted/ttf/NotoSansDevanagari/NotoSansDevanagari-Regular.ttf --output assets/NotoSansDevanagari-Regular.ttf
+          curl --fail --location --silent --show-error https://raw.githubusercontent.com/notofonts/noto-fonts/ffebf8c1ee449e544955a7e813c54f9b73848eac/hinted/ttf/NotoSans/NotoSans-Regular.ttf --output assets/NotoSans-Regular.ttf
+          curl --fail --location --silent --show-error https://raw.githubusercontent.com/notofonts/noto-fonts/ffebf8c1ee449e544955a7e813c54f9b73848eac/LICENSE --output assets/OFL.txt
+      - run: npm install --no-audit --no-fund
+      - run: npm test
