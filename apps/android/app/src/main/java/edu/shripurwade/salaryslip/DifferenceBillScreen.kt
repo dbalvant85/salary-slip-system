@@ -1,6 +1,14 @@
 package edu.shripurwade.salaryslip
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -296,46 +304,93 @@ private val DifferenceMonths=listOf("JAN","FEB","MAR","APR","MAY","JUN","JUL","A
     var month by remember(value){mutableStateOf((parts.getOrNull(1)?.toIntOrNull()?:1).coerceIn(1,12))}
     var year by remember(value){mutableStateOf((parts.getOrNull(0)?.toIntOrNull()?:2016).coerceIn(2001,2050))}
     var dialog by remember{mutableStateOf(false)}
-    OutlinedButton(onClick={dialog=true},modifier=modifier,shape=RoundedCornerShape(12.dp)){
-        Column(Modifier.fillMaxWidth()){
-            Text(label,color=DifferenceMuted,fontSize=10.sp)
-            Text("${DifferenceMonths[month-1]} $year",color=Color.White,fontWeight=FontWeight.Bold,fontSize=14.sp)
+    OutlinedButton(onClick={dialog=true},modifier=modifier.shadow(5.dp,RoundedCornerShape(14.dp)),shape=RoundedCornerShape(14.dp),
+        border=BorderStroke(1.dp,DifferenceGold),colors=ButtonDefaults.outlinedButtonColors(containerColor=Color(0xFF203252))){
+        Column(Modifier.fillMaxWidth().padding(vertical=3.dp)){
+            Text(label.uppercase(),color=DifferenceMuted,fontSize=9.sp,fontWeight=FontWeight.Bold)
+            Text("${DifferenceMonths[month-1]} $year",color=DifferenceGold,fontWeight=FontWeight.ExtraBold,fontSize=15.sp)
         }
     }
     if(dialog){
-        var monthExpanded by remember{mutableStateOf(false)}
         var yearExpanded by remember{mutableStateOf(false)}
         AlertDialog(
             onDismissRequest={dialog=false},
-            containerColor=DifferenceInk,
-            title={Text("$label — महिना आणि वर्ष",color=DifferenceGold,fontWeight=FontWeight.Bold)},
-            text={
-                Column(verticalArrangement=Arrangement.spacedBy(12.dp)){
-                    Box(Modifier.fillMaxWidth()){
-                        OutlinedButton(onClick={monthExpanded=true},modifier=Modifier.fillMaxWidth()){
-                            Text("महिना: ${DifferenceMonths[month-1]}",color=Color.White)
-                        }
-                        DropdownMenu(expanded=monthExpanded,onDismissRequest={monthExpanded=false}){
-                            DifferenceMonths.forEachIndexed{index,name->
-                                DropdownMenuItem(text={Text(name)},onClick={month=index+1;monthExpanded=false})
-                            }
-                        }
-                    }
-                    Box(Modifier.fillMaxWidth()){
-                        OutlinedButton(onClick={yearExpanded=true},modifier=Modifier.fillMaxWidth()){
-                            Text("वर्ष: $year",color=Color.White)
-                        }
-                        DropdownMenu(expanded=yearExpanded,onDismissRequest={yearExpanded=false}){
-                            (2001..2050).forEach{item->
-                                DropdownMenuItem(text={Text(item.toString())},onClick={year=item;yearExpanded=false})
-                            }
-                        }
-                    }
-                    Text("निवड: ${DifferenceMonths[month-1]} $year",color=DifferenceGold,fontWeight=FontWeight.Bold)
+            modifier=Modifier.shadow(22.dp,RoundedCornerShape(28.dp)).border(1.5.dp,DifferenceGold,RoundedCornerShape(28.dp)),
+            shape=RoundedCornerShape(28.dp),
+            containerColor=Color(0xFF101C35),
+            tonalElevation=18.dp,
+            title={
+                Column(verticalArrangement=Arrangement.spacedBy(5.dp)){
+                    Text("SALARY PERIOD",color=DifferenceGold,fontSize=10.sp,fontWeight=FontWeight.ExtraBold)
+                    Text("$label — महिना आणि वर्ष",color=Color.White,fontSize=19.sp,fontWeight=FontWeight.ExtraBold)
+                    Text("कालावधी अचूक निवडा",color=DifferenceMuted,fontSize=11.sp)
                 }
             },
-            confirmButton={TextButton(onClick={onChange("%04d-%02d".format(year,month));dialog=false}){Text("Apply",color=DifferenceGold)}},
-            dismissButton={TextButton(onClick={dialog=false}){Text("Cancel",color=DifferenceMuted)}}
+            text={
+                Column(verticalArrangement=Arrangement.spacedBy(13.dp)){
+                    Card(colors=CardDefaults.cardColors(containerColor=Color(0xFF1C2D4C)),
+                        shape=RoundedCornerShape(18.dp),border=BorderStroke(1.dp,Color(0xFF405779))){
+                        Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+                            Text("महिना निवडा",color=DifferenceGold,fontSize=11.sp,fontWeight=FontWeight.Bold)
+                            for(row in 0..3){
+                                Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){
+                                    for(col in 0..2){
+                                        val index=row*3+col
+                                        val active=month==index+1
+                                        Box(Modifier.weight(1f).shadow(if(active)7.dp else 2.dp,RoundedCornerShape(10.dp))
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(if(active)Brush.verticalGradient(listOf(Color(0xFFFFE39A),DifferenceGold,Color(0xFFB98732)))
+                                                else Brush.verticalGradient(listOf(Color(0xFF304666),Color(0xFF1D2E4B))))
+                                            .border(1.dp,if(active)Color(0xFFFFE9B0) else Color(0xFF526987),RoundedCornerShape(10.dp))
+                                            .clickable{month=index+1}.padding(vertical=10.dp),
+                                            contentAlignment=androidx.compose.ui.Alignment.Center){
+                                            Text(DifferenceMonths[index],color=if(active)Color(0xFF17233F) else Color.White,
+                                                fontWeight=FontWeight.ExtraBold,fontSize=11.sp)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Card(colors=CardDefaults.cardColors(containerColor=Color(0xFF1C2D4C)),
+                        shape=RoundedCornerShape(16.dp),border=BorderStroke(1.dp,Color(0xFF405779))){
+                        Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=8.dp),
+                            horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
+                            Column{
+                                Text("वर्ष",color=DifferenceMuted,fontSize=10.sp)
+                                Text(year.toString(),color=DifferenceGold,fontSize=20.sp,fontWeight=FontWeight.ExtraBold)
+                            }
+                            Box{
+                                Button(onClick={yearExpanded=true},shape=RoundedCornerShape(12.dp),
+                                    colors=ButtonDefaults.buttonColors(containerColor=DifferenceGold,contentColor=Color(0xFF17233F))){
+                                    Text("वर्ष बदला  ▾",fontWeight=FontWeight.Bold)
+                                }
+                                DropdownMenu(expanded=yearExpanded,onDismissRequest={yearExpanded=false}){
+                                    (2001..2050).forEach{item->
+                                        DropdownMenuItem(text={Text((if(year==item)"✓ " else "")+item.toString())},
+                                            onClick={year=item;yearExpanded=false})
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Box(Modifier.fillMaxWidth().shadow(5.dp,RoundedCornerShape(14.dp))
+                        .background(Brush.horizontalGradient(listOf(Color(0xFF263E60),Color(0xFF172944))),RoundedCornerShape(14.dp))
+                        .border(1.dp,DifferenceGold.copy(alpha=.7f),RoundedCornerShape(14.dp)).padding(13.dp)){
+                        Column{
+                            Text("निवडलेला कालावधी",color=DifferenceMuted,fontSize=10.sp)
+                            Text("${DifferenceMonths[month-1]} $year",color=DifferenceGold,fontSize=22.sp,fontWeight=FontWeight.Black)
+                        }
+                    }
+                }
+            },
+            confirmButton={
+                Button(onClick={onChange("%04d-%02d".format(year,month));dialog=false},shape=RoundedCornerShape(13.dp),
+                    colors=ButtonDefaults.buttonColors(containerColor=DifferenceGold,contentColor=Color(0xFF17233F))){
+                    Text("निवड निश्चित करा",fontWeight=FontWeight.ExtraBold)
+                }
+            },
+            dismissButton={TextButton(onClick={dialog=false}){Text("रद्द करा",color=DifferenceMuted)}}
         )
     }
 }
