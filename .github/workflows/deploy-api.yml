@@ -5,6 +5,7 @@ on:
     branches:
       - feature/android-backup-foundation
       - feature/android-monthly-salary-bill
+      - feature/android-difference-bill-final
     paths:
       - "apps/api/**"
       - "apps/monthly-bill-pdf/**"
