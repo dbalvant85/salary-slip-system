@@ -417,71 +417,80 @@ private fun fetchMonthlyPdfData(base: String, token: String, billId: String): Mo
 private fun createMonthlyBillPdf(context: android.content.Context, data: MonthlyPdfSnapshot): Uri {
     val doc = PdfDocument()
     val bill = data.bill
-    val month = bill.optString("salary_month")
+    val monthRaw = bill.optString("salary_month")
+    val parts = monthRaw.split("-")
+    require(parts.size == 2) { "वेतन महिना चुकीचा आहे." }
+    val year = parts[0].toInt()
+    val monthNo = parts[1].toInt()
+    require(monthNo in 1..12)
+    val months = listOf("जानेवारी","फेब्रुवारी","मार्च","एप्रिल","मे","जून","जुलै","ऑगस्ट","सप्टेंबर","ऑक्टोबर","नोव्हेंबर","डिसेंबर")
+    val monthLabel = months[monthNo - 1] + " " + year
+    val fy = if (monthNo >= 4) year.toString() + "–" + (year + 1).toString().takeLast(2) else (year - 1).toString() + "–" + year.toString().takeLast(2)
     val primary = bill.optString("department_code") == "PRIMARY"
-    val title = if (primary) "प्राथमिक विभाग" else "माध्यमिक विभाग"
-    val rows = (0 until data.lines.length()).map { data.lines.getJSONObject(it) }
-    fun money(row: JSONObject, key: String) = "₹" + String.format(Locale("en", "IN"), "%,d", row.optLong(key))
-    fun paint(size: Float, bold: Boolean = false) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        textSize = size
-        typeface = if (bold) Typeface.create("sans-serif", Typeface.BOLD) else Typeface.create("sans-serif", Typeface.NORMAL)
+    val school = if (primary) "श्रीभिमाशंकर प्राथमिक आश्रमशाळा, श्रीपुरवडे, ता - बागलाण, जि - नाशिक" else "श्रीभिमाशंकर माध्यमिक आश्रमशाळा, श्रीपुरवडे, ता - बागलाण, जि - नाशिक"
+    val rows = (0 until data.lines.length()).map { data.lines.getJSONObject(it) }.sortedBy { it.optInt("employeeOrder") }
+    require(rows.isNotEmpty() && rows.size <= 23) { "दोन पानांच्या PDF मध्ये कर्मचारी संख्या बसत नाही." }
+    val ink = android.graphics.Color.rgb(23,32,51)
+    val border = android.graphics.Color.rgb(100,116,139)
+    val headFill = android.graphics.Color.rgb(241,245,249)
+    val totalFill = android.graphics.Color.rgb(226,235,247)
+    fun paint(size: Float, bold: Boolean = false, color: Int = ink) = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = size; typeface = if (bold) Typeface.create("sans-serif",Typeface.BOLD) else Typeface.create("sans-serif",Typeface.NORMAL); this.color = color }
+    fun money(n: Long) = "₹ " + String.format(Locale("en","IN"),"%,d",n)
+    fun amount(r: JSONObject, key: String) = money(r.optLong(key))
+    fun sum(key: String) = rows.sumOf { it.optLong(key) }
+    fun cell(c: android.graphics.Canvas, value: String, x: Float, y: Float, w: Float, h: Float, size: Float, bold: Boolean = false, align: Paint.Align = Paint.Align.LEFT, fill: Int? = null) {
+        if (fill != null) c.drawRect(x,y,x+w,y+h,paint(size,false,fill))
+        val edge = paint(.4f,false,border).apply { style = Paint.Style.STROKE; strokeWidth = .4f }; c.drawRect(x,y,x+w,y+h,edge)
+        val tp = paint(size,bold); var shown = value; while (shown.isNotEmpty() && tp.measureText(shown) > w-6) shown = shown.dropLast(1)
+        tp.textAlign = align; val tx = when(align) { Paint.Align.CENTER -> x+w/2; Paint.Align.RIGHT -> x+w-3; else -> x+3 }; c.drawText(shown,tx,y+h*.68f,tp)
+    }
+    fun table(c: android.graphics.Canvas, rows2: List<List<String>>, widths: FloatArray, x0: Float, y0: Float, rh: Float, fs: Float, total: Boolean = false) {
+        rows2.forEachIndexed { ri,row -> var x=x0; row.forEachIndexed { ci,v -> val isHead=ri==0; val isTotal=total && ri==rows2.lastIndex; val align=if(isHead) Paint.Align.CENTER else if(ci<=1) Paint.Align.LEFT else Paint.Align.RIGHT; cell(c,v,x,y0+ri*rh,widths[ci],rh,fs,isHead||isTotal,align,if(isHead) headFill else if(isTotal) totalFill else null); x+=widths[ci] } }
+    }
+    fun header(c: android.graphics.Canvas, page: Int) {
+        val center=Paint.Align.CENTER
+        val p=paint(11f,true);p.textAlign=center;c.drawText("मासिक पगार पत्रक",421f,20f,p)
+        val p2=paint(8.5f,true);p2.textAlign=center;c.drawText(school,421f,39f,p2)
+        val p3=paint(7.2f,true);p3.textAlign=center;c.drawText("माहे "+monthLabel+" · आर्थिक वर्ष "+fy,421f,55f,p3)
+        cell(c,"Page "+page,768f,7f,50f,16f,6.5f,false,center,headFill)
+        c.drawLine(24f,72f,818f,72f,paint(.5f,false,border).apply{strokeWidth=.5f})
     }
     try {
-        val page1 = doc.startPage(PdfDocument.PageInfo.Builder(842, 595, 1).create())
-        val c = page1.canvas
-        c.drawText("मासिक वेतन देयक — किर्द खतावणी", 30f, 30f, paint(15f, true))
-        c.drawText(title + " · माहे " + month, 30f, 50f, paint(9f, true))
-        c.drawText("अ.क्र.   कर्मचारी नाव                         Basic       DA       HRA      TA      Gross", 30f, 78f, paint(8f, true))
-        var y = 100f
-        rows.forEachIndexed { index, row ->
-            val line = (index + 1).toString() + ". " + row.optString("employeeNameMr") + "   " +
-                money(row, "basicPay") + "   " + money(row, "daAmount") + "   " +
-                money(row, "hraAmount") + "   " + money(row, "taAmount") + "   " + money(row, "grossAmount")
-            c.drawText(line.take(145), 30f, y, paint(7f))
-            y += 18f
-        }
-        c.drawText("एकूण Gross : " + money(bill, "gross_total"), 30f, y + 18f, paint(9f, true))
-        c.drawText("किर्द खतावणी तपशील — Part 1 : पदनिहाय वेतन", 30f, y + 48f, paint(8f, true))
-        c.drawText("किर्द खतावणी तपशील — Part 2 : कपात व खात्यावर जमा", 430f, y + 48f, paint(8f, true))
-        c.drawText("©Balvant Dabhade™", 680f, 580f, paint(7f))
-        doc.finishPage(page1)
-        val page2 = doc.startPage(PdfDocument.PageInfo.Builder(842, 595, 2).create())
-        val c2 = page2.canvas
-        c2.drawText("पगार पत्रक माहे — " + month + " · Page No 2", 30f, 30f, paint(14f, true))
-        c2.drawText(title + " · कर्मचारीनिहाय कपात", 30f, 52f, paint(9f, true))
-        c2.drawText("कर्मचारी नाव        GPF       NDST      DCPS/NPS      P.Tax      इतर      एकूण कपात      Net Salary", 30f, 80f, paint(7f, true))
-        y = 102f
-        rows.forEach { row ->
-            val dcps = if (row.optLong("dcpsNpsAmount") == 0L) "—" else money(row, "dcpsNpsAmount")
-            val other = "₹" + String.format(Locale("en", "IN"), "%,d", row.optLong("otherDeductionsAmount") + row.optLong("groupInsuranceAmount"))
-            val line = row.optString("employeeNameMr") + "   " + money(row, "gpfAmount") + "   " +
-                money(row, "ndstAmount") + "   " + dcps + "   " + money(row, "ptaxAmount") + "   " +
-                other + "   " + money(row, "totalDeductions") + "   " + money(row, "netSalary")
-            c2.drawText(line.take(145), 30f, y, paint(7f))
-            y += 18f
-        }
-        c2.drawText("टीप :", 30f, y + 25f, paint(8f, true))
-        c2.drawText("©Balvant Dabhade™", 680f, 580f, paint(7f))
-        doc.finishPage(page2)
-        val name = "Salary_Bill_" + month + "_" + (if (primary) "Primary" else "Secondary") + ".pdf"
-        val values = ContentValues().apply {
-            put(MediaStore.Downloads.DISPLAY_NAME, name)
-            put(MediaStore.Downloads.MIME_TYPE, "application/pdf")
-            put(MediaStore.Downloads.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/Salary Slip")
-        }
-        val uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-            ?: throw IllegalStateException("Downloads मध्ये PDF जतन करता आला नाही.")
-        try {
-            context.contentResolver.openOutputStream(uri)?.use { doc.writeTo(it) }
-                ?: throw IllegalStateException("PDF लिहिता आला नाही.")
-        } catch (error: Exception) {
-            context.contentResolver.delete(uri, null, null)
-            throw error
-        }
+        val p1=doc.startPage(PdfDocument.PageInfo.Builder(842,595,1).create()); val c1=p1.canvas; header(c1,1)
+        val sh=listOf("अ.क्र.","कर्मचारी नाव","बँक खाते क्रमांक","हुद्दा","मूळ वेतन","ग्रेड पे","महागाई भत्ता","घरभाडे","वाहन भत्ता","फरक","एकूण वेतन")
+        val sw=floatArrayOf(24f,150f,100f,70f,64f,50f,70f,55f,55f,50f,106f)
+        val sr=mutableListOf(sh)
+        rows.forEachIndexed { i,r -> sr.add(listOf((i+1).toString(),r.optString("employeeNameMr"),r.optString("bankAccountNumber","—").ifBlank{"—"},r.optString("designation"),amount(r,"basicPay"),amount(r,"gradePay"),amount(r,"daAmount"),amount(r,"hraAmount"),amount(r,"taAmount"),amount(r,"approvedDifferenceAmount"),amount(r,"grossAmount"))) }
+        sr.add(listOf("","एकूण वेतन","","",money(sum("basicPay")),money(sum("gradePay")),money(sum("daAmount")),money(sum("hraAmount")),money(sum("taAmount")),money(sum("approvedDifferenceAmount")),money(sum("grossAmount"))))
+        val rh=minOf(13f,maxOf(9f,330f/sr.size)); table(c1,sr,sw,24f,76f,rh,5.7f,true)
+        val bottom=76f+rh*sr.size; if(bottom>410f) throw IllegalStateException("Page 1 तक्ता दोन पानांत बसत नाही.")
+        val t1=paint(7f,true);c1.drawText("किर्द खतावणी तपशील — Part 1 : पदनिहाय वेतन",24f,bottom+17f,t1)
+        c1.drawText("किर्द खतावणी तपशील — Part 2 : कपात व खात्यावर जमा",424f,bottom+17f,t1)
+        val roles=if(primary) listOf("मुख्याध्यापक","शिक्षक","व. अधीक्षक","स्वयंपाकी","कामाठी","मदतनीस") else listOf("मुख्याध्यापक","शिक्षक","लिपीक","प्र. परिचर","शिपाई","स्वयंपाकी","कामाठी")
+        val left=mutableListOf(listOf("पदनाम","कर्मचारी संख्या","एकूण वेतन रक्कम"))
+        roles.forEach { role -> val group=rows.filter{it.optString("designation")==role}; left.add(listOf(role,group.size.toString(),money(group.sumOf{it.optLong("grossAmount")}))) }
+        left.add(listOf("एकूण",rows.size.toString(),money(sum("grossAmount"))))
+        table(c1,left,floatArrayOf(100f,82f,190f),24f,bottom+25f,12f,5.8f,true)
+        val dk=listOf("GPF" to "gpfAmount","DCPS/NPS" to "dcpsNpsAmount","NDST" to "ndstAmount","P. Tax" to "ptaxAmount","Income Tax" to "incomeTaxAmount","इतर कपात" to "otherDeductionsAmount","एकूण कपात" to "totalDeductions","खात्यावर जमा" to "netSalary")
+        val right=mutableListOf(listOf("तपशील","एकूण रक्कम")); dk.forEach{(label,key)->right.add(listOf(label,money(sum(key))))}; right.add(listOf("एकूण (कपात + जमा)",money(sum("totalDeductions")+sum("netSalary"))))
+        table(c1,right,floatArrayOf(185f,185f),424f,bottom+25f,12f,5.8f,true)
+        c1.drawText("©Balvant Dabhade™",668f,580f,paint(6.5f)); doc.finishPage(p1)
+        val p2=doc.startPage(PdfDocument.PageInfo.Builder(842,595,2).create()); val c2=p2.canvas; header(c2,2)
+        val dh=listOf("GPF Ac.No.","GPF Amount","NDST","DCPS/NPS","P.Tax","Inc.Tax","इतर","एकूण कपात","Net Salary","RTGS","CHEQUE")
+        val dw=floatArrayOf(75f,71.9f,71.9f,71.9f,71.9f,71.9f,71.9f,71.9f,71.9f,71.9f,71.9f)
+        val dr=mutableListOf(dh)
+        rows.forEach { r -> val dcps=if(r.optLong("dcpsNpsAmount")==0L) "—" else amount(r,"dcpsNpsAmount"); val other=money(r.optLong("otherDeductionsAmount")+r.optLong("groupInsuranceAmount")); dr.add(listOf(r.optString("gpfAccountNumber","—").ifBlank{"—"},amount(r,"gpfAmount"),amount(r,"ndstAmount"),dcps,amount(r,"ptaxAmount"),amount(r,"incomeTaxAmount"),other,amount(r,"totalDeductions"),amount(r,"netSalary"),amount(r,"rtgsAmount"),amount(r,"chequeAmount"))) }
+        val p2rh=minOf(14f,maxOf(9f,365f/dr.size)); table(c2,dr,dw,24f,76f,p2rh,5.5f,false)
+        val total= listOf("एकूण",money(sum("gpfAmount")),money(sum("ndstAmount")),if(sum("dcpsNpsAmount")==0L)"—" else money(sum("dcpsNpsAmount")),money(sum("ptaxAmount")),money(sum("incomeTaxAmount")),money(sum("otherDeductionsAmount")+rows.sumOf{it.optLong("groupInsuranceAmount")}),money(sum("totalDeductions")),money(sum("netSalary")),money(sum("rtgsAmount")),money(sum("chequeAmount")))
+        table(c2,listOf(total),dw,24f,76f+p2rh*dr.size,15f,5.5f,true)
+        c2.drawText("टीप :",24f,maxOf(390f,76f+p2rh*dr.size+42f),paint(7f,true)); c2.drawText("©Balvant Dabhade™",668f,580f,paint(6.5f)); doc.finishPage(p2)
+        val name="Salary_Bill_"+monthRaw+"_"+(if(primary)"Primary" else "Secondary")+".pdf"
+        val values=ContentValues().apply{put(MediaStore.Downloads.DISPLAY_NAME,name);put(MediaStore.Downloads.MIME_TYPE,"application/pdf");put(MediaStore.Downloads.RELATIVE_PATH,android.os.Environment.DIRECTORY_DOWNLOADS+"/Salary Slip")}
+        val uri=context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI,values)?:throw IllegalStateException("Downloads मध्ये PDF जतन करता आला नाही.")
+        try { context.contentResolver.openOutputStream(uri)?.use{doc.writeTo(it)}?:throw IllegalStateException("PDF लिहिता आला नाही.") } catch(e:Exception){context.contentResolver.delete(uri,null,null);throw e}
         return uri
     } finally { doc.close() }
 }
-
 private fun createMonthlyDraft(base: String, token: String, month: String, department: String): Result<String> = runCatching {
     require(base.startsWith("https://")) { "सुरक्षित HTTPS API URL आवश्यक आहे." }
     val conn = URL(base.trim().trimEnd('/') + "/api/payroll/drafts").openConnection() as HttpURLConnection
