@@ -32,6 +32,7 @@ for(const [department,count] of [["PRIMARY",11],["SECONDARY",12]]) {
   const page2=execFileSync("pdftotext",["-f","2","-l","2",path,"-"],{encoding:"utf8"});
   assert.match(page1,/एकूण वेतन/);
   assert.match(page1,/Part 2 : कपात व खात्यावर जमा/);
+  assert.match(page1,/Part 1 : पदनिहाय वेतन/);
   assert.match(page2,/टीप/);
   assert.doesNotMatch(page2,/मुख्याध्यापक\s+अधीक्षक|स्वाक्षरी/);
   assert.match(page1,new RegExp("कर्मचारी क्रमांक "+count));
