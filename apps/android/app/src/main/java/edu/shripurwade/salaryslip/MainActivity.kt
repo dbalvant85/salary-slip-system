@@ -267,6 +267,7 @@ class MainActivity : ComponentActivity() {
                                             onSalary = { activeScreen = "monthly" },
                                             onDifference = { activeScreen = "difference" },
                                             onPay = { activeScreen = "pay" },
+                                            onBulkHistory = { activeScreen = "bulk-history" },
                                             onReports = { activeScreen = "reports" },
                                             onBackup = { activeScreen = "backup" },
                                             onNewBill = { activeScreen = "monthly" },
@@ -511,6 +512,8 @@ class MainActivity : ComponentActivity() {
                                                 }.onFailure { employeeFormError = it.message ?: "कर्मचारी जतन करता आला नाही." }
                                             }
                                         }
+                                    } else if (activeScreen == "bulk-history") {
+                                        BulkPayPensionPreviewScreen(apiBase = apiBase, token = token!!, onBack = { activeScreen = "home" })
                                     } else if (activeScreen == "monthly") {
                                         MonthlySalaryBillScreen(apiBase = apiBase, token = token!!, onBack = { activeScreen = "home" }, onOpenRates = { activeScreen = "pay" })
                                     } else {
@@ -1597,7 +1600,8 @@ private fun DashboardHome(
     onBackup: () -> Unit,
     onNewBill: () -> Unit,
     onHistory: () -> Unit,
-    onAddEmployee: () -> Unit
+    onAddEmployee: () -> Unit,
+    onBulkHistory: () -> Unit
 ) {
     val panel = Color(0xFF1B3153)
     val ink = Color(0xFF18385F)
@@ -1639,6 +1643,7 @@ private fun DashboardHome(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ModuleTile("₹", "Pay Profile\nSetup", Color(0xFFF8DDAA), Color(0xFFB96A08), onPay, Modifier.weight(1f))
+                    ModuleTile("⇅", "Bulk Pay &\nPension", Color(0xFFFFE0A8), Color(0xFF9B6A12), onBulkHistory, Modifier.weight(1f))
                     ModuleTile("▤", "Reports &\nHistory", Color(0xFFBDECE6), Color(0xFF087C75), onReports, Modifier.weight(1f))
                     ModuleTile("⚙", "Settings &\nBackup", Color(0xFFF3C4D6), Color(0xFFB51D58), onBackup, Modifier.weight(1f))
                 }
