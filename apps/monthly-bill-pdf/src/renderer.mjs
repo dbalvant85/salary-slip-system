@@ -47,6 +47,10 @@ export function renderMonthlySalaryBillPdf(data,{devanagariFont,latinFont}={}){
  const rh=Math.min(13,Math.max(9,Math.floor(330/Math.max(rows.length,1))));
  const bottom=drawTable(doc,rows,c1,M,68,rh);
  if(bottom>410)throw Error("Page 1 employee table exceeds capacity");
+ const keys=[["GPF","gpfAmount"],["DCPS/NPS","dcpsNpsAmount"],["NDST","ndstAmount"],["P. Tax","ptaxAmount"],["Income Tax","incomeTaxAmount"],["इतर कपात","otherDeductionsAmount"],["एकूण कपात","totalDeductions"],["खात्यावर जमा","netSalary"]];
+ const dx=M+310;text(doc,"किर्द खतावणी तपशील — Part 2 : कपात व खात्यावर जमा",dx,bottom+7,330,14,7);
+ drawTable(doc,[...keys.map(([label,k])=>({label,amount:sum(rows,k)})),{label:"एकूण (कपात + जमा)",amount:sum(rows,"totalDeductions")+sum(rows,"netSalary")}],[{label:"तपशील",w:125,get:r=>r.label},{label:"एकूण रक्कम",w:115,get:r=>money(r.amount),a:"right"}],dx,bottom+22,13,6);
+ if(bottom+22+9*13>PAGE_H-25)throw Error("Page 1 summary exceeds capacity");
  const labels=b.department_code==="PRIMARY"?PRIMARY:SECONDARY;
  const roles=labels.map(label=>{const r=data.roleSummaries.find(x=>x.role_group_label_mr===label);return{label,count:r?.employee_count||0,gross:r?.gross_total||0};});
  text(doc,"किर्द खतावणी तपशील — Part 1 : पदनिहाय वेतन",M,bottom+7,300,14,7);
