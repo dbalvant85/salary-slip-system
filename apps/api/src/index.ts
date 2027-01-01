@@ -5,6 +5,7 @@ import { D1ReEncryptionStore } from "./d1-re-encryption-store.js";
 import { previewEmployeeImport } from "./employee-import.js";
 import { buildMonthlySalaryPreview } from "../../../packages/payroll-core/src/monthly-preview.js";
 import { renderMonthlyBillPdf } from "./monthly-pdf.js";
+import { renderDifferenceBillPdf } from "./difference-pdf.js";
 import { calculateDifferenceBill, type DifferenceHistoryEntry, type DifferenceEmployee } from "../../../packages/payroll-core/src/difference-bill.js";
 export interface Env {
   DB: D1Database;
@@ -893,6 +894,20 @@ export default {
     await env.DB.prepare("INSERT INTO difference_bill_audit(id,bill_id,action,actor_id,occurred_at) VALUES(?1,?2,'FINAL_LOCKED','administrator',?3)")
       .bind(crypto.randomUUID(),bill.id,now).run();
     return json({locked:true,billId:bill.id,lockedAt:now});
+  }
+  if(url.pathname.startsWith("/api/difference/bills/") && url.pathname.endsWith("/pdf") && request.method==="GET"){
+    const id=decodeURIComponent(url.pathname.slice("/api/difference/bills/".length,-"/pdf".length));
+    if(!id)return json({error:"Bill ID is required."},400);
+    const bill=await env.DB.prepare("SELECT * FROM difference_bill_snapshots WHERE id=?1").bind(id).first<any>();
+    if(!bill)return json({error:"Difference Bill not found."},404);
+    try{
+      const snapshot={from:bill.period_from,to:bill.period_to,employees:JSON.parse(bill.employees_json),rows:JSON.parse(bill.rows_json),
+        totals:JSON.parse(bill.totals_json),positiveArrears:bill.positive_arrears,recovery:bill.recovery_amount,netDifference:bill.net_difference};
+      const pdf=await renderDifferenceBillPdf(snapshot),body=new ArrayBuffer(pdf.byteLength);new Uint8Array(body).set(pdf);
+      return new Response(body,{status:200,headers:{...corsHeaders,"content-type":"application/pdf",
+        "content-disposition":'attachment; filename="Difference Bill '+bill.period_from+' to '+bill.period_to+'.pdf"',
+        "cache-control":"no-store","content-length":String(pdf.byteLength)}});
+    }catch(error){return json({error:"Difference Bill PDF generation failed.",detail:(error instanceof Error?error.message:"Unknown error").slice(0,240)},503);}
   }
   if(url.pathname.startsWith("/api/difference/bills/") && request.method==="GET"){
     const id=decodeURIComponent(url.pathname.slice("/api/difference/bills/".length));
