@@ -63,7 +63,7 @@ export function renderMonthlySalaryBillPdf(data,{devanagariFont,latinFont}={}){
  if(summaryY+9*13>PAGE_H-25)throw Error("Page 1 summary exceeds capacity");
  text(doc,"©Balvant Dabhade™",M+650,PAGE_H-22,165,12,6.5,"right");
  doc.addPage({size:"A4",layout:"landscape",margin:M});header("Page 2");
- const c2=[{label:"GPF Ac.No.",w:75,get:r=>r.gpfAccountNumber||"—"},... [["GPF Amount","gpfAmount"],["NDST","ndstAmount"],["DCPS/NPS","dcpsNpsAmount"],["P.Tax","ptaxAmount"],["Inc.Tax","incomeTaxAmount"],["इतर","otherDeductionsAmount"],["एकूण कपात","totalDeductions"],["Net Salary","netSalary"],["RTGS","rtgsAmount"],["CHEQUE","chequeAmount"]].map(([label,k])=>({label,w:71.9,get:r=>k==="dcpsNpsAmount"&&Number(r[k]||0)===0?"—":money(k==="otherDeductionsAmount"?r.otherDeductionsAmount+r.groupInsuranceAmount:r[k]),a:"right"}))];
+ const c2=[{label:"GPF Ac.No.",w:65,get:r=>r.gpfAccountNumber||"—"},{label:"कर्मचारी नाव",w:132,get:r=>r.employeeNameMr},... [["GPF Amount","gpfAmount",65],["NDST","ndstAmount",55],["DCPS/NPS","dcpsNpsAmount",62],["P.Tax","ptaxAmount",48],["Inc.Tax","incomeTaxAmount",50],["इतर","otherDeductionsAmount",48],["एकूण कपात","totalDeductions",70],["Net Salary","netSalary",68],["RTGS","rtgsAmount",65],["CHEQUE","chequeAmount",66]].map(([label,k,w])=>({label,w,get:r=>k==="dcpsNpsAmount"&&Number(r[k]||0)===0?"—":money(k==="otherDeductionsAmount"?r.otherDeductionsAmount+r.groupInsuranceAmount:r[k]),a:"right"}))];
  const p2rh=Math.min(14,Math.max(9,Math.floor(365/Math.max(rows.length,1))));
  const p2bottom=drawTable(doc,rows,c2,M,68,p2rh);
  if(p2bottom>450)throw Error("Page 2 employee table exceeds capacity");

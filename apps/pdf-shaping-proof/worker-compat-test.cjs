@@ -64,6 +64,8 @@ async function waitForWorker() {
       "Part 2 : कपात व खात्यावर जमा",
     ]) assert.ok(page1.includes(fixture), "Worker Page 1 extraction mismatch: " + fixture);
     assert.ok(page2.includes("टीप"), "Worker Page 2 note must be present");
+    assert.ok(page2.includes("श्री. दाभाडे बलवंत त्र्यंबक"), "Worker Page 2 must include the first employee name");
+    assert.ok(page2.includes("श्री. पाटील तुषार त्र्यंबक"), "Worker Page 2 must include the second employee name");
 
     const fonts = execFileSync("pdffonts", [pdfPath], { encoding: "utf8" });
     assert.match(fonts, /yes\s+yes\s+yes/, "Worker PDF fonts must be embedded, subsetted and Unicode-mapped");
