@@ -495,6 +495,9 @@ private fun createMonthlyBillPdf(context: android.content.Context, data: Monthly
             val employeeName=r.optString("employeeNameMr").takeUnless { it.isBlank() || it.equals("null",true) } ?: "नाव उपलब्ध नाही"
             dr.add(listOf(gpfNo,employeeName,amount(r,"gpfAmount"),amount(r,"ndstAmount"),dcps,amount(r,"ptaxAmount"),amount(r,"incomeTaxAmount"),other,amount(r,"totalDeductions"),amount(r,"netSalary"),amount(r,"rtgsAmount"),amount(r,"chequeAmount")))
         }
+        val p2rh=minOf(14f,maxOf(9f,365f/dr.size))
+        table(c2,dr,dw,24f,76f,p2rh,5.5f,false)
+        val total=listOf("एकूण","",money(sum("gpfAmount")),money(sum("ndstAmount")),if(sum("dcpsNpsAmount")==0L)"—" else money(sum("dcpsNpsAmount")),money(sum("ptaxAmount")),money(sum("incomeTaxAmount")),money(sum("otherDeductionsAmount")+rows.sumOf{it.optLong("groupInsuranceAmount")}),money(sum("totalDeductions")),money(sum("netSalary")),money(sum("rtgsAmount")),money(sum("chequeAmount")))
         table(c2,listOf(total),dw,24f,76f+p2rh*dr.size,15f,5.5f,true)
         c2.drawText("टीप :",24f,maxOf(390f,76f+p2rh*dr.size+42f),paint(7f,true)); c2.drawText("©Balvant Dabhade™",668f,580f,paint(6.5f)); doc.finishPage(p2)
         val name="Salary_Bill_"+monthRaw+"_"+(if(primary)"Primary" else "Secondary")+".pdf"
