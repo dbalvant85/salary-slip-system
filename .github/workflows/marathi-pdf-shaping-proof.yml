@@ -30,8 +30,15 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y poppler-utils
-      - name: Install pinned renderer and font dependencies
+      - name: Install pinned renderer dependencies
         run: npm install --package-lock-only && npm ci
+      - name: Fetch pinned Noto Sans Devanagari TTF and OFL license
+        run: |
+          mkdir -p assets
+          curl --fail --location --silent --show-error https://raw.githubusercontent.com/notofonts/noto-fonts/ffebf8c1ee449e544955a7e813c54f9b73848eac/hinted/ttf/NotoSansDevanagari/NotoSansDevanagari-Regular.ttf --output assets/NotoSansDevanagari-Regular.ttf
+          curl --fail --location --silent --show-error https://raw.githubusercontent.com/notofonts/noto-fonts/ffebf8c1ee449e544955a7e813c54f9b73848eac/LICENSE --output assets/OFL.txt
+          test -s assets/NotoSansDevanagari-Regular.ttf
+          test -s assets/OFL.txt
       - name: Run shaping, PDF structure and text extraction checks
         run: npm test
       - name: Upload proof PDF and rendered pages for visual review
