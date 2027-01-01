@@ -5,6 +5,7 @@ import { D1ReEncryptionStore } from "./d1-re-encryption-store.js";
 import { previewEmployeeImport } from "./employee-import.js";
 import { buildMonthlySalaryPreview } from "../../../packages/payroll-core/src/monthly-preview.js";
 import { renderMonthlyBillPdf } from "./monthly-pdf.js";
+import { calculateDifferenceBill, type DifferenceHistoryEntry, type DifferenceEmployee } from "../../../packages/payroll-core/src/difference-bill.js";
 export interface Env {
   DB: D1Database;
   ADMIN_SETUP_TOKEN: string;
@@ -800,6 +801,98 @@ export default {
     }
   }
 
+
+  if(url.pathname==="/api/difference/history" && request.method==="GET"){
+    const employeeId=url.searchParams.get("employeeId")??"",departmentCode=url.searchParams.get("departmentCode")??"ALL";
+    if(departmentCode!=="ALL"&&!["PRIMARY","SECONDARY"].includes(departmentCode))return json({error:"Invalid departmentCode."},400);
+    const result=await env.DB.prepare(`SELECT h.id,h.employee_id AS employeeId,e.full_name_mr AS employeeName,d.code AS departmentCode,
+      e.designation_code AS designation,e.employee_order AS employeeOrder,h.side,h.component,h.effective_from AS effectiveFrom,
+      h.effective_to AS effectiveTo,h.value,h.grade_pay AS gradePay,h.row_version AS rowVersion
+      FROM difference_history_entries h JOIN employees e ON e.id=h.employee_id JOIN departments d ON d.id=e.department_id
+      WHERE (?1='' OR h.employee_id=?1) AND (?2='ALL' OR d.code=?2)
+      ORDER BY d.code,e.employee_order,h.effective_from,h.side,h.component`).bind(employeeId,departmentCode).all();
+    return json({history:result.results??[]});
+  }
+  if(url.pathname==="/api/difference/history" && request.method==="POST"){
+    let body:any;try{body=await request.json();}catch{return json({error:"Invalid JSON."},400);}
+    if(!Array.isArray(body?.entries)||body.entries.length<1||body.entries.length>5000)return json({error:"Provide 1–5000 history entries."},400);
+    const now=new Date().toISOString(),statements:D1PreparedStatement[]=[];
+    for(const e of body.entries as any[]){
+      if(typeof e.employeeId!=="string"||!["DRAWN","DUE"].includes(e.side)||!["BASIC","DA","HRA","TA"].includes(e.component)||
+        !/^\d{4}-(0[1-9]|1[0-2])$/.test(e.effectiveFrom??"")||!/^\d{4}-(0[1-9]|1[0-2])$/.test(e.effectiveTo??"")||
+        e.effectiveFrom>e.effectiveTo||!Number.isFinite(e.value)||e.value<0||
+        ((e.component==="BASIC"||e.component==="TA")&&!Number.isSafeInteger(e.value))||
+        ((e.component==="DA"||e.component==="HRA")&&e.value>500)||
+        !Number.isSafeInteger(e.gradePay??0)||(e.gradePay??0)<0)return json({error:"Invalid history entry. Check employee, side, component, dates and amount."},400);
+      const employee=await env.DB.prepare("SELECT id FROM employees WHERE id=?1 AND status='ACTIVE'").bind(e.employeeId).first();
+      if(!employee)return json({error:"Active employee not found: "+e.employeeId},404);
+      const overlap=await env.DB.prepare("SELECT id FROM difference_history_entries WHERE employee_id=?1 AND side=?2 AND component=?3 AND effective_from<=?4 AND effective_to>=?5 LIMIT 1")
+        .bind(e.employeeId,e.side,e.component,e.effectiveTo,e.effectiveFrom).first();
+      if(overlap)return json({error:"Overlapping history exists for "+e.employeeId+" "+e.side+" "+e.component},409);
+      statements.push(env.DB.prepare(`INSERT INTO difference_history_entries(id,employee_id,side,component,effective_from,effective_to,value,grade_pay,row_version,created_by,created_at,updated_at)
+        VALUES(?1,?2,?3,?4,?5,?6,?7,?8,1,'administrator',?9,?9)`)
+        .bind(crypto.randomUUID(),e.employeeId,e.side,e.component,e.effectiveFrom,e.effectiveTo,e.value,e.component==="BASIC"?(e.gradePay??0):0,now));
+    }
+    statements.push(env.DB.prepare("INSERT INTO difference_bill_audit(id,action,after_json,actor_id,occurred_at) VALUES(?1,'HISTORY_BULK_CREATED',?2,'administrator',?3)")
+      .bind(crypto.randomUUID(),JSON.stringify({count:body.entries.length}),now));
+    try{await env.DB.batch(statements);return json({saved:true,count:body.entries.length},201);}
+    catch{return json({error:"History could not be saved. No partial history was accepted."},409);}
+  }
+  if(url.pathname==="/api/difference/preview" && request.method==="POST"){
+    let body:any;try{body=await request.json();}catch{return json({error:"Invalid JSON."},400);}
+    const from=body?.from,to=body?.to,scope=body?.scope??"ALL",selectedId=body?.employeeId??"";
+    if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(from??"")||!/^\d{4}-(0[1-9]|1[0-2])$/.test(to??"")||from>to)
+      return json({error:"Select a valid inclusive period."},400);
+    if(!["PRIMARY","SECONDARY","ALL","EMPLOYEE"].includes(scope))return json({error:"Invalid scope."},400);
+    const roster=await env.DB.prepare(`SELECT e.id,e.full_name_mr AS name,d.code AS department,e.designation_code AS designation,
+      e.employee_order AS employeeOrder,CASE WHEN p.pay_commission='6TH_CPC' THEN 1 ELSE 0 END AS gradePayApplicable
+      FROM employees e JOIN departments d ON d.id=e.department_id
+      LEFT JOIN employee_pay_history p ON p.employee_id=e.id AND p.effective_from<=?1 AND (p.effective_to IS NULL OR p.effective_to>=?1)
+      WHERE e.status='ACTIVE' AND (?2='ALL' OR d.code=?2) AND (?3='' OR e.id=?3)
+      ORDER BY d.code,e.employee_order`).bind(from+"-01",scope==="EMPLOYEE"?"ALL":scope,scope==="EMPLOYEE"?selectedId:"").all<any>();
+    if(scope==="EMPLOYEE"&&!(roster.results??[]).length)return json({error:"Active employee not found."},404);
+    const employees=roster.results??[],ids=new Set(employees.map((x:any)=>x.id));
+    if(!employees.length)return json({error:"No active employees found in this scope."},409);
+    const historyRows=await env.DB.prepare("SELECT employee_id AS employeeId,side,component,effective_from AS 'from',effective_to AS 'to',value,grade_pay AS gradePay FROM difference_history_entries WHERE effective_from<=?1 AND effective_to>=?2 ORDER BY employee_id,side,component,effective_from")
+      .bind(to,from).all<any>();
+    const relevant=(historyRows.results??[]).filter((x:any)=>ids.has(x.employeeId));
+    try{
+      const calculated=calculateDifferenceBill({from,to,employees:employees as DifferenceEmployee[],history:relevant as DifferenceHistoryEntry[]});
+      if(!calculated.result)return json({ready:false,employeeCount:employees.length,missing:calculated.missing},409);
+      const result=calculated.result,id=crypto.randomUUID(),now=new Date().toISOString(),digest=await hashSessionToken(JSON.stringify(relevant));
+      await env.DB.prepare(`INSERT INTO difference_bill_snapshots(id,department_scope,selected_employee_id,period_from,period_to,status,employee_count,employee_month_count,
+        positive_arrears,recovery_amount,net_difference,totals_json,employees_json,rows_json,history_digest,created_by,created_at)
+        VALUES(?1,?2,?3,?4,?5,'DRAFT',?6,?7,?8,?9,?10,?11,?12,?13,?14,'administrator',?15)`)
+        .bind(id,scope,scope==="EMPLOYEE"?selectedId:null,from,to,result.employees.length,result.rows.length,result.positiveArrears,result.recovery,result.netDifference,
+          JSON.stringify(result.totals),JSON.stringify(result.employees),JSON.stringify(result.rows),digest,now).run();
+      await env.DB.prepare("INSERT INTO difference_bill_audit(id,bill_id,action,after_json,actor_id,occurred_at) VALUES(?1,?2,'DRAFT_CREATED',?3,'administrator',?4)")
+        .bind(crypto.randomUUID(),id,JSON.stringify({from,to,scope,employeeCount:result.employees.length,employeeMonthCount:result.rows.length}),now).run();
+      return json({ready:true,billId:id,status:"DRAFT",...result},201);
+    }catch(error){return json({error:error instanceof Error?error.message:"Difference calculation failed safely."},400);}
+  }
+  if(url.pathname==="/api/difference/bills" && request.method==="GET"){
+    const rows=await env.DB.prepare("SELECT id,department_scope AS scope,selected_employee_id AS employeeId,period_from AS periodFrom,period_to AS periodTo,status,employee_count AS employeeCount,employee_month_count AS employeeMonthCount,positive_arrears AS positiveArrears,recovery_amount AS recovery,net_difference AS netDifference,created_at AS createdAt,locked_at AS lockedAt,version_number AS version FROM difference_bill_snapshots ORDER BY created_at DESC LIMIT 100").all();
+    return json({bills:rows.results??[]});
+  }
+  if(url.pathname==="/api/difference/bills/lock" && request.method==="POST"){
+    let body:any;try{body=await request.json();}catch{return json({error:"Invalid JSON."},400);}
+    if(typeof body?.billId!=="string"||!body.billId)return json({error:"billId is required."},400);
+    const bill=await env.DB.prepare("SELECT id,status FROM difference_bill_snapshots WHERE id=?1").bind(body.billId).first<{id:string;status:string}>();
+    if(!bill)return json({error:"Difference Bill not found."},404);
+    if(bill.status!=="DRAFT")return json({error:"Only a Draft can be Final Locked."},409);
+    const now=new Date().toISOString();
+    const locked=await env.DB.prepare("UPDATE difference_bill_snapshots SET status='FINAL_LOCKED',locked_by='administrator',locked_at=?1 WHERE id=?2 AND status='DRAFT'").bind(now,bill.id).run();
+    if(!(locked.meta.changes??0))return json({error:"Bill state changed. Refresh before locking."},409);
+    await env.DB.prepare("INSERT INTO difference_bill_audit(id,bill_id,action,actor_id,occurred_at) VALUES(?1,?2,'FINAL_LOCKED','administrator',?3)")
+      .bind(crypto.randomUUID(),bill.id,now).run();
+    return json({locked:true,billId:bill.id,lockedAt:now});
+  }
+  if(url.pathname.startsWith("/api/difference/bills/") && request.method==="GET"){
+    const id=decodeURIComponent(url.pathname.slice("/api/difference/bills/".length));
+    const bill=await env.DB.prepare("SELECT * FROM difference_bill_snapshots WHERE id=?1").bind(id).first<any>();
+    if(!bill)return json({error:"Difference Bill not found."},404);
+    return json({bill:{...bill,totals:JSON.parse(bill.totals_json),employees:JSON.parse(bill.employees_json),rows:JSON.parse(bill.rows_json)}});
+  }
   if(url.pathname==="/api/payroll/rates" && request.method==="GET"){
     const salaryMonth=url.searchParams.get("salaryMonth")??"";
     if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(salaryMonth))return json({error:"salaryMonth must use YYYY-MM."},400);
