@@ -20,7 +20,8 @@ function validate(d){
 function text(doc,value,x,y,w,h,size=6,align="left"){
  const s=String(value??"");doc.save().font("NotoDevanagari").fontSize(size).fillColor("#172033");
  doc.markContent("Span",{actual:s,lang:"mr-IN"});
- const runs=s.match(/[\u0900-\u097F]+|[^\u0900-\u097F]+/gu)||[s];let totalWidth=0;for(const r of runs){const dev=/[\\u0900-\\u097F]/u.test(r);doc.font(dev?\"NotoDevanagari\":\"NotoLatin\").fontSize(size);totalWidth+=doc.widthOfString(r);}\n let cx=x+(align===\"center\"?Math.max(2,(w-totalWidth)/2):align===\"right\"?Math.max(2,w-totalWidth-3):2);
+ const runs=s.match(/[\u0900-\u097F]+|[^\u0900-\u097F]+/gu)||[s];let totalWidth=0;for(const r of runs){const dev=/[\u0900-\u097F]/u.test(r);doc.font(dev?"NotoDevanagari":"NotoLatin").fontSize(size);totalWidth+=doc.widthOfString(r);}
+ let cx=x+(align==="center"?Math.max(2,(w-totalWidth)/2):align==="right"?Math.max(2,w-totalWidth-3):2);
  for(let i=0;i<runs.length;i++){const r=runs[i],dev=/[\u0900-\u097F]/u.test(r);doc.font(dev?"NotoDevanagari":"NotoLatin").fontSize(size);const ww=doc.widthOfString(r);doc.text(r,cx,y+2,{lineBreak:false,continued:i<runs.length-1});cx+=ww;}
  doc.endMarkedContent();doc.restore();
 }
