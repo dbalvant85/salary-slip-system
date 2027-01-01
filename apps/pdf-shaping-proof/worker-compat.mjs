@@ -1,9 +1,11 @@
-import PDFDocument from "pdfkit";
+import PDFDocument, { registerStdFonts } from "pdfkit";
+import Helvetica from "pdfkit/standard-fonts/Helvetica";
 import * as fontkit from "fontkit";
 import { IndicShaper } from "fontkit/shapers/IndicShaper";
 import devanagariAsset from "./assets/NotoSansDevanagari-Regular.ttf";
 import latinAsset from "./assets/NotoSans-Regular.ttf";
 
+registerStdFonts(Helvetica);
 fontkit.registerShaper(IndicShaper);
 
 const asBytes = (asset) => asset instanceof Uint8Array ? asset : new Uint8Array(asset);
