@@ -84,7 +84,8 @@ fun DifferenceBillScreen(apiBase:String,token:String,onBack:()->Unit){
     var tab by remember{mutableStateOf("CREATE")}
     var employees by remember{mutableStateOf<List<DifferenceEmployeeOption>>(emptyList())}
     var selectedEmployee by remember{mutableStateOf("")}
-    var department by remember{mutableStateOf("PRIMARY")}\n    var historyDepartment by remember{mutableStateOf("PRIMARY")}
+    var department by remember{mutableStateOf("PRIMARY")}
+    var historyDepartment by remember{mutableStateOf("PRIMARY")}
     var periodFrom by remember{mutableStateOf("2016-06")}
     var periodTo by remember{mutableStateOf("2020-12")}
     var basicDrawn by remember{mutableStateOf("")}
