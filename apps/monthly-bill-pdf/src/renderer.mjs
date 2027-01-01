@@ -23,16 +23,10 @@ function text(doc,value,x,y,w,h,size=6,align="left"){
  const s=String(value??"");doc.save().font("NotoDevanagari").fontSize(size).fillColor("#172033");
  doc.markContent("Span",{actual:s,lang:"mr-IN"});
  const runs=s.match(/[\u0900-\u097F]+|[^\u0900-\u097F]+/gu)||[s];
- if(runs.length===1){
-  const dev=/[\u0900-\u097F]/u.test(runs[0]);
-  doc.font(dev?"NotoDevanagari":"NotoLatin").fontSize(size);
-  doc.text(runs[0],x+2,y+2,{width:Math.max(1,w-4),lineBreak:false,align});
- }else{
-  const measured=runs.map(r=>{const dev=/[\u0900-\u097F]/u.test(r);doc.font(dev?"NotoDevanagari":"NotoLatin").fontSize(size);return{r,dev,width:doc.widthOfString(r)};});
-  const totalWidth=measured.reduce((n,r)=>n+r.width,0);
-  let cx=x+(align==="center"?Math.max(2,(w-totalWidth)/2):align==="right"?Math.max(2,w-totalWidth-3):2);
-  for(const run of measured){doc.font(run.dev?"NotoDevanagari":"NotoLatin").fontSize(size);doc.text(run.r,cx,y+2,{lineBreak:false});cx+=run.width;}
- }
+ const measured=runs.map(r=>{const dev=/[\u0900-\u097F]/u.test(r);doc.font(dev?"NotoDevanagari":"NotoLatin").fontSize(size);return{r,dev,width:doc.widthOfString(r)};});
+ const totalWidth=measured.reduce((n,r)=>n+r.width,0);
+ let cx=x+(align==="center"?Math.max(2,(w-totalWidth)/2):align==="right"?Math.max(2,w-totalWidth-3):2);
+ for(const run of measured){doc.font(run.dev?"NotoDevanagari":"NotoLatin").fontSize(size);doc.text(run.r,cx,y+2,{lineBreak:false});cx+=run.width;}
  doc.endMarkedContent();doc.restore();
 }
 function cell(doc,v,x,y,w,h,size=6,align="left"){doc.save().lineWidth(.35).strokeColor("#64748b").rect(x,y,w,h).stroke().restore();text(doc,v,x,y,w,h,size,align);}
