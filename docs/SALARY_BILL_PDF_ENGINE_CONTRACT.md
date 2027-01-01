@@ -1,37 +1,114 @@
 # Salary Bill PDF Engine — implementation contract
 
-## Source template invariants
-- Primary and Secondary bills are separate templates. Never combine their employee lists, column arrangements, or Kirda Khatawani categories.
-- Every title, section title, column heading, and category label must match the corresponding source template exactly, including Marathi wording and ordering.
-- The generated PDF must contain exactly 2 pages. Exact pixel-level geometry, font metrics, and border positions do not need to match the source. The overall structure should remain recognizably similar to the source sample, with a more professional, polished, readable, and print-ready visual design.
-- Page 1 contains the monthly salary table and the department-specific Kirda Khatawani summary.
-- Page 2 contains the deductions/remittance table and the large editable टीप area.
-- The source templates include these Page 1 headings: महिना, अ.क्र., कर्मचार्‍याचे नाव, बँक खाते क्र., हुद्दा, मूळपगार, ग्रेड पे, म.भत्ता (DA rate changes month to month), घरभाडे, वा.भत्ता, फरक, एकूण.
-- The source templates include these Page 2 headings: GPF Ac.No., GPF Amount, NDST, DCPS, P.Tax, Inc.Tax, इतर, एकूण Deduction, Net Salary, RTGS, CHEQUE.
-- Primary and Secondary have different Kirda Khatawani categories. Preserve each department's own source categories and do not unify them by assumption.
-- In the Secondary summary, परिचर and शिपाई are separate categories. Never combine them into a single label or map one designation into the other.
-- Exactly two pages are mandatory: Page 1 for salary details and Kirda Khatawani; Page 2 for deductions/remittances and the टीप area. Professionally optimize typography, spacing, table density, and column sizing to fit all required data within these two pages. Never truncate, hide, silently drop, or omit data. If the complete dataset cannot fit legibly, block PDF generation and report the capacity issue for review; do not create a third page or silently shrink text below a readable threshold.
+## Locked source-template invariants
+- Primary and Secondary bills are separate templates. Never combine employee lists, column arrangements, or Kirda Khatawani categories.
+- Both supplied source PDFs are A4 Landscape, exactly 2 pages, and are the authoritative source for wording and section structure.
+- Generated PDFs must contain exactly 2 pages. Pixel-perfect geometry is not required; preserve the recognizable structure with polished, readable, print-ready typography.
+- Never truncate, hide, drop, or omit data. If all data cannot fit legibly on exactly 2 pages, block generation and report a capacity error.
+- Build exclusively from immutable bill snapshots. Never substitute live employee/rate values when rendering an existing bill.
+- Do not fabricate missing historical bank/GPF account numbers, cheque amounts, or notes.
+
+## Page 1 — exact source headings
+Header:
+- मासिक पगार पत्रक
+- Department-specific school name:
+  - Primary: श्रीभिमाशंकर प्राथमिक आश्रमशाळा, श्रीपुरवडे, ता - बागलाण, जि - नाशिक
+  - Secondary: श्रीभिमाशंकर माध्यमिक आश्रमशाळा, श्रीपुरवडे, ता - बागलाण, जि - नाशिक
+- माहे [month in Marathi]
+- आर्थिक वर्ष [financial year]
+
+Employee table headings, in exact order:
+1. अ.क्र.
+2. कर्मचारी नाव
+3. बँक खाते क्रमांक
+4. हुद्दा
+5. मूळ वेतन
+6. ग्रेड पे
+7. महागाई भत्ता
+8. घरभाडे
+9. वाहन भत्ता
+10. फरक
+11. एकूण वेतन
+
+Employee order is the saved snapshot order. Include all employees exactly once and the total row.
+
+Kirda Khatawani section headings:
+- किर्द खतावणी तपशील — Part 1 : पदनिहाय वेतन
+- पदनाम | कर्मचारी संख्या | एकूण वेतन रक्कम
+- किर्द खतावणी तपशील — Part 2 : कपात व खात्यावर जमा
+- तपशील | एकूण रक्कम
+
+Primary Part 1 category labels from the supplied template:
+- मुख्याध्यापक
+- शिक्षक
+- व. अधीक्षक
+- स्वयंपाकी
+- कामाठी
+- मदतनीस
+- एकूण
+
+Secondary Part 1 category labels from the supplied template:
+- मुख्याध्यापक
+- शिक्षक
+- लिपीक
+- प्र. परिचर
+- शिपाई
+- स्वयंपाकी
+- कामाठी
+- एकूण
+
+Never combine Secondary प्र. परिचर and शिपाई. Do not infer designation mapping from names or salary.
+
+Part 2 labels, in exact order:
+- GPF
+- DCPS/NPS
+- NDST
+- P. Tax
+- Income Tax
+- इतर कपात
+- एकूण कपात
+- खात्यावर जमा
+- एकूण (कपात + जमा)
+
+## Page 2 — exact source headings
+Repeat the same header and department-specific school name, month, and financial year.
+
+Columns, in exact order:
+1. GPF Ac.No.
+2. GPF Amount
+3. NDST
+4. DCPS/NPS
+5. P.Tax
+6. Inc.Tax
+7. इतर
+8. एकूण कपात
+9. Net Salary
+10. RTGS
+11. CHEQUE
+
+Include one row per employee in the same order as Page 1, a total row, and a large editable टीप area.
+
+## Important amount mapping rule
+- RTGS, CHEQUE, and NDST are separate concepts/columns in the source template. Do not set CHEQUE equal to NDST by assumption.
+- The supplied sample PDFs show CHEQUE = 0 and NDST = 0 in these sample months, but this does not establish the general business rule.
+- Current API PDF source mapping sets chequeAmount from ndst_amount. This is not certified by the supplied templates and must be corrected or supported by an explicit, separately snapshotted cheque/remittance source before PDF certification and Final Lock.
+- Group Insurance is an input/deduction captured in the payroll data model, while the supplied Page 2 template has only इतर as the miscellaneous deduction column. Confirm and document the intended display aggregation without double-counting before release.
 
 ## Snapshot fields
 Migration 0016 adds:
-- `salary_bill_lines.bank_account_encrypted_snapshot`: encrypted bank account number used on Page 1.
-- `salary_bill_lines.gpf_account_encrypted_snapshot`: encrypted GPF account number used on Page 2.
-- `salary_bill_runs.page2_note_snapshot`: Page 2 टीप text, captured with the bill version.
+- salary_bill_lines.bank_account_encrypted_snapshot: encrypted bank account number for Page 1.
+- salary_bill_lines.gpf_account_encrypted_snapshot: encrypted GPF account number for Page 2.
+- salary_bill_runs.page2_note_snapshot: Page 2 टीप text.
 
-These fields are intentionally nullable for historical rows. Do not fabricate missing historical account numbers or notes. New bill creation must capture the values effective for the salary month. Account numbers must be decrypted only inside the authenticated PDF generation path and must not be returned by general review/list APIs.
+These fields are nullable for historical rows. Account numbers may be decrypted only in the authenticated PDF path and must never appear in ordinary review/list APIs.
 
-## Completeness and rendering gates
-1. Build the PDF from immutable bill snapshots, not live employee/rate tables.
-2. Include every employee in the bill snapshot exactly once, in the saved employee order. Include every available bank/GPF account number, all salary components, every deduction, totals, department-specific Kirda Khatawani categories, and the saved Page 2 note.
-3. Preserve all source-template titles, column headings, section headings, and category labels exactly. If a value is unavailable in the snapshot, show a clear blank/placeholder; never invent it.
-4. Enforce exactly two pages. Use a compact but readable professional layout that preserves every row and field. If content cannot fit legibly within two pages, fail validation and show a clear capacity error; never omit data or create extra pages.
-5. Embed a Marathi-capable font and verify glyph coverage before release.
-6. Validate required labels, employee count and identity/order, uniqueness, account-number placement where present, monetary fields, totals, role summary reconciliation, note preservation, and page count against the source snapshot.
-7. Verify the completed PDF has exactly two pages, then compute SHA-256 over the completed PDF bytes and persist the whole-document hash and both page hashes only after successful render and verification.
-8. Final Lock remains blocked until the completed PDF has passed all completeness checks and every approval checklist item is present.
-9. A corrected/relocked bill is a new version; never overwrite an older locked PDF.
-
-## Known data gaps
-- Historical rows predating migration 0016 have no account-number or note snapshot unless separately backfilled from an authorized source.
-- Do not use a combined परिचर / शिपाई role label. The reference Secondary Kirda Khatawani distinguishes these categories; designation mapping must preserve that distinction.
-- Do not infer employee designation from names, salary, or other unrelated fields. If the existing designation catalogue cannot distinguish परिचर and शिपाई, add explicit selectable designation codes through a safe migration and leave existing ambiguous records unchanged until an administrator classifies them.
+## Validation and integrity gates
+1. Validate source labels, department, month, FY, employee count, identity/order, and uniqueness.
+2. Validate all salary components, deductions, totals, role summaries, RTGS/CHEQUE values, and note preservation against the bill snapshot.
+3. Reconcile Kirda Part 1 role totals with employee gross totals and Part 2 deductions/remittance totals with the relevant source amounts.
+4. Embed a Marathi-capable font and verify glyph coverage for all rendered Marathi labels and employee names.
+5. Enforce exactly 2 pages and readable minimum typography. Fail rather than omit data or create a third page.
+6. Compute whole-PDF SHA-256 and both page hashes only after successful render and all validations.
+7. Final Lock is blocked until the verified PDF hashes exist and all eight approval checklist items pass.
+8. A corrected/relocked bill is a new version; never overwrite an older locked PDF.
+9. Difference Bill module is out of scope and must not be modified.
