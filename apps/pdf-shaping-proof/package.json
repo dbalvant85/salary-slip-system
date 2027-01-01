@@ -5,7 +5,8 @@
   "type": "commonjs",
   "scripts": {
     "test": "node proof.cjs",
-    "test:worker": "node worker-compat-test.cjs"
+    "test:worker": "node worker-compat-test.cjs",
+    "test:worker:remote": "WORKER_REMOTE=1 node worker-compat-test.cjs"
   },
   "dependencies": {
     "fontkit": "3.1.1",

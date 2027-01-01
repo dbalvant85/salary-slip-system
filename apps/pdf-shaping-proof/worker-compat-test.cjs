@@ -8,9 +8,10 @@ const output = path.join(root, "artifacts");
 fs.mkdirSync(output, { recursive: true });
 const pdfPath = path.join(output, "monthly-salary-worker-proof.pdf");
 const wrangler = path.join(root, "node_modules", "wrangler", "bin", "wrangler.js");
+const runtimeMode = process.env.WORKER_REMOTE === "1" ? "--remote" : "--local";
 const server = spawn(process.execPath, [
   wrangler, "dev", "--config", path.join(root, "wrangler.worker.toml"),
-  "--local", "--ip", "127.0.0.1", "--port", "8787", "--log-level", "error"
+  runtimeMode, "--ip", "127.0.0.1", "--port", "8787", "--log-level", "error"
 ], {
   cwd: root,
   env: { ...process.env, WRANGLER_SEND_METRICS: "false" },
