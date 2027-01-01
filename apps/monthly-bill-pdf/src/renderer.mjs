@@ -65,6 +65,7 @@ export function renderMonthlySalaryBillPdf(data,{devanagariFont,latinFont}={}){
  if(p2bottom>450)throw Error("Page 2 employee table exceeds capacity");
  const totalRow={gpfAccountNumber:"एकूण",gpfAmount:sum(rows,"gpfAmount"),ndstAmount:sum(rows,"ndstAmount"),dcpsNpsAmount:sum(rows,"dcpsNpsAmount"),ptaxAmount:sum(rows,"ptaxAmount"),incomeTaxAmount:sum(rows,"incomeTaxAmount"),otherDeductionsAmount:sum(rows,"otherDeductionsAmount")+sum(rows,"groupInsuranceAmount"),totalDeductions:sum(rows,"totalDeductions"),netSalary:sum(rows,"netSalary"),rtgsAmount:sum(rows,"rtgsAmount"),chequeAmount:sum(rows,"chequeAmount")};
  drawTable(doc,[totalRow],c2,M,p2bottom,15,5.8,false);
- const ny=Math.max(p2bottom+18,390);text(doc,"टीप :",M,ny,794,14,7);\n text(doc,"©Balvant Dabhade™",M+650,PAGE_H-22,165,12,6.5,"right");
+ const ny=Math.max(p2bottom+18,390);text(doc,"टीप :",M,ny,794,14,7);
+ text(doc,"©Balvant Dabhade™",M+650,PAGE_H-22,165,12,6.5,"right");
  doc.end();return result.then(bytes=>{if(bytes.length<1000)throw Error("PDF output is empty");return bytes;});
 }
