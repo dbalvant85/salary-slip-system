@@ -1,6 +1,6 @@
 # Marathi PDF shaping proof
 
-This isolated Node 22 harness checks the exact PDFKit-resolved Fontkit instance, registers its IndicShaper, embeds the locally installed Noto Sans Devanagari font, and generates a two-page A4 landscape PDF.
+This isolated Node 22 harness checks the exact PDFKit-resolved Fontkit instance, registers its IndicShaper, embeds the pinned Noto Sans Devanagari TTF font, and generates a two-page A4 landscape PDF.
 
 ## Run
 
@@ -21,5 +21,5 @@ The workflow uploads the PDF and page images as the `marathi-pdf-shaping-proof` 
 
 **Important:** passing structural checks and text extraction does not certify correct visual shaping. A reviewer must inspect both rendered page images and the PDF in at least two independent viewers against a browser-shaped reference. Production PDF rendering remains blocked until that visual review passes. If the actual PDFKit-resolved Fontkit version lacks the public IndicShaper API, the test intentionally fails rather than silently using fallback shaping.
 
-Font package: `@fontsource/noto-sans-devanagari` 5.3.2, SIL Open Font License 1.1.
+Font asset: Noto Sans Devanagari Regular TTF, fetched from the pinned `notofonts/noto-fonts` commit in CI with its OFL license.
 Renderer packages are pinned exactly in `package.json`; the workflow generates and uses the lockfile before installation.
