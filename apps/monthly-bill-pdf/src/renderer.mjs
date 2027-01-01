@@ -71,7 +71,8 @@ export function renderMonthlySalaryBillPdf(data,{devanagariFont,latinFont}={}){
  doc.addPage({size:"A4",layout:"landscape",margin:M});header("Page 2");
  const c2=[{label:"GPF Ac.No.",w:65,get:r=>r.gpfAccountNumber||"—"},{label:"कर्मचारी नाव",w:132,get:r=>r.employeeNameMr},... [["GPF Amount","gpfAmount",65],["NDST","ndstAmount",55],["DCPS/NPS","dcpsNpsAmount",62],["P.Tax","ptaxAmount",48],["Inc.Tax","incomeTaxAmount",50],["इतर","otherDeductionsAmount",48],["एकूण कपात","totalDeductions",70],["Net Salary","netSalary",68],["RTGS","rtgsAmount",65],["CHEQUE","chequeAmount",66]].map(([label,k,w])=>({label,w,get:r=>k==="gpfAmount"&&Number(r.dcpsNpsAmount||0)>0?"—":k==="dcpsNpsAmount"&&Number(r[k]||0)===0?"—":money(k==="otherDeductionsAmount"?r.otherDeductionsAmount+r.groupInsuranceAmount:r[k]),a:"right"}))];
  const p2rh=19;
- const c2ordered=[c2[0],c2[1],c2[2],c2[4],c2[3],...c2.slice(5)];\n const p2bottom=drawTable(doc,rows,c2ordered,M,86,p2rh,8);
+ const c2ordered=[c2[0],c2[1],c2[2],c2[4],c2[3],...c2.slice(5)];
+ const p2bottom=drawTable(doc,rows,c2ordered,M,86,p2rh,8);
  if(p2bottom>450)throw Error("Page 2 employee table exceeds capacity");
  const totalRow={gpfAccountNumber:"एकूण",gpfAmount:sum(rows,"gpfAmount"),ndstAmount:sum(rows,"ndstAmount"),dcpsNpsAmount:sum(rows,"dcpsNpsAmount"),ptaxAmount:sum(rows,"ptaxAmount"),incomeTaxAmount:sum(rows,"incomeTaxAmount"),otherDeductionsAmount:sum(rows,"otherDeductionsAmount")+sum(rows,"groupInsuranceAmount"),totalDeductions:sum(rows,"totalDeductions"),netSalary:sum(rows,"netSalary"),rtgsAmount:sum(rows,"rtgsAmount"),chequeAmount:sum(rows,"chequeAmount")};
  drawTable(doc,[{...totalRow,__total:true}],c2ordered,M,p2bottom,18,8,false);
