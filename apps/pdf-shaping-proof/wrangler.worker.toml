@@ -6,3 +6,4 @@ compatibility_flags = [ "nodejs_compat" ]
 [[rules]]
 type = "Data"
 globs = [ "**/*.ttf" ]
+fallthrough = false

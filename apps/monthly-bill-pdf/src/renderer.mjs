@@ -8,7 +8,8 @@ fontkit.registerShaper(IndicShaper);
 const PAGE_H=595.28,M=24;
 const PRIMARY=["मुख्याध्यापक","शिक्षक","व. अधीक्षक","स्वयंपाकी","कामाठी","मदतनीस"];
 const SECONDARY=["मुख्याध्यापक","शिक्षक","लिपीक","प्र. परिचर","शिपाई","स्वयंपाकी","कामाठी"];
-const money=n=>"₹ "+new Intl.NumberFormat("en-IN",{maximumFractionDigits:0}).format(Number(n)||0);
+const moneyFormat=new Intl.NumberFormat("en-IN",{maximumFractionDigits:0});
+const money=n=>"₹ "+moneyFormat.format(Number(n)||0);
 const sum=(rows,key)=>rows.reduce((a,r)=>a+(Number(r[key])||0),0);
 const months=["जानेवारी","फेब्रुवारी","मार्च","एप्रिल","मे","जून","जुलै","ऑगस्ट","सप्टेंबर","ऑक्टोबर","नोव्हेंबर","डिसेंबर"];
 function validate(d){
@@ -21,9 +22,17 @@ function validate(d){
 function text(doc,value,x,y,w,h,size=6,align="left"){
  const s=String(value??"");doc.save().font("NotoDevanagari").fontSize(size).fillColor("#172033");
  doc.markContent("Span",{actual:s,lang:"mr-IN"});
- const runs=s.match(/[\u0900-\u097F]+|[^\u0900-\u097F]+/gu)||[s];let totalWidth=0;for(const r of runs){const dev=/[\u0900-\u097F]/u.test(r);doc.font(dev?"NotoDevanagari":"NotoLatin").fontSize(size);totalWidth+=doc.widthOfString(r);}
- let cx=x+(align==="center"?Math.max(2,(w-totalWidth)/2):align==="right"?Math.max(2,w-totalWidth-3):2);
- for(let i=0;i<runs.length;i++){const r=runs[i],dev=/[\u0900-\u097F]/u.test(r);doc.font(dev?"NotoDevanagari":"NotoLatin").fontSize(size);const ww=doc.widthOfString(r);doc.text(r,cx,y+2,{lineBreak:false,continued:i<runs.length-1});cx+=ww;}
+ const runs=s.match(/[\u0900-\u097F]+|[^\u0900-\u097F]+/gu)||[s];
+ if(runs.length===1){
+  const dev=/[\u0900-\u097F]/u.test(runs[0]);
+  doc.font(dev?"NotoDevanagari":"NotoLatin").fontSize(size);
+  doc.text(runs[0],x+2,y+2,{width:Math.max(1,w-4),lineBreak:false,align});
+ }else{
+  const measured=runs.map(r=>{const dev=/[\u0900-\u097F]/u.test(r);doc.font(dev?"NotoDevanagari":"NotoLatin").fontSize(size);return{r,dev,width:doc.widthOfString(r)};});
+  const totalWidth=measured.reduce((n,r)=>n+r.width,0);
+  let cx=x+(align==="center"?Math.max(2,(w-totalWidth)/2):align==="right"?Math.max(2,w-totalWidth-3):2);
+  for(const run of measured){doc.font(run.dev?"NotoDevanagari":"NotoLatin").fontSize(size);doc.text(run.r,cx,y+2,{lineBreak:false});cx+=run.width;}
+ }
  doc.endMarkedContent();doc.restore();
 }
 function cell(doc,v,x,y,w,h,size=6,align="left"){doc.save().lineWidth(.35).strokeColor("#64748b").rect(x,y,w,h).stroke().restore();text(doc,v,x,y,w,h,size,align);}
@@ -32,13 +41,15 @@ function drawTable(doc,rows,cols,x,y,rh,fs=5.8,head=true){
  for(const row of rows){let xx=x;for(const c of cols){cell(doc,c.get(row),xx,yy,c.w,rh,fs,c.a||"left");xx+=c.w;}yy+=rh;}return yy;
 }
 const fontBytes = value => value instanceof Uint8Array ? value : value instanceof ArrayBuffer ? new Uint8Array(value) : null;
+let cachedFontSet=null;
 export function renderMonthlySalaryBillPdf(data,{devanagariFont,latinFont}={}){
  validate(data);
  const devanagariBytes=fontBytes(devanagariFont),latinBytes=fontBytes(latinFont);
  if(!devanagariBytes||!latinBytes)throw Error("Local font byte arrays required");
- const df=fontkit.create(devanagariBytes),lf=fontkit.create(latinBytes);
+ if(!cachedFontSet)cachedFontSet={df:fontkit.create(devanagariBytes),lf:fontkit.create(latinBytes)};
+ const {df,lf}=cachedFontSet;
  if(!df.characterSet.includes(0x092e)||!lf.characterSet.includes(65))throw Error("Required font glyph missing");
- const doc=new PDFDocument({size:"A4",layout:"landscape",margin:M,compress:true});
+ const doc=new PDFDocument({size:"A4",layout:"landscape",margin:M,compress:false});
  doc.registerFont("NotoDevanagari",df);doc.registerFont("NotoLatin",lf);
  const chunks=[];const result=new Promise((resolve,reject)=>{doc.on("data",chunk=>chunks.push(chunk));doc.on("end",()=>{const size=chunks.reduce((n,chunk)=>n+chunk.length,0);const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;}resolve(bytes);});doc.on("error",reject);});
  const b=data.bill,rows=[...data.lines].sort((a,c)=>a.employeeOrder-c.employeeOrder);
