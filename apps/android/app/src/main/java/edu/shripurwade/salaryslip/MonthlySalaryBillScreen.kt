@@ -456,4 +456,21 @@ private fun saveMonthlyPdf(context: android.content.Context, file: MonthlyPdfDow
     }
 }
 
+private fun createMonthlyDraft(base: String, token: String, month: String, department: String): Result<String> = runCatching {
+    require(base.startsWith("https://")) { "सुरक्षित HTTPS API URL आवश्यक आहे." }
+    val conn = URL(base.trim().trimEnd('/') + "/api/payroll/drafts").openConnection() as HttpURLConnection
+    conn.requestMethod = "POST"; conn.connectTimeout = 15000; conn.readTimeout = 45000; conn.doOutput = true
+    conn.setRequestProperty("Authorization", "Bearer " + token)
+    conn.setRequestProperty("Content-Type", "application/json"); conn.setRequestProperty("Accept", "application/json")
+    try {
+        val payload = JSONObject().put("salaryMonth", month).put("departmentCode", department)
+        conn.outputStream.use { it.write(payload.toString().toByteArray(StandardCharsets.UTF_8)) }
+        val code = conn.responseCode
+        val body = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() } ?: "{}"
+        val root = JSONObject(body)
+        if (code !in 200..299 || !root.optBoolean("created")) throw IllegalStateException(root.optString("error", "Draft save HTTP $code"))
+        root.optString("billRunId").takeIf { it.isNotBlank() } ?: throw IllegalStateException("Draft ID मिळाला नाही.")
+    } finally { conn.disconnect() }
+}
+
 private fun monthlyMoney(value: Int): String = String.format(Locale("en", "IN"), "%,d", value)
