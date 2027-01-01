@@ -104,7 +104,7 @@ export function calculateDifferenceBill(input:{
     const get=(side:DifferenceSide,component:DifferenceComponent)=>found[`${side}_${component}`]!;
     const db=get("DRAWN","BASIC"),ub=get("DUE","BASIC");
     const drawnBasic=db.value,dueBasic=ub.value;
-    const drawnGrade=e.gradePayApplicable?(db.gradePay??0):0,dueGrade=e.gradePayApplicable?(ub.gradePay??0):0;
+    const drawnGrade=db.gradePay??0,dueGrade=ub.gradePay??0;
     const drawnDa=roundRupee((drawnBasic+drawnGrade)*get("DRAWN","DA").value/100);
     const dueDa=roundRupee((dueBasic+dueGrade)*get("DUE","DA").value/100);
     const drawnHra=roundRupee(drawnBasic*get("DRAWN","HRA").value/100);
