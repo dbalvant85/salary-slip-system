@@ -6,6 +6,7 @@ on:
       - main
       - feature/android-backup-foundation
       - feature/android-monthly-salary-bill
+      - feature/android-difference-bill-final
     paths:
       - "apps/android/**"
       - ".github/workflows/android-build.yml"
