@@ -60,7 +60,7 @@ export function renderDifferenceBillPdf(data,{devanagariFont,latinFont}={}){
  // Locked cover page: header only; employee data begins on page 2.
  heading(doc,school,data.from,data.to,1);
  label(doc,"किर्द फरक तपशील",M,112,W-2*M,20,11,true,"center");
- label(doc,"DRAWN = प्रत्यक्ष अदा केलेले वेतन  |  DUE = देय वेतन  |  फरक = DUE − DRAWN",M,140,W-2*M,18,8.5,false,"center");
+ label(doc,"DRAWN = प्रत्यक्ष अदा केलेले वेतन  |  DUE = देय वेतन  |  फरक = DUE - DRAWN",M,140,W-2*M,18,8.5,false,"center");
  label(doc,"सदर विवरण निवडलेल्या कालावधीतील प्रभावी वेतन इतिहासावर आधारित आहे.",M,166,W-2*M,18,8,false,"center");
  doc.addPage({size:"A4",layout:"landscape",margin:M});
  const grouped=new Map(data.employees.map(e=>[e.id,data.rows.filter(r=>r.employeeId===e.id)]));
