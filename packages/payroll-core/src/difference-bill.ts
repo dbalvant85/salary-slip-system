@@ -95,6 +95,12 @@ export function calculateDifferenceBill(input:{
   const employees=[...input.employees].sort((a,b)=>a.department.localeCompare(b.department)||a.employeeOrder-b.employeeOrder);
   const missing:MissingDifferenceHistory[]=[];
   const rows:DifferenceMonthLine[]=[];
+  const historyIndex=new Map<string,DifferenceHistoryEntry[]>();
+  for(const entry of input.history){
+    const key=entry.employeeId+"|"+entry.side+"|"+entry.component;
+    const list=historyIndex.get(key)??[];list.push(entry);historyIndex.set(key,list);
+  }
+  for(const list of historyIndex.values())list.sort((a,b)=>a.from.localeCompare(b.from));
   for(const e of employees)for(const month of months){
     const found={} as Record<string,DifferenceHistoryEntry|null>;
     for(const side of ["DRAWN","DUE"] as const)for(const component of components)
