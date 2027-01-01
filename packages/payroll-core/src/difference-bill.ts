@@ -50,7 +50,7 @@ export interface MissingDifferenceHistory {
   missing: string[];
 }
 const components: DifferenceComponent[] = ["BASIC","DA","HRA","TA"];
-const validMonth = (v: string) => /^\\d{4}-(0[1-9]|1[0-2])$/.test(v);
+const validMonth = (v: string) => /^\d{4}-(0[1-9]|1[0-2])$/.test(v);
 const integer = (v: number) => Number.isSafeInteger(v) && v >= 0;
 const roundRupee = (v: number) => Math.floor(v + 0.5);
 export function differenceMonthSequence(from: string, to: string): string[] {
