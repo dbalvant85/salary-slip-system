@@ -516,9 +516,11 @@ class MainActivity : ComponentActivity() {
                                         BulkPayPensionPreviewScreen(apiBase = apiBase, token = token!!, onBack = { activeScreen = "home" })
                                     } else if (activeScreen == "monthly") {
                                         MonthlySalaryBillScreen(apiBase = apiBase, token = token!!, onBack = { activeScreen = "home" }, onOpenRates = { activeScreen = "pay" })
+                                    } else if (activeScreen == "difference") {
+                                        DifferenceBillScreen(apiBase = apiBase, token = token!!, onBack = { activeScreen = "home" })
                                     } else {
-                                        Text(when (activeScreen) { "pay" -> "Pay Profile Setup"; "difference" -> "Difference Bill"; else -> "Reports & PDF" }, color = Gold, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                                        Text("या विभागाची API जोडणी पुढील टप्प्यात केली जाईल. अपूर्ण सुविधा कार्यरत असल्याचा दावा केला जाणार नाही.", color = Muted, fontSize = 13.sp)
+                                        Text(when (activeScreen) { "pay" -> "Pay Profile Setup"; else -> "Reports & PDF" }, color = Gold, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                                        Text("या विभागाची जोडणी पुढील टप्प्यात केली जाईल.", color = Muted, fontSize = 13.sp)
                                         Button(onClick = { activeScreen = "home" }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)) { Text("मुख्य Dashboard") }
                                     }
                                 }
