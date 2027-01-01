@@ -1,0 +1,44 @@
+name: Marathi PDF Shaping Proof
+on:
+  push:
+    branches: [feature/android-monthly-salary-bill]
+    paths:
+      - "apps/pdf-shaping-proof/**"
+      - ".github/workflows/marathi-pdf-shaping-proof.yml"
+  pull_request:
+    branches: [feature/android-monthly-salary-bill]
+    paths:
+      - "apps/pdf-shaping-proof/**"
+      - ".github/workflows/marathi-pdf-shaping-proof.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  shaping-proof:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/pdf-shaping-proof
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/pdf-shaping-proof/package.json
+      - name: Install PDF inspection utilities
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y poppler-utils
+      - name: Install pinned renderer and font dependencies
+        run: npm install --package-lock-only && npm ci
+      - name: Run shaping, PDF structure and text extraction checks
+        run: npm test
+      - name: Upload proof PDF and rendered pages for visual review
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: marathi-pdf-shaping-proof
+          path: apps/pdf-shaping-proof/artifacts/
+          if-no-files-found: warn
+          retention-days: 14
