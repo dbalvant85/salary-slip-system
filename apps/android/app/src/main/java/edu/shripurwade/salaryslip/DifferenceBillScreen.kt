@@ -9,8 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -116,7 +114,7 @@ fun DifferenceBillScreen(apiBase:String,token:String,onBack:()->Unit){
         }catch(e:Exception){error=e.message?: "कर्मचारी यादी मिळाली नाही."}
     }
 
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)){
+    Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(12.dp)){
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
             Text("Difference Bill",color=DifferenceGold,fontWeight=FontWeight.Bold,fontSize=20.sp)
             TextButton(onClick=onBack){Text("Dashboard",color=DifferenceGold)}
