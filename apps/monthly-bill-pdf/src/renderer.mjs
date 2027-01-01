@@ -42,7 +42,7 @@ export function renderMonthlySalaryBillPdf(data,{devanagariFont,latinFont}={}){
  const school=b.department_code==="PRIMARY"?"श्रीभिमाशंकर प्राथमिक आश्रमशाळा, श्रीपुरवडे, ता - बागलाण, जि - नाशिक":"श्रीभिमाशंकर माध्यमिक आश्रमशाळा, श्रीपुरवडे, ता - बागलाण, जि - नाशिक";
  const header=p=>{text(doc,"मासिक पगार पत्रक — "+p,M,10,260,18,10);text(doc,school,M,30,600,18,8.5);text(doc,"माहे "+month+" | आर्थिक वर्ष "+fy,M,47,400,16,7);};
  const c1=[{label:"अ.क्र.",w:24,get:r=>r.employeeOrder,a:"center"},{label:"कर्मचारी नाव",w:90,get:r=>r.employeeNameMr},{label:"बँक खाते क्रमांक",w:72,get:r=>r.bankAccountNumber||"—"},{label:"हुद्दा",w:50,get:r=>r.designation},... [["मूळ वेतन","basicPay"],["ग्रेड पे","gradePay"],["महागाई भत्ता","daAmount"],["घरभाडे","hraAmount"],["वाहन भत्ता","taAmount"],["फरक","approvedDifferenceAmount"],["एकूण वेतन","grossAmount"]].map(([label,k])=>({label,w:62,get:r=>money(r[k]),a:"right"}))];
- doc.addPage({size:"A4",layout:"landscape",margin:M});header("Page 1");
+ header("Page 1");
  const rh=Math.min(13,Math.max(9,Math.floor(330/Math.max(rows.length,1))));
  const bottom=drawTable(doc,rows,c1,M,68,rh);
  if(bottom>410)throw Error("Page 1 employee table exceeds capacity");
