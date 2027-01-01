@@ -26,7 +26,7 @@ function text(doc,value,x,y,w,h,size=6,align="left"){
  const measured=runs.map(r=>{const dev=/[\u0900-\u097F]/u.test(r);doc.font(dev?"NotoDevanagari":"NotoLatin").fontSize(size);return{r,dev,width:doc.widthOfString(r)};});
  const totalWidth=measured.reduce((n,r)=>n+r.width,0);
  let cx=x+(align==="center"?Math.max(2,(w-totalWidth)/2):align==="right"?Math.max(5,w-totalWidth-5):4);
- for(const run of measured){doc.font(run.dev?"NotoDevanagari":"NotoLatin").fontSize(size);doc.text(run.r,cx,y+2,{lineBreak:false,stroke:true});cx+=run.width;}
+ for(const run of measured){doc.font(run.dev?"NotoDevanagari":"NotoLatin").fontSize(size);doc.text(run.r,cx,y+2,{lineBreak:false});cx+=run.width;}
  doc.endMarkedContent();doc.restore();
 }
 function cell(doc,v,x,y,w,h,size=6,align="left"){doc.save().lineWidth(.35).strokeColor("#64748b").rect(x,y,w,h).stroke().restore();text(doc,v,x,y,w,h,size,align);}
@@ -50,7 +50,7 @@ export function renderMonthlySalaryBillPdf(data,{devanagariFont,latinFont}={}){
  const [year,mm]=b.salary_month.split("-").map(Number);if(!year||mm<1||mm>12)throw Error("Invalid salary month");
  const month=months[mm-1]+" "+year,fy=mm>=4?year+"–"+String(year+1).slice(-2):(year-1)+"–"+String(year).slice(-2);
  const school=b.department_code==="PRIMARY"?"श्रीभिमाशंकर प्राथमिक आश्रमशाळा, श्रीपुरवडे, ता - बागलाण, जि - नाशिक":"श्रीभिमाशंकर माध्यमिक आश्रमशाळा, श्रीपुरवडे, ता - बागलाण, जि - नाशिक";
- const header=p=>{text(doc,"मासिक पगार पत्रक",M,8,794,19,13.2,"center");text(doc,school,M,28,794,16,9.2,"center");text(doc,"माहे "+month,M,45,794,13,8,"center");text(doc,"आर्थिक वर्ष "+fy,M,58,794,12,7.5,"center");text(doc,p,M+744,8,50,16,7.2,"center");const ruleY=p==="Page 2"?64:74;doc.save().lineWidth(.45).strokeColor("#94a3b8").moveTo(M,ruleY).lineTo(818,ruleY).stroke().restore();};
+ const header=p=>{text(doc,"मासिक पगार पत्रक",M,8,794,19,13.2,"center");text(doc,school,M,28,794,16,9.2,"center");text(doc,"माहे "+month,M,45,794,13,8,"center");text(doc,"आर्थिक वर्ष "+fy,M,58,794,12,7.5,"center");text(doc,p,M+744,8,50,16,7.2,"center");if(p==="Page 1")doc.save().lineWidth(.45).strokeColor("#94a3b8").moveTo(M,74).lineTo(818,74).stroke().restore();};
  const c1=[{label:"अ.क्र.",w:24,get:r=>r.employeeOrder,a:"center"},{label:"कर्मचारी नाव",w:150,get:r=>r.employeeNameMr},{label:"बँक खाते क्रमांक",w:100,get:r=>r.bankAccountNumber||"—"},{label:"हुद्दा",w:70,get:r=>r.designation},... [["मूळ वेतन","basicPay"],["ग्रेड पे","gradePay"],["महागाई भत्ता","daAmount"],["घरभाडे","hraAmount"],["वाहन भत्ता","taAmount"],["फरक","approvedDifferenceAmount"],["एकूण वेतन","grossAmount"]].map(([label,k])=>({label,w:64,get:r=>money(r[k]),a:"right"}))];
  header("Page 1");
  const rh=18;
