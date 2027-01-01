@@ -76,8 +76,8 @@ function validateEntries(entries: DifferenceHistoryEntry[]) {
     if(e.component==="BASIC"&&!integer(e.gradePay??0))throw new Error("Grade Pay must be a non-negative whole rupee amount.");
   }
 }
-function at(entries: DifferenceHistoryEntry[], employeeId: string, side: DifferenceSide, component: DifferenceComponent, month: string) {
-  const found=entries.filter(e=>e.employeeId===employeeId&&e.side===side&&e.component===component&&e.from<=month&&e.to>=month);
+function at(index: Map<string,DifferenceHistoryEntry[]>, employeeId: string, side: DifferenceSide, component: DifferenceComponent, month: string) {
+  const found=(index.get(employeeId+"|"+side+"|"+component)??[]).filter(e=>e.from<=month&&e.to>=month);
   if(found.length>1)throw new Error(`Overlapping ${side} ${component} history for ${employeeId} in ${month}.`);
   return found[0]??null;
 }
@@ -98,7 +98,7 @@ export function calculateDifferenceBill(input:{
   for(const e of employees)for(const month of months){
     const found={} as Record<string,DifferenceHistoryEntry|null>;
     for(const side of ["DRAWN","DUE"] as const)for(const component of components)
-      found[`${side}_${component}`]=at(input.history,e.id,side,component,month);
+      found[`${side}_${component}`]=at(historyIndex,e.id,side,component,month);
     const absent=Object.entries(found).filter(([,v])=>!v).map(([k])=>k.replace("_"," "));
     if(absent.length){missing.push({employeeId:e.id,employeeName:e.name,month,missing:absent});continue;}
     const get=(side:DifferenceSide,component:DifferenceComponent)=>found[`${side}_${component}`]!;
