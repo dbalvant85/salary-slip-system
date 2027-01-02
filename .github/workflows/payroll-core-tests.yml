@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, feature/android-monthly-salary-bill, feature/android-difference-bill-final]
   pull_request:
-    branches: [main]
+    branches: [main, feature/android-difference-bill-final]
 
 concurrency:
   group: payroll-core-tests-${{ github.workflow }}-${{ github.ref }}

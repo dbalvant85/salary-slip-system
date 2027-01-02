@@ -8,9 +8,10 @@ on:
       - "apps/monthly-bill-pdf/**"
       - ".github/workflows/api-typecheck.yml"
   pull_request:
-    branches: [main]
+    branches: [main, feature/android-difference-bill-final]
     paths:
       - "apps/api/**"
+      - "apps/monthly-bill-pdf/**"
       - ".github/workflows/api-typecheck.yml"
 
 concurrency:
