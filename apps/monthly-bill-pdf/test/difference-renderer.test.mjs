@@ -24,6 +24,12 @@ test("renders header-only cover, two employee tables per landscape page, departm
  try{
   const info=execFileSync("pdfinfo",[path],{encoding:"utf8"});
   assert.match(info,/Page size:\s+841\.89 x 595\.28 pts \(A4\)/);
-  assert.match(info,/Pages:\s+6/);
+  assert.match(info,/Pages:\\s+6/);
+  const extracted=execFileSync("pdftotext",["-layout",path,"-"],{encoding:"utf8"});
+  assert.match(extracted,/प्राथमिक विभाग — वेतन फरक सारांश/);
+  assert.match(extracted,/माध्यमिक विभाग — वेतन फरक सारांश/);
+  assert.match(extracted,/विभागनिहाय आर्थिक सारांश/);
+  assert.match(extracted,/Negative Difference \/ Recovery/);
+  assert.match(extracted,/Consolidated Grand Total/);
  }finally{unlinkSync(path);}
 });
