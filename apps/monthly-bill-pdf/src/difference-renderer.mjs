@@ -3,89 +3,32 @@ import Helvetica from "pdfkit/standard-fonts/Helvetica";
 import * as fontkit from "fontkit";
 import {IndicShaper} from "fontkit/shapers/IndicShaper";
 registerStdFonts(Helvetica);fontkit.registerShaper(IndicShaper);
-const W=841.89,H=595.28,M=24;
-const fmt=n=>"₹ "+new Intl.NumberFormat("en-IN",{maximumFractionDigits:0}).format(Number(n)||0);
-const sum=(a,k)=>a.reduce((v,r)=>v+(Number(r[k])||0),0);
-let fonts=null;
-const bytes=v=>v instanceof Uint8Array?v:v instanceof ArrayBuffer?new Uint8Array(v):null;
-function label(doc,s,x,y,w,h,size=8,bold=false,align="left"){
- doc.save().font("Deva").fontSize(size).fillColor("#17233f");
- const parts=String(s??"").match(/[\u0900-\u097F]+|[^\u0900-\u097F]+/gu)||[String(s??"")];
- const widths=parts.map(p=>{const dev=/[\u0900-\u097F]/u.test(p);doc.font(dev?"Deva":"Latin");return{p,dev,w:doc.widthOfString(p)}});
- const total=widths.reduce((n,p)=>n+p.w,0);let xx=x+(align==="center"?Math.max(2,(w-total)/2):align==="right"?Math.max(6,w-total-6):6);
- for(const p of widths){doc.font(p.dev?"Deva":"Latin").fontSize(size).text(p.p,xx,y+Math.max(2,(h-size*1.25)/2),{lineBreak:false,stroke:bold,fill:true});xx+=p.w;}
- doc.restore();
-}
-function cell(doc,s,x,y,w,h,align="left",bold=false,fill=null){
- doc.save().lineWidth(.45).strokeColor("#94a3b8");
- if(fill)doc.fillColor(fill).rect(x,y,w,h).fill();
- doc.rect(x,y,w,h).stroke().restore();label(doc,s,x,y,w,h,7.5,bold,align);
-}
-function heading(doc,school,from,to,page){
- label(doc,"वेतन फरक बिल — DRAWN / DUE विवरण",M,16,W-2*M,24,14,true,"center");
- label(doc,school,M,42,W-2*M,18,10,true,"center");
- label(doc,"कालावधी : "+from+" ते "+to,M,62,W-2*M,15,8.5,true,"center");
- label(doc,"Page "+page,W-M-70,14,70,18,9,true,"right");
- doc.save().lineWidth(1).strokeColor("#1e3a5f").moveTo(M,82).lineTo(W-M,82).stroke().restore();
-}
-function employeeTable(doc,employee,rows,x,y,width){
- const components=[
-  ["मूळ वेतन","drawnBasic","dueBasic","basicDifference"],
-  ["ग्रेड पे","drawnGrade","dueGrade","gradeDifference"],
-  ["महागाई भत्ता","drawnDa","dueDa","daDifference"],
-  ["घरभाडे भत्ता","drawnHra","dueHra","hraDifference"],
-  ["वाहतूक भत्ता","drawnTa","dueTa","taDifference"],
-  ["एकूण","drawnTotal","dueTotal","difference"]
- ];
- const cols=[{w:width*.34},{w:width*.22},{w:width*.22},{w:width*.22}];
- label(doc,employee.name+" • "+employee.designation,x,y,width,20,9,true);
- y+=22;
- const heads=["तपशील","DRAWN","DUE","फरक"];
- let xx=x;heads.forEach((s,i)=>{cell(doc,s,xx,y,cols[i].w,18,"center",true,"#e8eef6");xx+=cols[i].w;});y+=18;
- const aggregate=components.map(([name,a,b,d])=>({name,drawn:sum(rows,a),due:sum(rows,b),difference:sum(rows,d)}));
- for(const r of aggregate){xx=x;const total=r.name==="एकूण";[r.name,fmt(r.drawn),fmt(r.due),fmt(r.difference)].forEach((s,i)=>{cell(doc,s,xx,y,cols[i].w,18,i===0?"left":"right",total,total?"#eaf1f8":null);xx+=cols[i].w;});y+=18;}
- return y;
-}
-export function renderDifferenceBillPdf(data,{devanagariFont,latinFont}={}){
- if(!data||!Array.isArray(data.employees)||!Array.isArray(data.rows)||!data.from||!data.to)throw Error("Invalid Difference Bill snapshot.");
- const df=bytes(devanagariFont),lf=bytes(latinFont);if(!df||!lf)throw Error("Local font byte arrays required.");
- if(!fonts)fonts={dev:fontkit.create(df),latin:fontkit.create(lf)};
- const doc=new PDFDocument({size:"A4",layout:"landscape",margin:M,compress:false});
- doc.registerFont("Deva",fonts.dev);doc.registerFont("Latin",fonts.latin);
- const chunks=[];const done=new Promise((resolve,reject)=>{doc.on("data",x=>chunks.push(x));doc.on("error",reject);doc.on("end",()=>{const size=chunks.reduce((n,x)=>n+x.length,0),out=new Uint8Array(size);let p=0;for(const x of chunks){out.set(x,p);p+=x.length;}resolve(out);});});
- const primary=data.employees.some(e=>e.department==="PRIMARY"),secondary=data.employees.some(e=>e.department==="SECONDARY");
- const school=primary&&secondary?"श्रीभिमाशंकर प्राथमिक व माध्यमिक आश्रमशाळा, श्रीपुरवडे, ता - बागलाण, जि - नाशिक":
- primary?"श्रीभिमाशंकर प्राथमिक आश्रमशाळा, श्रीपुरवडे, ता - बागलाण, जि - नाशिक":
- "श्रीभिमाशंकर माध्यमिक आश्रमशाळा, श्रीपुरवडे, ता - बागलाण, जि - नाशिक";
- // Locked cover page: header only; employee data begins on page 2.
- heading(doc,school,data.from,data.to,1);
- label(doc,"किर्द फरक तपशील",M,112,W-2*M,20,11,true,"center");
- label(doc,"DRAWN = प्रत्यक्ष अदा केलेले वेतन  |  DUE = देय वेतन  |  फरक = DUE - DRAWN",M,140,W-2*M,18,8.5,false,"center");
- label(doc,"सदर विवरण निवडलेल्या कालावधीतील प्रभावी वेतन इतिहासावर आधारित आहे.",M,166,W-2*M,18,8,false,"center");
- doc.addPage({size:"A4",layout:"landscape",margin:M});
- const grouped=new Map(data.employees.map(e=>[e.id,data.rows.filter(r=>r.employeeId===e.id)]));
- const employees=[...data.employees].sort((a,b)=>a.department.localeCompare(b.department)||a.employeeOrder-b.employeeOrder);
- let page=2;
- for(let i=0;i<employees.length;i+=2){
-  if(i>0)doc.addPage({size:"A4",layout:"landscape",margin:M});
-  heading(doc,school,data.from,data.to,page++);
-  const first=employees[i],second=employees[i+1];
-  const r1=grouped.get(first.id)||[];
-  employeeTable(doc,first,r1,M,96,W-2*M);
-  if(second){
-   doc.save().lineWidth(.65).strokeColor("#94a3b8").moveTo(M,330).lineTo(W-M,330).stroke().restore();
-   employeeTable(doc,second,grouped.get(second.id)||[],M,342,W-2*M);
-  }
-  label(doc,"कर्मचारी : "+(i+1)+"–"+Math.min(i+2,employees.length)+" / "+employees.length,M,H-28,W-2*M,14,7,false,"right");
- }
- doc.addPage({size:"A4",layout:"landscape",margin:M});
- heading(doc,school,data.from,data.to,page);
- label(doc,"एकत्रित सारांश",M,98,W-2*M,22,12,true,"center");
- const totals=data.totals||{};
- const summary=[["Basic फरक",totals.basic],["Grade Pay फरक",totals.grade],["DA फरक",totals.da],["HRA फरक",totals.hra],["TA फरक",totals.ta],["एकूण फरक",totals.difference]];
- let y=140;for(const [k,v] of summary){cell(doc,k,220,y,220,24,"left",k==="एकूण फरक",k==="एकूण फरक"?"#eaf1f8":null);cell(doc,fmt(v),440,y,180,24,"right",k==="एकूण फरक",k==="एकूण फरक"?"#eaf1f8":null);y+=24;}
- cell(doc,"सकारात्मक थकबाकी",220,y+12,220,26,"left",true,"#e8eef6");cell(doc,fmt(data.positiveArrears),440,y+12,180,26,"right",true,"#e8eef6");
- cell(doc,"Recovery",220,y+38,220,26,"left",true,"#e8eef6");cell(doc,fmt(data.recovery),440,y+38,180,26,"right",true,"#e8eef6");
- cell(doc,"Net Difference",220,y+64,220,28,"left",true,"#dce8f5");cell(doc,fmt(data.netDifference),440,y+64,180,28,"right",true,"#dce8f5");
- doc.end();return done.then(out=>{if(out.length<1000)throw Error("PDF output is empty.");return out;});
-}
+const W=841.89,H=595.28,M=20,N="#17233f",N2="#243b60",G="#d8b45a",B="#eaf2fa",B2="#d8e7f5",INK="#17233f",WHITE="#fff",MUTED="#60738c";
+const fmt=n=>new Intl.NumberFormat("en-IN",{maximumFractionDigits:0}).format(Number(n)||0),money=n=>"₹ "+fmt(n),sum=(a,k)=>a.reduce((v,r)=>v+(Number(r[k])||0),0);
+const MONTHS=["जानेवारी","फेब्रुवारी","मार्च","एप्रिल","मे","जून","जुलै","ऑगस्ट","सप्टेंबर","ऑक्टोबर","नोव्हेंबर","डिसेंबर"];
+const monthLabel=s=>{const [y,m]=s.split("-").map(Number);return MONTHS[m-1]+" "+y;};
+const monthCount=(a,b)=>{const [y,m]=a.split("-").map(Number),[z,n]=b.split("-").map(Number);return(z-y)*12+n-m+1;};
+let fonts=null;const bytes=v=>v instanceof Uint8Array?v:v instanceof ArrayBuffer?new Uint8Array(v):null;
+function label(d,s,x,y,w,h,size=7,bold=false,align="left",color=INK){const ps=String(s??"").match(/[\u0900-\u097F]+|[^\u0900-\u097F]+/gu)||[String(s??"")];d.save().fillColor(color).fontSize(size);const a=ps.map(p=>{const dev=/[\u0900-\u097F]/u.test(p);d.font(dev?"Deva":"Latin");return{p,dev,w:d.widthOfString(p)}});const total=a.reduce((v,p)=>v+p.w,0);let xx=x+(align==="center"?Math.max(2,(w-total)/2):align==="right"?Math.max(4,w-total-4):4);for(const p of a){d.font(p.dev?"Deva":"Latin").fontSize(size).text(p.p,xx,y+Math.max(1,(h-size*1.2)/2),{lineBreak:false});xx+=p.w;}d.restore();}
+function cell(d,s,x,y,w,h,o={}){if(o.fill){d.save().fillColor(o.fill).rect(x,y,w,h).fill().restore();}d.save().lineWidth(.35).strokeColor("#9aabc0").rect(x,y,w,h).stroke().restore();label(d,s,x,y,w,h,o.size??5.5,o.bold??false,o.align??"center",o.color??INK);}
+function header(d,school,from,to,page,count){label(d,school,M,10,W-2*M,17,9.5,true,"center");label(d,"Statement Showing the Difference of Pay and Allowances",M,27,W-2*M,14,8,true,"center");label(d,"कालावधी: "+monthLabel(from)+" ते "+monthLabel(to)+" · एकूण कर्मचारी: "+count,M,41,W-2*M,14,7,true,"center");label(d,"पृष्ठ "+page,W-M-65,8,65,14,7,true,"right",MUTED);d.save().lineWidth(.8).strokeColor(N2).moveTo(M,59).lineTo(W-M,59).stroke().restore();}
+function empRows(data,e){return data.rows.filter(r=>r.employeeId===e.id).sort((a,b)=>a.month.localeCompare(b.month));}
+function employeeBlock(d,e,rows,x,y,width,serial){label(d,serial+". "+e.name,x,y,width*.62,16,8,true);label(d,"हुद्दा: "+(e.designation||"—"),x+width*.62,y,width*.38,16,7,true,"right");y+=16;const r=rows[0]||{};label(d,"महागाई भत्ता दर: Due (DA "+fmt(r.dueDaPercent)+"%) {Drawn "+fmt(r.drawnDaPercent)+"%}",x,y,width,12,6,false,"left",MUTED);y+=12;
+const cw=[36,58,...Array(18).fill((width-94)/18)],heads=["Basic","Grade Pay","DA","HRA","TA","Total","Basic","Grade Pay","DA","HRA","TA","Total","Basic","Grade Pay","DA","HRA","TA","Total Arrears"],keys=["dueBasic","dueGrade","dueDa","dueHra","dueTa","dueTotal","drawnBasic","drawnGrade","drawnDa","drawnHra","drawnTa","drawnTotal","basicDifference","gradeDifference","daDifference","hraDifference","taDifference","difference"];
+let xx=x;cell(d,"अ.क्र.",xx,y,cw[0],13,{fill:N2,color:WHITE,bold:true});xx+=cw[0];cell(d,"महिना",xx,y,cw[1],13,{fill:N2,color:WHITE,bold:true});xx+=cw[1];for(const [t,n] of [["घ्यावयाचे वेतन (DUE)",6],["घेतलेले वेतन (DRAWN)",6],["फरक (DIFFERENCE)",6]]){const w=cw.slice(2+(t.startsWith("घ्य")?0:t.startsWith("घेत")?6:12),2+(t.startsWith("घ्य")?6:t.startsWith("घेत")?12:18)).reduce((a,b)=>a+b,0);cell(d,t,xx,y,w,13,{fill:N2,color:WHITE,bold:true,size:5.8});xx+=w;}y+=13;xx=x+cw[0]+cw[1];heads.forEach((h,i)=>{cell(d,h,xx,y,cw[i+2],13,{fill:B2,bold:true,size:4.9});xx+=cw[i+2];});y+=13;
+rows.forEach((r,i)=>{xx=x;cell(d,String(i+1),xx,y,cw[0],12,{fill:i%2?WHITE:B,size:5});xx+=cw[0];cell(d,monthLabel(r.month),xx,y,cw[1],12,{fill:i%2?WHITE:B,align:"left",size:5});xx+=cw[1];keys.forEach((k,j)=>{cell(d,fmt(r[k]),xx,y,cw[j+2],12,{fill:i%2?WHITE:B,align:"right",size:4.75});xx+=cw[j+2];});y+=12;});
+xx=x;cell(d,"",xx,y,cw[0],14,{fill:B2});xx+=cw[0];cell(d,"कर्मचारी एकूण",xx,y,cw[1],14,{fill:B2,bold:true,align:"left",size:5.2});xx+=cw[1];keys.forEach((k,j)=>{cell(d,fmt(sum(rows,k)),xx,y,cw[j+2],14,{fill:B2,bold:true,align:"right",size:4.8});xx+=cw[j+2];});return y+14;}
+function employeeTotals(data,e){return Object.fromEntries(["basicDifference","gradeDifference","daDifference","hraDifference","taDifference","difference"].map(k=>[k,sum(empRows(data,e),k)]));}
+function summary(d,data,employees,school,title,page){header(d,school,data.from,data.to,page,data.employees.length);label(d,title,M,76,W-2*M,22,12,true,"center");const ws=[24,205,88,88,88,88,88,100],hs=["अ.क्र.","कर्मचारी नाव / पदनाम","Basic फरक","Grade Pay फरक","DA फरक","HRA फरक","TA फरक","एकूण फरक"];let y=108,x=M;hs.forEach((h,i)=>{cell(d,h,x,y,ws[i],19,{fill:N2,color:WHITE,bold:true,size:5.8});x+=ws[i];});y+=19;employees.forEach((e,i)=>{const t=employeeTotals(data,e),v=[i+1,e.name+" • "+(e.designation||"—"),money(t.basicDifference),money(t.gradeDifference),money(t.daDifference),money(t.hraDifference),money(t.taDifference),money(t.difference)];x=M;v.forEach((s,j)=>{cell(d,s,x,y,ws[j],17,{fill:i%2?WHITE:B,align:j<2?"left":"right",size:5.6});x+=ws[j];});y+=17;});const all=employees.flatMap(e=>[empRows(data,e)]).flat();const keys=["basicDifference","gradeDifference","daDifference","hraDifference","taDifference","difference"];x=M;["","विभाग एकूण",...keys.map(k=>money(sum(all,k)))].forEach((s,j)=>{cell(d,s,x,y,ws[j],19,{fill:B2,bold:true,align:j<2?"left":"right",size:5.8});x+=ws[j];});}
+export function renderDifferenceBillPdf(data,{devanagariFont,latinFont}={}){if(!data||!Array.isArray(data.employees)||!Array.isArray(data.rows)||!data.from||!data.to)throw Error("Invalid Difference Bill snapshot.");const df=bytes(devanagariFont),lf=bytes(latinFont);if(!df||!lf)throw Error("Local font byte arrays required.");if(!fonts)fonts={dev:fontkit.create(df),latin:fontkit.create(lf)};
+const d=new PDFDocument({size:"A4",layout:"landscape",margin:M,compress:false});d.registerFont("Deva",fonts.dev);d.registerFont("Latin",fonts.latin);const chunks=[];const done=new Promise((resolve,reject)=>{d.on("data",x=>chunks.push(x));d.on("error",reject);d.on("end",()=>{const n=chunks.reduce((a,b)=>a+b.length,0),out=new Uint8Array(n);let p=0;for(const c of chunks){out.set(c,p);p+=c.length;}resolve(out);});});
+const pri=data.employees.filter(e=>e.department==="PRIMARY"),sec=data.employees.filter(e=>e.department==="SECONDARY"),allSchool="श्रीभिमाशंकर प्राथमिक व माध्यमिक आश्रमशाळा, श्रीपूरवडे, ता- बागलाण, जि- नाशिक",priSchool="श्रीभिमाशंकर प्राथमिक आश्रमशाळा, श्रीपुरवडे, ता - बागलाण जि - नाशिक",secSchool="श्रीभिमाशंकर माध्यमिक आश्रमशाळा, श्रीपुरवडे, ता - बागलाण जि - नाशिक";
+const months=monthCount(data.from,data.to),perPage=months<=7?2:1;
+// Premium Navy-Gold cover; employee detail starts on page 2.
+d.save().rect(0,0,W,H).fill(N).restore();d.save().lineWidth(2).strokeColor(G).roundedRect(24,22,W-48,H-44,14).stroke().restore();label(d,allSchool,55,76,W-110,28,16,true,"center",G);label(d,"श्रीपूरवडे, ता- बागलाण, जि- नाशिक",55,106,W-110,20,10,true,"center",WHITE);d.save().lineWidth(1).strokeColor(G).moveTo(165,148).lineTo(W-165,148).stroke().restore();label(d,"वेतन व भत्त्यांमधील फरकाचा सविस्तर अहवाल",65,188,W-130,36,19,true,"center",WHITE);label(d,"DIFFERENCE BILL REPORT",65,228,W-130,22,11,true,"center",G);label(d,"कालावधी: "+monthLabel(data.from)+" ते "+monthLabel(data.to),65,285,W-130,26,14,true,"center",WHITE);
+const stats=[[String(data.employees.length),"एकूण कर्मचारी"],[pri.length+" + "+sec.length,"प्राथमिक + माध्यमिक"],[String(months),"लागू महिने"]],sw=190,gap=35,sx=(W-3*sw-2*gap)/2;stats.forEach((s,i)=>{const x=sx+i*(sw+gap);d.save().lineWidth(1).strokeColor(G).roundedRect(x,360,sw,76,9).stroke().restore();label(d,s[0],x,368,sw,30,20,true,"center",G);label(d,s[1],x,400,sw,22,8,true,"center",WHITE);});label(d,"Salary Slip System • Difference Bill Report",55,486,W-110,20,8,true,"center",G);
+// 1–7 months: 2 employees/page; 8–12 months: 1 employee/page.
+const ordered=[...data.employees].sort((a,b)=>a.department.localeCompare(b.department)||a.employeeOrder-b.employeeOrder);let page=2;for(let i=0;i<ordered.length;i+=perPage){d.addPage({size:"A4",layout:"landscape",margin:M});const batch=ordered.slice(i,i+perPage),dep=batch[0]?.department;header(d,dep==="PRIMARY"?priSchool:dep==="SECONDARY"?secSchool:allSchool,data.from,data.to,page++,data.employees.length);let y=72;batch.forEach((e,j)=>{y=employeeBlock(d,e,empRows(data,e),M,y,W-2*M,i+j+1)+(j<batch.length-1?16:0);});label(d,"Salary Slip System · Detailed Difference Bill",M,H-17,W-2*M,10,6,false,"left",MUTED);}
+if(pri.length){d.addPage({size:"A4",layout:"landscape",margin:M});summary(d,data,pri,priSchool,"प्राथमिक विभाग — वेतन फरक सारांश",page++);}if(sec.length){d.addPage({size:"A4",layout:"landscape",margin:M});summary(d,data,sec,secSchool,"माध्यमिक विभाग — वेतन फरक सारांश",page++);}
+d.addPage({size:"A4",layout:"landscape",margin:M});header(d,allSchool,data.from,data.to,page++,data.employees.length);label(d,"एकत्रित Grand Summary",M,80,W-2*M,24,13,true,"center");let y=128;const keys=["basic","grade","da","hra","ta","difference"],names=["Basic फरक","Grade Pay फरक","DA फरक","HRA फरक","TA फरक","एकूण फरक"];names.forEach((n,i)=>{cell(d,n,220,y,230,26,{fill:i===5?B2:B,bold:i===5,size:8,align:"left"});cell(d,money(data.totals?.[keys[i]]),450,y,170,26,{fill:i===5?B2:B,bold:i===5,size:8,align:"right"});y+=26;});for(const [n,v,f] of [["सकारात्मक थकबाकी",data.positiveArrears,B],["Recovery",data.recovery,B],["Net Difference",data.netDifference,B2]]){cell(d,n,220,y+8,230,27,{fill:f,bold:true,size:8,align:"left"});cell(d,money(v),450,y+8,170,27,{fill:f,bold:true,size:8,align:"right"});y+=27;}
+d.end();return done.then(out=>{if(out.length<1000)throw Error("PDF output is empty.");return out;});}
