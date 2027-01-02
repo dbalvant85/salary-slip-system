@@ -100,6 +100,7 @@ class MainActivity : ComponentActivity() {
                 var busy by remember { mutableStateOf(false) }
                 var activeScreen by remember { mutableStateOf("home") }
                 var showExitConfirmation by remember { mutableStateOf(false) }
+                var showLogoutConfirmation by remember { mutableStateOf(false) }
                 var employees by remember { mutableStateOf<List<EmployeeRecord>>(emptyList()) }
                 var employeeLoading by remember { mutableStateOf(false) }
                 var employeeError by remember { mutableStateOf("") }
@@ -352,17 +353,7 @@ class MainActivity : ComponentActivity() {
                                         colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)
                                     ) { Text(if (busy) "Backup तयार होत आहे..." else "पूर्ण Database Backup Now", fontWeight = FontWeight.Bold) }
                                     Button(
-                                        onClick = {
-                                            busy = true
-                                            lifecycleScope.launch {
-                                                val result = withContext(Dispatchers.IO) { logout(apiBase, token!!) }
-                                                tokenVault.clear()
-                                                prefs.edit().remove("session_token").apply()
-                                                token = null
-                                                busy = false
-                                                message = if (result.isSuccess) "Logout यशस्वी." else "स्थानिक session हटवले. Server logout प्रतिसाद मिळाला नाही."
-                                            }
-                                        },
+                                        onClick = { showLogoutConfirmation = true },
                                         enabled = !busy,
                                         modifier = Modifier.fillMaxWidth(),
                                         colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)
@@ -560,6 +551,30 @@ class MainActivity : ComponentActivity() {
                                 }
                             )
                         }
+                    }
+                    if (showLogoutConfirmation) {
+                        Native3DConfirmDialog(
+                            title = "Logout करायचे आहे?",
+                            message = "सध्याचे Administrator session बंद करून Login स्क्रीनवर जायचे आहे का?",
+                            icon = "🔐",
+                            confirmLabel = "होय, Logout",
+                            cancelLabel = "रद्द करा",
+                            destructive = true,
+                            confirmEnabled = !busy,
+                            onDismiss = { showLogoutConfirmation = false },
+                            onConfirm = {
+                                showLogoutConfirmation = false
+                                busy = true
+                                lifecycleScope.launch {
+                                    val result = withContext(Dispatchers.IO) { logout(apiBase, token!!) }
+                                    tokenVault.clear()
+                                    prefs.edit().remove("session_token").apply()
+                                    token = null
+                                    busy = false
+                                    message = if (result.isSuccess) "Logout यशस्वी." else "स्थानिक session हटवले. Server logout प्रतिसाद मिळाला नाही."
+                                }
+                            }
+                        )
                     }
                     if (showExitConfirmation) {
                         PremiumConfirmDialog(
@@ -1575,18 +1590,16 @@ private fun FixedBottomNavigation(selected: String, onSelect: (String) -> Unit) 
 
 @Composable
 private fun PremiumConfirmDialog(title: String, message: String, icon: String, confirmLabel: String, cancelLabel: String, confirmPalette: String = "gold", onDismiss: () -> Unit, onConfirm: () -> Unit) {
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        val shape = RoundedCornerShape(28.dp)
-        Column(Modifier.fillMaxWidth(0.92f).shadow(22.dp, shape).clip(shape).background(Color(0xFFFFFEF6)).border(2.dp, Color(0xFFD8B45A), shape).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(15.dp)) {
-            Box(Modifier.size(78.dp).shadow(9.dp, RoundedCornerShape(22.dp)).background(Brush.verticalGradient(listOf(Color(0xFF65C7EE), Color(0xFF176A9F), Color(0xFF0B3D68))), RoundedCornerShape(22.dp)).border(2.dp, Color(0xFFE6D18A), RoundedCornerShape(22.dp)), contentAlignment = Alignment.Center) { Text(icon, fontSize = 34.sp) }
-            Text(if (title.contains("अॅप")) title.replace("अॅप", "ॲप") else title, color = Color(0xFF173452), fontSize = 23.sp, fontWeight = FontWeight.ExtraBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-            Text(message, color = Color(0xFF52657A), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Premium3DButton(cancelLabel, modifier = Modifier.weight(1f), palette = "green", textColor = Color.White, fontSize = 14.sp, onClick = onDismiss)
-                Premium3DButton(confirmLabel, modifier = Modifier.weight(1f), palette = "red", textColor = Color.White, fontSize = 14.sp, onClick = onConfirm)
-            }
-        }
-    }
+    Native3DConfirmDialog(
+        title = if (title.contains("अॅप")) title.replace("अॅप", "ॲप") else title,
+        message = message,
+        icon = icon,
+        confirmLabel = confirmLabel,
+        cancelLabel = cancelLabel,
+        destructive = confirmPalette == "red",
+        onDismiss = onDismiss,
+        onConfirm = onConfirm
+    )
 }
 
 @Composable
