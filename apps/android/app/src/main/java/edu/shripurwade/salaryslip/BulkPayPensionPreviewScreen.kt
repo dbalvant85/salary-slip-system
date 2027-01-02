@@ -154,12 +154,15 @@ fun BulkPayPensionPreviewScreen(apiBase: String, token: String, onBack: () -> Un
                 onConfirm = {
                     showCommitConfirm = false
                     val parsed = parseBulkCsv(csv)
-                    if (parsed.isFailure) { error = parsed.exceptionOrNull()?.message ?: "डेटा वाचता आला नाही."; return@Native3DConfirmDialog }
-                    loading = true; error = ""; commitResult = null
-                    scope.launch {
-                        val result = withContext(Dispatchers.IO) { requestBulkCommit(apiBase, token, effectiveFrom, parsed.getOrThrow(), "Administrator-approved bulk Pay and Pension History import") }
-                        loading = false
-                        result.onSuccess { commitResult = it; summary = null }.onFailure { error = it.message ?: "Bulk Save अयशस्वी. Preview पुन्हा करा." }
+                    if (parsed.isFailure) {
+                        error = parsed.exceptionOrNull()?.message ?: "डेटा वाचता आला नाही."
+                    } else {
+                        loading = true; error = ""; commitResult = null
+                        scope.launch {
+                            val result = withContext(Dispatchers.IO) { requestBulkCommit(apiBase, token, effectiveFrom, parsed.getOrThrow(), "Administrator-approved bulk Pay and Pension History import") }
+                            loading = false
+                            result.onSuccess { commitResult = it; summary = null }.onFailure { error = it.message ?: "Bulk Save अयशस्वी. Preview पुन्हा करा." }
+                        }
                     }
                 }
             )
