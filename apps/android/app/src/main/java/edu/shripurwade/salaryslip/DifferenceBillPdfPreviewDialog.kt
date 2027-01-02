@@ -121,7 +121,7 @@ private fun renderPdfPreviewPages(bytes: ByteArray): Result<List<PdfPreviewPage>
                 for (index in 0 until renderer.pageCount) {
                     renderer.openPage(index).use { page ->
                         val bitmap = Bitmap.createBitmap(
-                            page.width * 2, page.height * 2, Bitmap.Config.ARGB_8888
+                            page.width, page.height, Bitmap.Config.ARGB_8888
                         )
                         bitmap.eraseColor(android.graphics.Color.WHITE)
                         page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
