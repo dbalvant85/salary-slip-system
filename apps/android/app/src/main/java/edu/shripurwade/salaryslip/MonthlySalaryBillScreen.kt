@@ -254,7 +254,7 @@ private fun MonthlyEmployeeCard(line: MonthlyLineUi, saving: Boolean, onSave: (M
                 Text("₹${monthlyMoney(line.net)}", color = MonthlyGold, fontWeight = FontWeight.ExtraBold)
             }
             Text(line.designation, color = MonthlyMuted, fontSize = 11.sp)
-            Text("Basic ₹${monthlyMoney(line.basic)} | Grade Pay ₹${monthlyMoney(line.grade)}", color = MonthlyMuted, fontSize = 11.sp)
+            Text("Basic ₹${monthlyMoney(line.basic)} | G Pay ₹${monthlyMoney(line.grade)}", color = MonthlyMuted, fontSize = 11.sp)
             Text("DA ₹${monthlyMoney(line.da)} | HRA ₹${monthlyMoney(line.hra)} | TA ₹${monthlyMoney(line.ta)}", color = MonthlyMuted, fontSize = 11.sp)
             Text("Gross ₹${monthlyMoney(line.gross)}", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
             Text("GPF ₹${monthlyMoney(line.gpf)} | NDST ₹${monthlyMoney(line.ndst)} | DCPS/NPS ₹${monthlyMoney(line.dcps)}", color = MonthlyMuted, fontSize = 11.sp)
