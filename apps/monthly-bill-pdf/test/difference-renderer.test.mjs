@@ -29,5 +29,8 @@ test("renders header-only cover, two employee tables per landscape page, departm
   assert.match(extracted,/43,600/);
   assert.match(extracted,/70,800/);
   assert.match(extracted,/65,350/);
+  assert.match(extracted,/G Pay/);
+  assert.doesNotMatch(extracted,/Grade Pay/);
+  assert.match(extracted,/Total Arrears/);
  }finally{unlinkSync(path);}
 });
