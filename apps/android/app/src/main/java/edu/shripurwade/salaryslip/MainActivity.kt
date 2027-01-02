@@ -1250,7 +1250,7 @@ private fun EmployeeHistoryEntryScreen(profile: JSONObject?, loading: Boolean, e
         if (kind == "pay") {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf("6TH_CPC" to "6th CPC", "7TH_CPC" to "7th CPC").forEach { (v,l) -> Button(onClick = { commission = v }, colors = ButtonDefaults.buttonColors(containerColor = if (commission == v) Gold else Ink, contentColor = if (commission == v) Navy else Color.White)) { Text(l) } } }
             OutlinedTextField(basic, { basic = it.filter(Char::isDigit) }, Modifier.fillMaxWidth(), label = { Text("Basic Pay ₹") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-            if (commission == "6TH_CPC") OutlinedTextField(grade, { grade = it.filter(Char::isDigit) }, Modifier.fillMaxWidth(), label = { Text("Grade Pay ₹") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+            if (commission == "6TH_CPC") OutlinedTextField(grade, { grade = it.filter(Char::isDigit) }, Modifier.fillMaxWidth(), label = { Text("G Pay ₹") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
             if (commission == "7TH_CPC") OutlinedTextField(level, { level = it }, Modifier.fillMaxWidth(), label = { Text("Pay Level") }, singleLine = true)
             OutlinedTextField(scale, { scale = it }, Modifier.fillMaxWidth(), label = { Text("Pay Scale (optional)") }, singleLine = true)
         } else if (kind == "bank") {
@@ -1399,7 +1399,7 @@ private fun EmployeeProfileScreen(profile: JSONObject?, loading: Boolean, error:
                         }
                     }
                 }
-                ProfileHistorySection("Pay History", data.optJSONArray("payHistory"), listOf("effective_from" to "प्रभावी दिनांक", "pay_commission" to "वेतन आयोग", "basic_pay" to "Basic Pay", "grade_pay" to "Grade Pay", "pay_level" to "Pay Level", "pay_scale" to "Pay Scale", "change_reason" to "बदलाचे कारण"))
+                ProfileHistorySection("Pay History", data.optJSONArray("payHistory"), listOf("effective_from" to "प्रभावी दिनांक", "pay_commission" to "वेतन आयोग", "basic_pay" to "Basic Pay", "grade_pay" to "G Pay", "pay_level" to "Pay Level", "pay_scale" to "Pay Scale", "change_reason" to "बदलाचे कारण"))
                 ProfileHistorySection("Bank History", data.optJSONArray("bankHistory"), listOf("effective_from" to "प्रभावी दिनांक", "bank_name" to "बँक", "branch_name" to "शाखा", "ifsc" to "IFSC", "account_on_file" to "खाते तपशील उपलब्ध"))
                 ProfileHistorySection("Pension History", data.optJSONArray("pensionHistory"), listOf("effective_from" to "प्रभावी दिनांक", "pension_type" to "योजना", "has_gpf_account" to "GPF खाते", "has_dcps_account" to "DCPS खाते", "has_pran" to "PRAN उपलब्ध"))
                 ProfileHistorySection("Department Transfer History", data.optJSONArray("departmentHistory"), listOf("effective_date" to "दिनांक", "from_department_name" to "पूर्व विभाग", "to_department_name" to "नवीन विभाग", "transfer_reason" to "कारण"))
