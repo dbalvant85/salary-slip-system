@@ -55,9 +55,9 @@ test("keeps two seven-month employee blocks within the landscape detail page",as
   const info=execFileSync("pdfinfo",[path],{encoding:"utf8"});
   assert.match(info,/Pages:\s+5/);
   const extracted=execFileSync("pdftotext",["-f","2","-l","2","-layout",path,"-"],{encoding:"utf8"});
-  assert.match(extracted,/क\\S*चारी 1/);
-  assert.match(extracted,/क\\S*चारी 2/);
-  assert.match(extracted,/क\\S*चारी एकूण/);
+  assert.match(extracted,/क\S*चारी 1/);
+  assert.match(extracted,/क\S*चारी 2/);
+  assert.match(extracted,/क\S*चारी एकूण/);
   assert.match(extracted,/Total Arrears/);
   const bbox=execFileSync("pdftotext",["-f","2","-l","2","-bbox",path,"-"],{encoding:"utf8"});
   const page=bbox.match(/<page width="([0-9.]+)" height="([0-9.]+)">/);
