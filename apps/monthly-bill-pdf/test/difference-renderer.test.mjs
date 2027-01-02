@@ -4,7 +4,7 @@ import {readFileSync,writeFileSync,unlinkSync} from "node:fs";
 import {execFileSync} from "node:child_process";
 import {renderDifferenceBillPdf} from "../src/difference-renderer.mjs";
 
-test("renders header-only cover, two employee tables per landscape page, and summary",async()=>{
+test("renders header-only cover, two employee tables per landscape page, department summaries, and grand summary",async()=>{
  const employees=Array.from({length:4},(_,i)=>({id:"e"+i,name:"कर्मचारी "+(i+1),department:i<2?"PRIMARY":"SECONDARY",designation:"शिक्षक",employeeOrder:i+1}));
  const rows=employees.flatMap(e=>["2026-06","2026-07"].map(month=>({
   employeeId:e.id,employeeName:e.name,department:e.department,designation:e.designation,month,
@@ -24,6 +24,6 @@ test("renders header-only cover, two employee tables per landscape page, and sum
  try{
   const info=execFileSync("pdfinfo",[path],{encoding:"utf8"});
   assert.match(info,/Page size:\s+841\.89 x 595\.28 pts \(A4\)/);
-  assert.match(info,/Pages:\s+4/);
+  assert.match(info,/Pages:\s+6/);
  }finally{unlinkSync(path);}
 });
