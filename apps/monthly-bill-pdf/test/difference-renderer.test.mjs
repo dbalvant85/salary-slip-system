@@ -8,7 +8,7 @@ test("renders header-only cover, two employee tables per landscape page, departm
  const employees=Array.from({length:4},(_,i)=>({id:"e"+i,name:"कर्मचारी "+(i+1),department:i<2?"PRIMARY":"SECONDARY",designation:"शिक्षक",employeeOrder:i+1}));
  const rows=employees.flatMap(e=>["2026-06","2026-07"].map(month=>({
   employeeId:e.id,employeeName:e.name,department:e.department,designation:e.designation,month,
-  drawnBasic:40000,dueBasic:42000,drawnGrade:0,dueGrade:0,drawnDa:20000,dueDa:23100,
+  drawnBasic:40000,dueBasic:42000,drawnGrade:0,dueGrade:0,drawnDaPercent:50,dueDaPercent:55,drawnDa:20000,dueDa:23100,
   drawnHra:4000,dueHra:4200,drawnTa:1350,dueTa:1500,basicDifference:2000,gradeDifference:0,
   daDifference:3100,hraDifference:200,taDifference:150,drawnTotal:65350,dueTotal:70800,difference:5450
  })));
@@ -47,7 +47,7 @@ test("keeps two seven-month employee blocks within the landscape detail page",as
  const months=["2026-06","2026-07","2026-08","2026-09","2026-10","2026-11","2026-12"];
  const rows=employees.flatMap(e=>months.map(month=>({
   employeeId:e.id,employeeName:e.name,department:e.department,designation:e.designation,month,
-  drawnBasic:40000,dueBasic:42000,drawnGrade:0,dueGrade:0,drawnDa:20000,dueDa:23100,
+  drawnBasic:40000,dueBasic:42000,drawnGrade:0,dueGrade:0,drawnDaPercent:50,dueDaPercent:55,drawnDa:20000,dueDa:23100,
   drawnHra:4000,dueHra:4200,drawnTa:1350,dueTa:1500,basicDifference:2000,gradeDifference:0,
   daDifference:3100,hraDifference:200,taDifference:150,drawnTotal:65350,dueTotal:70800,difference:5450
  })));
