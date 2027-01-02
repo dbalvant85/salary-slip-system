@@ -1,6 +1,7 @@
 package edu.shripurwade.salaryslip
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -119,7 +120,7 @@ private fun Native3DDialogButton(
             .clip(shape)
             .background(if (enabled) Brush.verticalGradient(colors) else Brush.verticalGradient(listOf(Color.LightGray, Color.Gray)))
             .border(1.dp, if (destructive) Color(0xFFFFD0CC) else Color(0xFFFFF0C4), shape)
-            .then(if (enabled) Modifier else Modifier)
+            .clickable(enabled = enabled, onClick = onClick)
             .padding(vertical = 12.dp, horizontal = 6.dp),
         contentAlignment = Alignment.Center
     ) {
