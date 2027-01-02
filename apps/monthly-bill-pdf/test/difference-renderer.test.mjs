@@ -29,7 +29,7 @@ test("renders header-only cover, two employee tables per landscape page, departm
   const cover=execFileSync("pdftotext",["-f","1","-l","1","-layout",path,"-"],{encoding:"utf8"});
   assert.match(cover,/Statement Showing the Difference of Pay and Allowances/);
   assert.match(cover,/कालावधी/);
-  assert.doesNotMatch(cover,/क\\S*चारी/);
+  assert.doesNotMatch(cover,/क\S*चारी/);
   assert.doesNotMatch(cover,/DIFFERENCE BILL REPORT/);
 
   assert.match(extracted,/43,600/);
