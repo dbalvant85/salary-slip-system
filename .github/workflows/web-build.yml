@@ -1,12 +1,12 @@
 name: Web UI Build
 on:
   push:
-    branches: [main, feature/android-backup-foundation, feature/android-monthly-salary-bill]
+    branches: [main, feature/android-backup-foundation, feature/android-monthly-salary-bill, feature/android-difference-bill-final]
     paths:
       - "apps/web/**"
       - ".github/workflows/web-build.yml"
   pull_request:
-    branches: [main, feature/android-monthly-salary-bill]
+    branches: [main, feature/android-monthly-salary-bill, feature/android-difference-bill-final]
     paths:
       - "apps/web/**"
       - ".github/workflows/web-build.yml"
