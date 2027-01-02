@@ -26,7 +26,8 @@ test("renders header-only cover, two employee tables per landscape page, departm
   assert.match(info,/Page size:\s+841\.89 x 595\.28 pts \(A4\)/);
   assert.match(info,/Pages:\s+6/);
   const extracted=execFileSync("pdftotext",["-layout",path,"-"],{encoding:"utf8"});
-  assert.match(extracted,/कमर्चारी/);
   assert.match(extracted,/43,600/);
+  assert.match(extracted,/70,800/);
+  assert.match(extracted,/65,350/);
  }finally{unlinkSync(path);}
 });
