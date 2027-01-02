@@ -3,6 +3,7 @@ package edu.shripurwade.salaryslip
 import android.content.ContentValues
 import android.os.Environment
 import android.provider.MediaStore
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -62,7 +63,7 @@ fun DifferenceBillPdfPreviewDialog(
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
             modifier = Modifier.fillMaxWidth(0.96f).heightIn(max = 760.dp)
-                .backgroundPreviewSurface().padding(14.dp),
+                .background(Color(0xFFF7F9FC), androidx.compose.foundation.shape.RoundedCornerShape(20.dp)).padding(14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -101,11 +102,6 @@ fun DifferenceBillPdfPreviewDialog(
         }
     }
 }
-
-private fun Column.backgroundPreviewSurface(): Modifier =
-    Modifier.then(Modifier.padding(0.dp)).then(
-        Modifier.background(Color(0xFFF7F9FC), androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
-    )
 
 private fun renderPdfPreviewPages(bytes: ByteArray): Result<List<PdfPreviewPage>> = runCatching {
     val temp = File.createTempFile("salary-slip-preview-", ".pdf")
