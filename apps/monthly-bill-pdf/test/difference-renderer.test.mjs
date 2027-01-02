@@ -53,7 +53,7 @@ test("keeps two seven-month employee blocks within the landscape detail page",as
  const path="/tmp/difference-bill-seven-month-fit.pdf";writeFileSync(path,pdf);
  try{
   const info=execFileSync("pdfinfo",[path],{encoding:"utf8"});
-  assert.match(info,/Pages:\\s+5/);
+  assert.match(info,/Pages:\s+5/);
   const extracted=execFileSync("pdftotext",["-f","2","-l","2","-layout",path,"-"],{encoding:"utf8"});
   assert.match(extracted,/कर्मचारी 1/);
   assert.match(extracted,/कर्मचारी 2/);
