@@ -6,7 +6,7 @@ on:
       - "apps/monthly-bill-pdf/**"
       - ".github/workflows/monthly-salary-pdf-renderer.yml"
   pull_request:
-    branches: [feature/android-monthly-salary-bill]
+    branches: [feature/android-monthly-salary-bill, feature/android-difference-bill-final]
     paths:
       - "apps/monthly-bill-pdf/**"
       - ".github/workflows/monthly-salary-pdf-renderer.yml"
