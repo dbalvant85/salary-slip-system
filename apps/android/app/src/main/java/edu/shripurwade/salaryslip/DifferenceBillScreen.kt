@@ -218,7 +218,7 @@ fun DifferenceBillScreen(apiBase:String,token:String,onBack:()->Unit){
                     SummaryLine("एकूण कर्मचारी",r.optJSONArray("employees")?.length()?.toString()?: "—")
                     SummaryLine("महिनानिहाय नोंदी",r.optJSONArray("rows")?.length()?.toString()?: "—")
                     SummaryLine("Basic फरक",money(totals.optLong("basic")))
-                    SummaryLine("Grade Pay फरक",money(totals.optLong("grade")))
+                    SummaryLine("G Pay फरक",money(totals.optLong("grade")))
                     SummaryLine("DA फरक",money(totals.optLong("da")))
                     SummaryLine("HRA फरक",money(totals.optLong("hra")))
                     SummaryLine("TA फरक",money(totals.optLong("ta")))
@@ -279,13 +279,13 @@ fun DifferenceBillScreen(apiBase:String,token:String,onBack:()->Unit){
                 }
                 SectionTitle("DRAWN — प्रत्यक्ष अदा केलेले")
                 AmountField("Basic Pay (₹)",basicDrawn){basicDrawn=it}
-                AmountField("Grade Pay (₹)",gradeDrawn){gradeDrawn=it}
+                AmountField("G Pay (₹)",gradeDrawn){gradeDrawn=it}
                 AmountField("DA (%)",daDrawn){daDrawn=it}
                 AmountField("HRA (%)",hraDrawn){hraDrawn=it}
                 AmountField("TA (₹)",taDrawn){taDrawn=it}
                 SectionTitle("DUE — देय वेतन")
                 AmountField("Basic Pay (₹)",basicDue){basicDue=it}
-                AmountField("Grade Pay (₹)",gradeDue){gradeDue=it}
+                AmountField("G Pay (₹)",gradeDue){gradeDue=it}
                 AmountField("DA (%)",daDue){daDue=it}
                 AmountField("HRA (%)",hraDue){hraDue=it}
                 AmountField("TA (₹)",taDue){taDue=it}
