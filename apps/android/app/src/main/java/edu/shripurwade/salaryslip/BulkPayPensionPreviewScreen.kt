@@ -75,7 +75,7 @@ fun BulkPayPensionPreviewScreen(apiBase: String, token: String, onBack: () -> Un
         Button(onClick = { excelPicker.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) }, enabled = !loading, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = BulkGold, contentColor = BulkNavy)) { Text(if (loading) "Excel वाचत आहे..." else "एक / दोन Excel फाईल्स निवडा", fontWeight = FontWeight.Bold) }
         if (selectedFile.isNotBlank()) Text(selectedFile, color = Color(0xFF7BE0B0), fontSize = 12.sp)
         Text("Header किंवा Column चा क्रम वेगळा असला तरी चालेल. App ओळखण्याचा प्रयत्न करेल:", color = BulkMuted, fontSize = 12.sp)
-        Text("Sevarth ID • Basic Pay • Grade Pay • Pay Commission • Pension Scheme • GPF Account", color = BulkGold, fontSize = 11.sp)
+        Text("Sevarth ID • Basic Pay • G Pay • Pay Commission • Pension Scheme • GPF Account", color = BulkGold, fontSize = 11.sp)
         OutlinedTextField(
             value = csv, onValueChange = { csv = it; summary = null },
             modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp),
@@ -123,7 +123,7 @@ fun BulkPayPensionPreviewScreen(apiBase: String, token: String, onBack: () -> Un
                                 else -> "स्थिती उपलब्ध नाही"
                             }
                             val imported = importedById[row.optString("sevarthId")]?.let { importedRows.optJSONObject(it) }
-                            Text("Basic Pay: ₹${imported?.optInt("basicPay", 0) ?: 0} • Grade Pay: ₹${imported?.optInt("gradePay", 0) ?: 0}", color = BulkMuted, fontSize = 11.sp)
+                            Text("Basic Pay: ₹${imported?.optInt("basicPay", 0) ?: 0} • G Pay: ₹${imported?.optInt("gradePay", 0) ?: 0}", color = BulkMuted, fontSize = 11.sp)
                             Text("Pay Level: ${imported?.optString("payLevel").orEmpty()} • Commission: ${imported?.optString("payCommission").orEmpty()}", color = BulkMuted, fontSize = 11.sp)
                             Text("Pension Scheme: ${imported?.optString("pensionType").orEmpty()}", color = BulkMuted, fontSize = 11.sp)
                             Text("Pay History: ${historyLabel(pay?.optString("status").orEmpty())}", color = BulkMuted, fontSize = 11.sp)
@@ -332,7 +332,7 @@ private fun parseBulkCsv(source: String): Result<JSONArray> = runCatching {
         require(cells.size == required.size) { "CSV row ${index + 2}: 10 columns अपेक्षित आहेत." }
         val values = required.indices.associate { required[it] to cells[it].trim().trim('"') }
         val basic = values["basicPay"]!!.toIntOrNull() ?: error("Row ${index + 2}: Basic Pay पूर्णांक असावा.")
-        val grade = values["gradePay"]!!.ifBlank { "0" }.toIntOrNull() ?: error("Row ${index + 2}: Grade Pay पूर्णांक असावा.")
+        val grade = values["gradePay"]!!.ifBlank { "0" }.toIntOrNull() ?: error("Row ${index + 2}: G Pay पूर्णांक असावा.")
         result.put(JSONObject()
             .put("sevarthId", values["sevarthId"])
             .put("payCommission", values["payCommission"])
