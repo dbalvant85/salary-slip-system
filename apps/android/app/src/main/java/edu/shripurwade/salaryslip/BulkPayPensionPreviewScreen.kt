@@ -143,24 +143,27 @@ fun BulkPayPensionPreviewScreen(apiBase: String, token: String, onBack: () -> Un
             }
         }
         if (showCommitConfirm) {
-        AlertDialog(
-            onDismissRequest = { if (!loading) showCommitConfirm = false },
-            title = { Text("Pay & Pension History सेव्ह करायचे?") },
-            text = { Text("तपासलेला ${summary?.optInt("validRows") ?: 0} कर्मचाऱ्यांचा डेटा Live Database मध्ये सेव्ह होईल. आधीच्या किंवा पुढील तारखेच्या नोंदी overwrite केल्या जाणार नाहीत. ही कृती Audit History मध्ये नोंदवली जाईल.") },
-            confirmButton = { TextButton(onClick = {
-                showCommitConfirm = false
-                val parsed = parseBulkCsv(csv)
-                if (parsed.isFailure) { error = parsed.exceptionOrNull()?.message ?: "डेटा वाचता आला नाही."; return@TextButton }
-                loading = true; error = ""; commitResult = null
-                scope.launch {
-                    val result = withContext(Dispatchers.IO) { requestBulkCommit(apiBase, token, effectiveFrom, parsed.getOrThrow(), "Administrator-approved bulk Pay and Pension History import") }
-                    loading = false
-                    result.onSuccess { commitResult = it; summary = null }.onFailure { error = it.message ?: "Bulk Save अयशस्वी. Preview पुन्हा करा." }
+            Native3DConfirmDialog(
+                title = "Pay & Pension History सेव्ह करायचे?",
+                message = "तपासलेला ${summary?.optInt("validRows") ?: 0} कर्मचाऱ्यांचा डेटा Live Database मध्ये सेव्ह होईल. आधीच्या किंवा पुढील तारखेच्या नोंदी overwrite केल्या जाणार नाहीत. ही कृती Audit History मध्ये नोंदवली जाईल.",
+                icon = "💾",
+                confirmLabel = "होय, Save करा",
+                cancelLabel = "रद्द करा",
+                confirmEnabled = !loading,
+                onDismiss = { if (!loading) showCommitConfirm = false },
+                onConfirm = {
+                    showCommitConfirm = false
+                    val parsed = parseBulkCsv(csv)
+                    if (parsed.isFailure) { error = parsed.exceptionOrNull()?.message ?: "डेटा वाचता आला नाही."; return@Native3DConfirmDialog }
+                    loading = true; error = ""; commitResult = null
+                    scope.launch {
+                        val result = withContext(Dispatchers.IO) { requestBulkCommit(apiBase, token, effectiveFrom, parsed.getOrThrow(), "Administrator-approved bulk Pay and Pension History import") }
+                        loading = false
+                        result.onSuccess { commitResult = it; summary = null }.onFailure { error = it.message ?: "Bulk Save अयशस्वी. Preview पुन्हा करा." }
+                    }
                 }
-            }, enabled = !loading) { Text("होय, Save करा") } },
-            dismissButton = { TextButton(onClick = { showCommitConfirm = false }, enabled = !loading) { Text("रद्द करा") } }
-        )
-    }
+            )
+        }
     if (error.isNotBlank()) Text(error, color = Color(0xFFFF8A80), fontSize = 12.sp)
         OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("मागे जा", color = BulkGold) }
     }
