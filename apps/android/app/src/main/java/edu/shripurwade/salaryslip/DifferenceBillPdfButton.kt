@@ -79,9 +79,8 @@ fun DifferenceBillPdfButton(apiBase: String, token: String, billId: String, onMe
                                     throw IllegalStateException("Server कडून वैध PDF मिळाला नाही.")
                                 }
                                 val disposition = connection.getHeaderField("Content-Disposition").orEmpty()
-                                val name = Regex("filename\*?=(?:UTF-8''|\\")?([^\\\";]+)", RegexOption.IGNORE_CASE)
-                                    .find(disposition)?.groupValues?.getOrNull(1)?.trim()
-                                    ?.takeIf { it.isNotBlank() } ?: "Difference Bill.pdf"
+                                val name = disposition.substringAfter("filename=", "").trim().trim('"')
+                                    .takeIf { it.isNotBlank() } ?: "Difference Bill.pdf"
                                 DifferencePdfFile(bytes, name)
                             } finally {
                                 connection.disconnect()
