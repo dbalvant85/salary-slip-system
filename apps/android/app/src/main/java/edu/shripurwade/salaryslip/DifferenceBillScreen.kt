@@ -111,7 +111,12 @@ fun DifferenceBillScreen(apiBase:String,token:String,onBack:()->Unit){
                 val response=withContext(Dispatchers.IO){differenceRequest(apiBase,token,"/api/difference/bills")}
                 val array=response.optJSONArray("bills")?:JSONArray()
                 bills=(0 until array.length()).map{val b=array.getJSONObject(it)
-                    val savedEmployees=b.optJSONArray("employeesJson")?:JSONArray()
+                    val employeesValue=b.opt("employeesJson")
+                    val savedEmployees=when(employeesValue){
+                        is JSONArray->employeesValue
+                        is String->runCatching{JSONArray(employeesValue)}.getOrDefault(JSONArray())
+                        else->JSONArray()
+                    }
                     val details=(0 until savedEmployees.length()).map{index->val e=savedEmployees.optJSONObject(index)?:JSONObject()
                         DifferenceSavedEmployee(e.optString("name",e.optString("employeeName",e.optString("full_name_mr","कर्मचारी"))),
                             e.optString("department",e.optString("departmentCode",b.optString("scope"))),
