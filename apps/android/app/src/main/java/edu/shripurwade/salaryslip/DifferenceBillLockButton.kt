@@ -1,10 +1,8 @@
 package edu.shripurwade.salaryslip
 
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -20,12 +18,15 @@ fun DifferenceBillLockButton(enabled:Boolean,onLock:()->Unit){
         Text("Final Lock")
     }
     if(confirm){
-        AlertDialog(
-            onDismissRequest={confirm=false},
-            title={Text("Final Lock पुष्टी")},
-            text={Text("हे Difference Bill अंतिमरीत्या लॉक करायचे आहे का? लॉक केल्यानंतर हा snapshot बदलता येणार नाही.")},
-            confirmButton={TextButton(onClick={confirm=false;onLock()}){Text("Final Lock")}},
-            dismissButton={TextButton(onClick={confirm=false}){Text("Cancel")}}
+        Native3DConfirmDialog(
+            title="Final Lock पुष्टी",
+            message="हे Difference Bill अंतिमरीत्या लॉक करायचे आहे का? लॉक केल्यानंतर हा snapshot बदलता येणार नाही.",
+            icon="🔒",
+            confirmLabel="Final Lock",
+            cancelLabel="रद्द करा",
+            destructive=true,
+            onDismiss={confirm=false},
+            onConfirm={confirm=false;onLock()}
         )
     }
 }
